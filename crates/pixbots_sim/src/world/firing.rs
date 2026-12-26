@@ -2,6 +2,37 @@
 
 use super::*;
 
+/// Everything in the air or burning on the table.
+pub(super) struct Flying {
+    pub(super) shots: Vec<Shot>,
+    pub(super) fields: Vec<Field>,
+    pub(super) blasts: Vec<Blast>,
+    /// Mortar shells in the air (empty unless a Mythic mount fires them).
+    pub(super) mortars: Vec<crate::weapons::Mortar>,
+    /// Battleship shells in the air.
+    pub(super) naval_shells: Vec<crate::weapons::NavalShell>,
+    /// A Lance beam's lingering residue (G's): (from, to, seconds left, damage per pulse, owner, element).
+    pub(super) residue: Vec<([f32; 3], [f32; 3], f32, f32, u8, u8)>,
+    pub(super) orbs: Vec<crate::weapons::Orb>,
+    /// Resonator pulls under way, and the lanes of charging bosses.
+    pub(super) pulls: Vec<Pull>,
+}
+
+impl Default for Flying {
+    fn default() -> Self {
+        Self {
+            shots: Vec::with_capacity(MAX_SHOTS),
+            fields: Vec::new(),
+            blasts: Vec::new(),
+            mortars: Vec::new(),
+            naval_shells: Vec::new(),
+            residue: Vec::new(),
+            orbs: Vec::new(),
+            pulls: Vec::new(),
+        }
+    }
+}
+
 impl World {
     /// Enemies take cover and peek (`cover_command`).
     /// Homing shots lead their target (on in the game).
@@ -25,7 +56,7 @@ impl World {
         let cds: Vec<String> = self.mount_cd[0].iter().map(|c| format!("{c:.1}")).collect();
         format!(
             "mounts {n}, attached {attached}, active group {} ({in_group} in it, {in_group_attached} attached), mode {:?}, trigger {}, alpha {}, cooldowns [{}], venting {:?}, dead {}, reboot {}, grace {}, cloaked {}, phase {:?}, melee cd {:.1}",
-            fc.active + 1, fc.mode(), fc.trigger, fc.alpha, cds.join(" "), self.heat_vent, self.mechs[0].dead, self.reboot, self.grace, self.cloaked, self.director.phase, self.melee_cd
+            fc.active + 1, fc.mode(), fc.trigger, fc.alpha, cds.join(" "), self.heat.vent, self.mechs[0].dead, self.lives.reboot, self.lives.grace, self.cloak.on, self.director.phase, self.melee_cd
         )
     }
 
@@ -50,7 +81,7 @@ impl World {
         if !fc.alpha && active_attached.is_empty() {
             return Some(format!("GROUP {} WEAPONS SHOT OFF — SWITCH GROUP OR ALPHA STRIKE", fc.active + 1));
         }
-        if !active_attached.is_empty() && active_attached.iter().all(|&k| self.heat_part(k).is_some_and(|p| self.heat_vent[p] > 0)) {
+        if !active_attached.is_empty() && active_attached.iter().all(|&k| self.heat_part(k).is_some_and(|p| self.heat.vent[p] > 0)) {
             return Some("WEAPONS VENTING HEAT — WAIT FOR COOL DOWN".to_string());
         }
         if self.mounts[0].is_empty() || active_attached.iter().all(|&k| self.mounts[0][k].damage <= 0.0) {
@@ -61,7 +92,7 @@ impl World {
 
     /// A quiet Training lesson: the enemy bots stand down (no score, no loot) and the wave stays open.
     pub fn quiet_lesson(&mut self) {
-        self.hold_open = true;
+        self.waves.hold_open = true;
         self.stand_down_enemies();
     }
 
@@ -115,7 +146,7 @@ impl World {
         let (sy, cy) = m.aim_yaw.dsin_cos();
         let (sp, cp) = m.aim_pitch.dsin_cos();
         let dir = [sy * cp, sp, -cy * cp];
-        (ray_distance(m.eye, dir, MAX_CONVERGE, &self.pillars), self.ray_body_distance(i, m.eye, dir, MAX_CONVERGE), m.eye)
+        (ray_distance(m.eye, dir, MAX_CONVERGE, &self.table.pillars), self.ray_body_distance(i, m.eye, dir, MAX_CONVERGE), m.eye)
     }
 
     /// Debug aid: the pitches (radians, 0.01 steps) at which bot `i`'s aim ray, at its current yaw, meets an enemy body.
@@ -141,7 +172,7 @@ impl World {
             let (sy, cy) = m.aim_yaw.dsin_cos();
             let (sp, cp) = m.aim_pitch.dsin_cos();
             let dir = [sy * cp, sp, -cy * cp];
-            let env = ray_distance(eye, dir, MAX_CONVERGE, &self.pillars);
+            let env = ray_distance(eye, dir, MAX_CONVERGE, &self.table.pillars);
             let body = self.ray_body_distance(i, eye, dir, MAX_CONVERGE);
             let hit = match (env, body) {
                 (Some(a), Some(b)) => a.min(b),
@@ -156,7 +187,7 @@ impl World {
     /// Volleys while fire is held (no recoil on the shooter), then advance every shot with swept hit tests.
     pub(super) fn fire_and_step_shots(&mut self) {
         for i in 0..self.mechs.len() {
-            if i == 0 && (self.carrier_mode || self.rts_pilot.is_some()) {
+            if i == 0 && (self.rts.mode || self.rts.pilot.is_some()) {
                 continue; // Carrier RTS command/piloting does not fire the parked carrier mech
             }
             self.fire_cd[i] = (self.fire_cd[i] - DT).max(0.0);
@@ -192,10 +223,10 @@ impl World {
                     let pos = [m.pos[0] + local[0] * ct_y - local[2] * st_y, m.pos[1] + local[1] - drop, m.pos[2] + local[0] * st_y + local[2] * ct_y];
                     let d = [target[0] - pos[0], target[1] - pos[1], target[2] - pos[2]];
                     let len = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt().max(1e-3);
-                    if self.shots.len() >= MAX_SHOTS {
-                        self.shots.remove(0);
+                    if self.flying.shots.len() >= MAX_SHOTS {
+                        self.flying.shots.remove(0);
                     }
-                    self.shots.push(Shot {
+                    self.flying.shots.push(Shot {
                         pos,
                         vel: [d[0] / len * st.speed, d[1] / len * st.speed, d[2] / len * st.speed],
                         ttl: st.ttl,
@@ -209,8 +240,8 @@ impl World {
                         straight: false,
                         procs: 0,
                     });
-                    self.flashes.push(pos);
-                    self.fired.push(Fired { pos, owner: i as u8, elem: 7, kind: kind as u8 });
+                    self.events.flashes.push(pos);
+                    self.events.fired.push(Fired { pos, owner: i as u8, elem: 7, kind: kind as u8 });
                     if one {
                         break;
                     }
@@ -221,18 +252,18 @@ impl World {
         self.step_vehicles();
         self.step_mortars();
         self.step_naval_shells();
-        if !self.orbs.is_empty() || !self.lance_fx.is_empty() {
+        if !self.flying.orbs.is_empty() || !self.events.lance_fx.is_empty() {
             self.step_specials();
         }
         self.step_residue();
-        if !self.reactive_queue.is_empty() {
+        if !self.tiles.reactive_queue.is_empty() {
             self.step_reactive();
         }
         self.step_gadgets();
         self.step_enemy_smoke();
         let mut k = 0;
-        while k < self.shots.len() {
-            let mut sh = self.shots[k];
+        while k < self.flying.shots.len() {
+            let mut sh = self.flying.shots[k];
             let p0 = sh.pos;
             // elements bend the flight (vampiric homes, fire drags, poison lobs, vortex swirls): only a packet shot with such a share pays for it
             let mut push = [0.0f32; 3];
@@ -251,12 +282,12 @@ impl World {
                     let clear = fs.kinetic <= 0.2 || flown >= 0.08;
                     let to_target = if fs.homes() && clear { self.homing_vector(&sh, &fs) } else { None };
                     sh.vel = crate::flight::steer(sh.vel, to_target, &fs, kind_speed, DT);
-                    self.shots[k].vel = sh.vel;
+                    self.flying.shots[k].vel = sh.vel;
                     push = crate::flight::push(sh.vel, &fs, flown);
                 }
             }
             let p1 = [p0[0] + (sh.vel[0] + push[0]) * DT, p0[1] + (sh.vel[1] + push[1]) * DT, p0[2] + (sh.vel[2] + push[2]) * DT];
-            self.shots[k].ttl -= DT;
+            self.flying.shots[k].ttl -= DT;
             // a vortex shot drags every bot (and drone) of the other side toward it as it flies, hard: it offsets the spiral it flies in and throws whoever it
             // passes or hits around (the user, 2026-11-25). The pull and reach scale with the vortex share of the shot (a classic vortex orb is all vortex).
             let vshare = if sh.kind == WeaponKind::Vortex as u8 {
@@ -269,10 +300,10 @@ impl World {
             if vshare >= tune().vortex_flight_min {
                 let energy_scale = if sh.dmg > 200.0 { (sh.dmg / 200.0).dpowf(0.25).clamp(1.0, 6.0) } else { 1.0 };
                 let radius = (WeaponKind::Vortex.stats().radius * (0.5 + 0.5 * vshare) * energy_scale)
-                    .min(self.layout.half_extents()[0].max(self.layout.half_extents()[1]));
+                    .min(self.table.layout.half_extents()[0].max(self.table.layout.half_extents()[1]));
                 self.vortex_pull(sh.owner as usize, p1, radius, tune().vortex_flight_pull * vshare * energy_scale);
             }
-            let env_t = match (env_hit(p0, p1, &self.pillars), self.table_wall_hit(p0, p1)) {
+            let env_t = match (env_hit(p0, p1, &self.table.pillars), self.table_wall_hit(p0, p1)) {
                 (Some(a), Some(b)) => Some(a.min(b)),
                 (a, b) => a.or(b),
             };
@@ -296,7 +327,7 @@ impl World {
             }
             let lerp = |t: f32| [p0[0] + (p1[0] - p0[0]) * t, p0[1] + (p1[1] - p0[1]) * t, p0[2] + (p1[2] - p0[2]) * t];
             // Major Tom has a body too: a shot that reaches him first stops there (he takes no damage, but he notices)
-            let cat_t = self.cat.and_then(|c| c.hit_by_segment(p0, p1));
+            let cat_t = self.cat.visit.and_then(|c| c.hit_by_segment(p0, p1));
             let env_t = match (env_t, cat_t) {
                 (Some(e), Some(c)) if c < e && body_hit.is_none_or(|b| c < b.2) => {
                     self.cat_struck(1.0, lerp(c), sh.owner as usize);
@@ -316,14 +347,15 @@ impl World {
                 (Some((_, _, t)), None) => Some(t),
                 (None, e) => e,
             };
-            let drone_hit = if self.drones.is_empty() || team == 0 { None } else { self.drone_hit_by(p0, p1).filter(|(_, t)| blocker.is_none_or(|b| *t <= b)) };
+            let drone_hit =
+                if self.wing.list.is_empty() || team == 0 { None } else { self.drone_hit_by(p0, p1).filter(|(_, t)| blocker.is_none_or(|b| *t <= b)) };
             if let Some((di, t)) = drone_hit {
                 let base = if sh.dmg > 0.0 { sh.dmg } else { self.weapons.get(sh.owner as usize).map_or(SHOT_DAMAGE, |w| w.damage) };
                 self.drone_struck(di, base * self.rule_mult(sh.owner as usize), lerp(t));
                 if kind != WeaponKind::Kinetic {
                     self.shot_lands(sh.owner as usize, kind, lerp(t), None, sh.dmg, sh.elem);
                 }
-                self.shots.swap_remove(k);
+                self.flying.shots.swap_remove(k);
                 continue;
             }
             // a vehicle of the other side in the way takes the shot first (a shell or rocket bursts on it)
@@ -339,17 +371,17 @@ impl World {
                 } else {
                     self.shot_lands(sh.owner as usize, kind, at, None, sh.dmg, sh.elem);
                 }
-                self.shots.swap_remove(k);
+                self.flying.shots.swap_remove(k);
                 continue;
             }
             let hit_a_body = matches!((body_hit, env_t), (Some((_, _, t)), e) if e.is_none_or(|et| t <= et));
             match (body_hit, env_t) {
                 (Some((j, ci, t)), e) if e.is_none_or(|et| t <= et) => {
-                    self.chain_hit.clear();
+                    self.events.chain_hit.clear();
                     self.shot_lands(sh.owner as usize, kind, lerp(t), Some((j, ci)), sh.dmg, sh.elem);
                     // what a Resonator handed this shot (2026-12-17): each element leaves its status too, at half strength (G's 0.5 proc), a
                     // lightning one also chains on from the bot it hit, and a vortex one drags every bot the shot reached, once, to the impact
-                    if sh.procs != 0 && self.status_enabled && sh.dmg > 0.0 {
+                    if sh.procs != 0 && self.statuses.enabled && sh.dmg > 0.0 {
                         // (a killing shot passes its effects on too; only the statuses need a living bot)
                         for e in 0..16u8 {
                             if sh.procs & (1 << e) != 0 && e != sh.elem && !self.mechs[j].dead {
@@ -362,31 +394,31 @@ impl World {
                         }
                         if sh.procs & (1 << PROC_VORTEX) != 0 && sh.elem != PROC_VORTEX {
                             let mut caught = vec![j];
-                            caught.extend(self.chain_hit.iter().copied());
+                            caught.extend(self.events.chain_hit.iter().copied());
                             self.pull_together(sh.owner as usize, &caught, at, sh.dmg * PROC_STRENGTH);
                         }
                     }
                 }
                 (_, Some(et)) => self.shot_lands(sh.owner as usize, kind, lerp(et), None, sh.dmg, sh.elem),
-                _ if self.shots[k].ttl <= 0.0 && kind != WeaponKind::Kinetic => self.shot_lands(sh.owner as usize, kind, p1, None, sh.dmg, sh.elem), // spent in the air: still goes off
+                _ if self.flying.shots[k].ttl <= 0.0 && kind != WeaponKind::Kinetic => self.shot_lands(sh.owner as usize, kind, p1, None, sh.dmg, sh.elem), // spent in the air: still goes off
                 _ => consumed = false,
             }
-            if consumed && hit_a_body && sh.pierce > 0 && self.shots[k].ttl > 0.0 {
+            if consumed && hit_a_body && sh.pierce > 0 && self.flying.shots[k].ttl > 0.0 {
                 // a beam goes on through the bot it hit, a little weaker
                 // (it is carried clear of the bot's body at once, so passing through one bot costs one of its passes, not one per cube)
-                self.shots[k].pierce -= 1;
-                self.shots[k].dmg *= 0.7;
+                self.flying.shots[k].pierce -= 1;
+                self.flying.shots[k].dmg *= 0.7;
                 let v = sh.vel;
                 let speed = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt().max(1e-3);
                 let at = lerp(body_hit.map_or(1.0, |b| b.2));
                 let ahead = [at[0] + v[0] / speed * 24.0, at[1] + v[1] / speed * 24.0, at[2] + v[2] / speed * 24.0];
                 let far = |a: [f32; 3], b: [f32; 3]| (a[0] - p0[0]).powi(2) + (a[2] - p0[2]).powi(2) > (b[0] - p0[0]).powi(2) + (b[2] - p0[2]).powi(2);
-                self.shots[k].pos = if far(ahead, p1) { ahead } else { p1 };
+                self.flying.shots[k].pos = if far(ahead, p1) { ahead } else { p1 };
                 k += 1;
-            } else if consumed || self.shots[k].ttl <= 0.0 {
-                self.shots.swap_remove(k);
+            } else if consumed || self.flying.shots[k].ttl <= 0.0 {
+                self.flying.shots.swap_remove(k);
             } else {
-                self.shots[k].pos = p1;
+                self.flying.shots[k].pos = p1;
                 k += 1;
             }
         }
@@ -466,7 +498,7 @@ impl World {
             }
         }
         // vehicles are prey too (2026-11-27, the user): a seeking missile never locks onto a stealthy one, a vampiric shot chases them all
-        let spot = sh.owner == 0 && self.gadgets.uplink;
+        let spot = sh.owner == 0 && self.gadgets.spec.uplink;
         for v in self.vehicles.iter().filter(|v| v.active() && v.team != team && !(sh.seek && v.stealthy())) {
             // a Spotter Uplink steers the player's homing shots onto the nearest weak spot
             let aim_at = if spot {
@@ -527,7 +559,7 @@ impl World {
         let edge = fc.trigger && !fc.trigger_prev; // a fresh press of the trigger (single fire)
         self.fire[i].trigger_prev = fc.trigger;
         self.fire[i].chain_cd = (fc.chain_cd - DT).max(0.0);
-        let human = self.ai[i].is_none() || (i == 0 && self.pilot_is_player);
+        let human = self.tactics.params[i].is_none() || (i == 0 && self.pilot_is_player);
         for c in self.mount_cd[i].iter_mut() {
             *c = (*c - DT).max(0.0);
         }
@@ -603,9 +635,9 @@ impl World {
         }
         let mut surge = 1.0;
         // a primed Capacitor dumps into the wave's first volley
-        if i == 0 && self.cap_ready {
-            self.cap_ready = false;
-            surge = self.gadgets.capacitor.unwrap_or(1.0);
+        if i == 0 && self.gadgets.cap_ready {
+            self.gadgets.cap_ready = false;
+            surge = self.gadgets.spec.capacitor.unwrap_or(1.0);
         }
         let m = self.mechs[i];
         let (sy, cy) = m.aim_yaw.dsin_cos();
@@ -616,7 +648,7 @@ impl World {
         let (st_y, ct_y) = m.torso_yaw.dsin_cos();
         for k in ready {
             let mount = self.mounts[i][k];
-            if i == 0 && self.heat_part(k).is_some_and(|p| self.heat_vent[p] > 0) {
+            if i == 0 && self.heat_part(k).is_some_and(|p| self.heat.vent[p] > 0) {
                 continue; // venting: this part's guns are silent
             }
             self.mount_cd[i][k] = mount.interval.max(DT);
@@ -626,7 +658,7 @@ impl World {
                 }
             }
             if i == 0 {
-                self.add_heat(k, mount.damage * self.gadgets.overclock_heat);
+                self.add_heat(k, mount.damage * self.gadgets.spec.overclock_heat);
             }
             let local = mount.muzzle.pos.map(|v| v * m.s());
             let pos = [m.pos[0] + local[0] * ct_y - local[2] * st_y, m.pos[1] + local[1] - m.drop, m.pos[2] + local[0] * st_y + local[2] * ct_y];
@@ -643,8 +675,8 @@ impl World {
                 let (sa, ca) = a.dsin_cos();
                 [v[0] * ca - v[2] * sa, v[1], v[0] * sa + v[2] * ca]
             };
-            self.flashes.push(pos);
-            self.fired.push(Fired { pos, owner: i as u8, elem: mount.elem, kind: mount.kind as u8 });
+            self.events.flashes.push(pos);
+            self.events.fired.push(Fired { pos, owner: i as u8, elem: mount.elem, kind: mount.kind as u8 });
             if mount.loop_loss > 0.0 {
                 self.cough(i, pos, mount.elem, mount.loop_loss);
             }
@@ -671,7 +703,7 @@ impl World {
                 }
                 let dist = ((t[0] - pos[0]).powi(2) + (t[2] - pos[2]).powi(2)).sqrt();
                 let flight = (dist / MORTAR_SPEED).clamp(0.8, 3.0);
-                self.mortars.push(Mortar { target: t, left: flight, total: flight, owner: i as u8, dmg, elem: mount.elem });
+                self.flying.mortars.push(Mortar { target: t, left: flight, total: flight, owner: i as u8, dmg, elem: mount.elem });
                 continue;
             }
             let (mut count, mut share) = mount.pattern.shots();
@@ -703,8 +735,8 @@ impl World {
                 let len = (dd[0] * dd[0] + dd[1] * dd[1] + dd[2] * dd[2]).sqrt().max(1e-3);
                 let beam = mount.pattern == FirePattern::Beam;
                 let mut speed = if beam { st.speed * 3.0 } else { st.speed };
-                if self.shots.len() >= MAX_SHOTS {
-                    self.shots.remove(0);
+                if self.flying.shots.len() >= MAX_SHOTS {
+                    self.flying.shots.remove(0);
                 }
                 // a beam is a fast kinetic bolt that passes through
                 let kind = if beam { WeaponKind::Kinetic as u8 } else { mount.kind as u8 };
@@ -716,7 +748,7 @@ impl World {
                     ttl = crate::flight::launch_ttl(st.ttl, &fs);
                     pierce = pierce.max(crate::flight::pierce_passes(&fs));
                 }
-                self.shots.push(Shot {
+                self.flying.shots.push(Shot {
                     pos,
                     vel: [dd[0] / len * speed, dd[1] / len * speed, dd[2] / len * speed],
                     ttl,
@@ -768,19 +800,19 @@ impl World {
                 self.vehicle_struck(vi, dmg, at);
             }
         }
-        self.lance_fx.push(crate::weapons::LanceFx { from, to, ttl: crate::weapons::LANCE_FX });
+        self.events.lance_fx.push(crate::weapons::LanceFx { from, to, ttl: crate::weapons::LANCE_FX });
         // the beam's line lingers and keeps burning whatever stands in it (G's residue chain)
         let per_pulse = dmg * crate::weapons::RESIDUE_SHARE / (crate::weapons::RESIDUE_SECONDS / crate::weapons::RESIDUE_PULSE);
-        self.residue.push((from, to, crate::weapons::RESIDUE_SECONDS, per_pulse, owner as u8, elem));
+        self.flying.residue.push((from, to, crate::weapons::RESIDUE_SECONDS, per_pulse, owner as u8, elem));
     }
 
     /// Lance residue: every `RESIDUE_PULSE` seconds it hurts the enemy bots standing within reach of its line.
     fn step_residue(&mut self) {
-        if self.residue.is_empty() {
+        if self.flying.residue.is_empty() {
             return;
         }
         let pulse = self.tick.is_multiple_of(((crate::weapons::RESIDUE_PULSE * TICK_HZ as f32) as u32).max(1));
-        let list = self.residue.clone();
+        let list = self.flying.residue.clone();
         for (from, to, _, dmg, owner, elem) in &list {
             if !pulse {
                 break;
@@ -802,37 +834,37 @@ impl World {
                 }
             }
         }
-        for r in &mut self.residue {
+        for r in &mut self.flying.residue {
             r.2 -= DT;
         }
-        self.residue.retain(|r| r.2 > 0.0);
+        self.flying.residue.retain(|r| r.2 > 0.0);
     }
 
     /// An Orbiting Array adds one orb to its bot's dome, in the first free spot (none past `DOME_MAX`).
     pub(super) fn add_dome_orb(&mut self, owner: usize, dmg: f32, elem: u8) {
-        let taken: Vec<u16> = self.orbs.iter().filter(|o| o.owner as usize == owner).map(|o| o.slot).collect();
+        let taken: Vec<u16> = self.flying.orbs.iter().filter(|o| o.owner as usize == owner).map(|o| o.slot).collect();
         let Some(slot) = (0..crate::weapons::DOME_MAX as u16).find(|s| !taken.contains(s)) else { return };
         let p = self.mechs[owner].pos;
-        self.orbs.push(crate::weapons::Orb { owner: owner as u8, slot, age: 0.0, dmg, elem, pos: p });
+        self.flying.orbs.push(crate::weapons::Orb { owner: owner as u8, slot, age: 0.0, dmg, elem, pos: p });
     }
 
     /// The domes ride with their bots and are spent on what they meet; Lance beams fade.
     fn step_specials(&mut self) {
         use crate::weapons::{dome_spot, DOME_RADIUS, DOME_TURN, ORB_CATCH, ORB_REACH};
-        for f in &mut self.lance_fx {
+        for f in &mut self.events.lance_fx {
             f.ttl -= DT;
         }
-        self.lance_fx.retain(|f| f.ttl > 0.0);
+        self.events.lance_fx.retain(|f| f.ttl > 0.0);
         let turn = self.tick as f32 * DT * DOME_TURN;
         let mut k = 0;
-        while k < self.orbs.len() {
-            let mut o = self.orbs[k];
+        while k < self.flying.orbs.len() {
+            let mut o = self.flying.orbs[k];
             let Some(m) = self.mechs.get(o.owner as usize).copied() else {
-                self.orbs.swap_remove(k);
+                self.flying.orbs.swap_remove(k);
                 continue;
             };
             if m.dead {
-                self.orbs.swap_remove(k);
+                self.flying.orbs.swap_remove(k);
                 continue;
             }
             o.age += DT;
@@ -873,51 +905,51 @@ impl World {
             // an enemy projectile it meets: both are gone, and a shell bursts out here instead of on the bot
             if !spent {
                 let catch = ORB_CATCH * m.s().max(0.5);
-                if let Some(si) = self.shots.iter().position(|sh| {
+                if let Some(si) = self.flying.shots.iter().position(|sh| {
                     self.team_of(sh.owner as usize) != team
                         && ((sh.pos[0] - o.pos[0]).powi(2) + (sh.pos[1] - o.pos[1]).powi(2) + (sh.pos[2] - o.pos[2]).powi(2)).sqrt() <= catch
                 }) {
-                    let sh = self.shots.swap_remove(si);
+                    let sh = self.flying.shots.swap_remove(si);
                     let kind = WeaponKind::from_index(sh.kind as usize);
                     if matches!(kind, WeaponKind::Explosive | WeaponKind::Nuclear) {
                         let dmg = if sh.dmg > 0.0 { sh.dmg } else { kind.stats().damage };
                         self.explode(sh.owner as usize, kind, o.pos, dmg, sh.elem);
                     } else {
-                        self.impacts.push(o.pos);
+                        self.events.impacts.push(o.pos);
                     }
                     spent = true;
                 }
             }
             // a structure it brushes
-            if !spent && self.solid.iter().any(|b| (0..3).all(|a| (o.pos[a] - b.center[a]).abs() <= b.half[a])) {
-                if self.terrain_active && self.terrain.hit_at(o.pos, o.dmg) {
+            if !spent && self.table.solid.iter().any(|b| (0..3).all(|a| (o.pos[a] - b.center[a]).abs() <= b.half[a])) {
+                if self.table.active && self.table.terrain.hit_at(o.pos, o.dmg) {
                     self.rebuild_terrain_boxes();
                 }
-                self.impacts.push(o.pos);
+                self.events.impacts.push(o.pos);
                 spent = true;
             }
             if spent {
-                self.orbs.swap_remove(k);
+                self.flying.orbs.swap_remove(k);
                 continue;
             }
-            self.orbs[k] = o;
+            self.flying.orbs[k] = o;
             k += 1;
         }
     }
 
     /// Mortar shells fly to the ground: the one whose time is up goes off where it lands.
     fn step_mortars(&mut self) {
-        if self.mortars.is_empty() {
+        if self.flying.mortars.is_empty() {
             return;
         }
         let mut landed = Vec::new();
-        for m in self.mortars.iter_mut() {
+        for m in self.flying.mortars.iter_mut() {
             m.left -= DT;
             if m.left <= 0.0 {
                 landed.push(*m);
             }
         }
-        self.mortars.retain(|m| m.left > 0.0);
+        self.flying.mortars.retain(|m| m.left > 0.0);
         for m in landed {
             self.explode(m.owner as usize, WeaponKind::Explosive, m.target, m.dmg, m.elem);
         }
@@ -969,12 +1001,12 @@ impl World {
     /// weapon's own number) and `elem` its element (packet shots; the classic weapons count as kinetic, vortex and explosion).
     pub(super) fn shot_lands(&mut self, owner: usize, kind: WeaponKind, pos: [f32; 3], on: Option<(usize, usize)>, dmg: f32, elem: u8) {
         let style = if dmg > 0.0 { elem } else { classic_style(kind) };
-        if dmg > 0.0 && elem == crate::status::FIRE && !self.ground.slicks.is_empty() {
-            self.ground.ignite_near([pos[0], pos[2]]);
+        if dmg > 0.0 && elem == crate::status::FIRE && !self.table.ground.slicks.is_empty() {
+            self.table.ground.ignite_near([pos[0], pos[2]]);
         }
-        if on.is_none() && self.terrain_active && kind == WeaponKind::Kinetic {
+        if on.is_none() && self.table.active && kind == WeaponKind::Kinetic {
             let d = if dmg > 0.0 { dmg } else { self.weapons.get(owner).map_or(SHOT_DAMAGE, |w| w.damage) };
-            if self.terrain.hit_at(pos, d) {
+            if self.table.terrain.hit_at(pos, d) {
                 self.rebuild_terrain_boxes();
             }
         }
@@ -984,7 +1016,7 @@ impl World {
                     let base = if dmg > 0.0 { dmg } else { self.weapons.get(owner).map_or(SHOT_DAMAGE, |w| w.damage) };
                     let damage = base * self.rule_mult(owner);
                     self.bank_nuke(owner, damage, pos);
-                    if self.status_enabled && dmg > 0.0 {
+                    if self.statuses.enabled && dmg > 0.0 {
                         self.give_status(j, elem, damage, Some(owner));
                     }
                     self.note_damage(owner, j, style, damage);
@@ -1000,11 +1032,11 @@ impl World {
                         self.lightning_chain(owner, j, damage, style, pos);
                     }
                 }
-                None => self.impacts.push(pos),
+                None => self.events.impacts.push(pos),
             },
             WeaponKind::Vortex => {
-                self.fields.push(Field { pos, radius: kind.stats().radius, ttl: tune().vortex_life, life: tune().vortex_life, owner: owner as u8, dmg });
-                self.impacts.push(pos);
+                self.flying.fields.push(Field { pos, radius: kind.stats().radius, ttl: tune().vortex_life, life: tune().vortex_life, owner: owner as u8, dmg });
+                self.events.impacts.push(pos);
             }
             WeaponKind::Explosive | WeaponKind::Nuclear => self.explode(owner, kind, pos, dmg, style),
         }

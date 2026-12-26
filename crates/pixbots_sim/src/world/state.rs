@@ -2,20 +2,41 @@
 
 use super::*;
 
+/// What happened this tick, for the picture and the sound. Cleared every tick, never hashed.
+#[derive(Default)]
+pub(super) struct TickEvents {
+    pub(super) hits: Vec<BodyHit>,
+    pub(super) detached: Vec<DetachedCube>,
+    pub(super) fired: Vec<Fired>,
+    pub(super) flashes: Vec<[f32; 3]>,
+    pub(super) impacts: Vec<[f32; 3]>,
+    pub(super) arcs: Vec<([f32; 3], [f32; 3])>,
+    /// The bots a lightning chain reached for the shot landing now (scratch for a Resonator's pull; not hashed).
+    pub(super) chain_hit: Vec<usize>,
+    /// Critical hits on vehicles' weak spots this tick (cosmetic).
+    pub(super) crits: Vec<[f32; 3]>,
+    /// Damage dealt this tick, and taken by the player (events for the snapshot).
+    pub(super) dealt: Vec<(u8, f32, [f32; 3])>,
+    pub(super) taken: Vec<(u8, u8, f32)>,
+    /// Lance beams on screen (cosmetic) and Orbiting Array orbs circling their bots.
+    pub(super) lance_fx: Vec<crate::weapons::LanceFx>,
+    pub(super) backfires: Vec<Fired>,
+}
+
 impl World {
     pub fn snapshot(&self) -> Snapshot {
         Snapshot {
             tick: self.tick,
             mechs: self.mechs.clone(),
-            shots: self.shots.clone(),
-            flashes: self.flashes.clone(),
-            fired: self.fired.clone(),
-            backfires: self.backfires.clone(),
+            shots: self.flying.shots.clone(),
+            flashes: self.events.flashes.clone(),
+            fired: self.events.fired.clone(),
+            backfires: self.events.backfires.clone(),
             coughing: self.backfire.iter().enumerate().filter(|(i, b)| b.0 > 0 && self.mechs.get(*i).is_some_and(|m| !m.dead)).map(|(i, _)| i as u8).collect(),
-            impacts: self.impacts.clone(),
-            arcs: self.arcs.clone(),
-            hits: self.hits.clone(),
-            detached: self.detached.clone(),
+            impacts: self.events.impacts.clone(),
+            arcs: self.events.arcs.clone(),
+            hits: self.events.hits.clone(),
+            detached: self.events.detached.clone(),
             game: GameView {
                 wave: self.director.wave,
                 phase: self.director.phase,
@@ -23,56 +44,58 @@ impl World {
                 enemies_left: self.enemies_left(),
                 kills: self.director.kills,
                 rule: self.director.rule,
-                next_rule: self.next_rule,
-                next_extraction: self.extraction_enabled && !self.match_mode && crate::extraction::is_extraction_wave(self.director.wave + 1),
-                lives: self.lives_left,
-                reboot: self.reboot,
-                orders: (!self.drones.is_empty()).then(|| self.drone_order.index()),
-                auto_next: (self.continuous && self.director.phase == Phase::Cleared && !self.garage_hold).then_some(self.wave_gap_ticks),
-                exit_open: self.exit_marker.is_some(),
-                in_match: self.match_mode && self.match_result.is_none(),
-                match_won: self.match_result,
+                next_rule: self.waves.next_rule,
+                next_extraction: self.extraction.enabled && !self.waves.match_mode && crate::extraction::is_extraction_wave(self.director.wave + 1),
+                lives: self.lives.left,
+                reboot: self.lives.reboot,
+                orders: (!self.wing.list.is_empty()).then(|| self.wing.order.index()),
+                auto_next: (self.waves.continuous && self.director.phase == Phase::Cleared && !self.waves.garage_hold).then_some(self.waves.gap_ticks),
+                exit_open: self.waves.exit_marker.is_some(),
+                in_match: self.waves.match_mode && self.waves.match_result.is_none(),
+                match_won: self.waves.match_result,
                 jammed: (self.jam_on_player() * 100.0) as u8,
                 heat: {
                     let mut a = [0u8; 8];
-                    for (k, l) in self.heat_level.iter().take(8).enumerate() {
+                    for (k, l) in self.heat.level.iter().take(8).enumerate() {
                         a[k] = (l * 100.0).min(255.0) as u8;
                     }
                     a
                 },
-                venting: self.heat_vent.iter().enumerate().fold(0u8, |m, (i, v)| if *v > 0 && i < 8 { m | (1 << i) } else { m }),
-                boss_tell: self.bosses.iter().find_map(|(_, st)| st.tell()).map(|(m, p)| (m as u8, (p * 100.0) as u8)),
+                venting: self.heat.vent.iter().enumerate().fold(0u8, |m, (i, v)| if *v > 0 && i < 8 { m | (1 << i) } else { m }),
+                boss_tell: self.bosses.active.iter().find_map(|(_, st)| st.tell()).map(|(m, p)| (m as u8, (p * 100.0) as u8)),
                 boss_lane: self
-                    .boss_lanes
+                    .bosses
+                    .lanes
                     .first()
                     .map(|l| [l.from[0], l.from[1], l.from[0] + l.dir[0] * l.len, l.from[1] + l.dir[1] * l.len].map(|v| (v * 100.0) as i32)),
                 boss_alive: self
                     .mechs
                     .iter()
                     .any(|m| m.team == 1 && !m.dead && self.director.templates.get((m.kind as usize).wrapping_sub(1)).is_some_and(|t| t.boss)),
-                cloak: self.cloak.map(|s| (self.cloaked, (self.cloak_charge * 1000.0) as u32, (s * 1000.0) as u32)),
-                smoke: self.smoke.map(|_| (self.smoke_charge * 1000.0) as u16),
-                shield: (self.shield_max > 0.0).then(|| (self.shield.round() as u32, self.shield_max.round() as u32)),
-                heal: self.beacon.map(|(_, i)| (self.heal_cd, (i * TICK_HZ as f32).round() as u32)),
+                cloak: self.cloak.seconds.map(|s| (self.cloak.on, (self.cloak.charge * 1000.0) as u32, (s * 1000.0) as u32)),
+                smoke: self.smoke.spec.map(|_| (self.smoke.charge * 1000.0) as u16),
+                shield: (self.shield.max > 0.0).then(|| (self.shield.left.round() as u32, self.shield.max.round() as u32)),
+                heal: self.beacon.spec.map(|(_, i)| (self.beacon.cd, (i * TICK_HZ as f32).round() as u32)),
             },
-            extents: self.layout.half_extents(),
-            map: self.layout.clone(),
-            fields: self.fields.clone(),
-            blasts: self.blasts.clone(),
-            terrain: self.terrain.pieces.clone(),
-            terrain_gen: self.terrain.generation,
-            cat: self.cat,
-            cat_events: self.cat_events.clone(),
-            pickups: self.pickups.clone(),
-            picked: self.picked.clone(),
-            haul: (self.haul.tile_total(), self.haul.parts.len() as u32),
-            drones: self.drones.clone(),
-            dealt: self.dealt.clone(),
-            taken: self.taken.clone(),
+            extents: self.table.layout.half_extents(),
+            map: self.table.layout.clone(),
+            fields: self.flying.fields.clone(),
+            blasts: self.flying.blasts.clone(),
+            terrain: self.table.terrain.pieces.clone(),
+            terrain_gen: self.table.terrain.generation,
+            cat: self.cat.visit,
+            cat_events: self.cat.events.clone(),
+            pickups: self.loot.pickups.clone(),
+            picked: self.loot.picked.clone(),
+            haul: (self.loot.haul.tile_total(), self.loot.haul.parts.len() as u32),
+            drones: self.wing.list.clone(),
+            dealt: self.events.dealt.clone(),
+            taken: self.events.taken.clone(),
             vehicles: self.vehicles.clone(),
             powers: self.powers.clone(),
-            mortars: self.mortars.iter().map(|m| (m.target, 1.0 - m.left / m.total)).collect(),
+            mortars: self.flying.mortars.iter().map(|m| (m.target, 1.0 - m.left / m.total)).collect(),
             shells: self
+                .flying
                 .naval_shells
                 .iter()
                 .map(|s| (s.from, s.target, s.total - s.left, s.total, u8::from(s.owner as usize != FRIENDLY_VEHICLE as usize)))
@@ -80,19 +103,19 @@ impl World {
             gun_mark: self.gun_mark(),
             zones: self.zone_state.zones.clone(),
             buffs: self.zone_state.buffs.clone(),
-            vents: self.vent_state.list.clone(),
-            ground: self.ground.clone(),
-            extraction: self.extraction.or(self.exit_marker.map(|m| crate::extraction::Extraction { left: 0.0, marker: Some(m) })),
-            statuses: self.status.clone(),
+            vents: self.table.vents.list.clone(),
+            ground: self.table.ground.clone(),
+            extraction: self.extraction.active.or(self.waves.exit_marker.map(|m| crate::extraction::Extraction { left: 0.0, marker: Some(m) })),
+            statuses: self.statuses.of.clone(),
             jammers: self.jammers_now(),
-            clouds: self.clouds.clone(),
-            lances: self.lance_fx.clone(),
-            residue: self.residue.iter().map(|r| (r.0, r.1, r.2)).collect(),
-            crits: self.crits.clone(),
-            decoy: self.decoy.map(|d| d.0),
-            decoys: self.decoys.iter().map(|d| (d.0, d.1)).collect(),
-            tractor: self.tractor_fx,
-            orbs: self.orbs.clone(),
+            clouds: self.smoke.clouds.clone(),
+            lances: self.events.lance_fx.clone(),
+            residue: self.flying.residue.iter().map(|r| (r.0, r.1, r.2)).collect(),
+            crits: self.events.crits.clone(),
+            decoy: self.gadgets.decoy.map(|d| d.0),
+            decoys: self.gadgets.decoys.iter().map(|d| (d.0, d.1)).collect(),
+            tractor: self.gadgets.tractor_fx,
+            orbs: self.flying.orbs.clone(),
         }
     }
 
@@ -123,7 +146,7 @@ impl World {
             h.u32(m.weapon as u32);
             h.f32(m.gait_phase);
         }
-        h.u32(self.fields.len() as u32);
+        h.u32(self.flying.fields.len() as u32);
         for m in &self.mobility {
             h.f32(m.speed);
             h.f32(m.accel);
@@ -133,21 +156,21 @@ impl World {
         h.u32(self.director.score);
         h.u32(self.director.phase as u32);
         h.u32(self.director.rule as u32);
-        self.terrain.hash_into(&mut h);
+        self.table.terrain.hash_into(&mut h);
         self.zone_state.hash_into(&mut h);
-        if self.drone_order != crate::drone::Order::Follow {
-            h.u32(self.drone_order.index() as u32);
+        if self.wing.order != crate::drone::Order::Follow {
+            h.u32(self.wing.order.index() as u32);
         }
-        self.vent_state.hash_into(&mut h);
-        self.ground.hash_into(&mut h);
-        if self.heal_cd > 0 {
-            h.u32(self.heal_cd);
+        self.table.vents.hash_into(&mut h);
+        self.table.ground.hash_into(&mut h);
+        if self.beacon.cd > 0 {
+            h.u32(self.beacon.cd);
         }
-        if self.shield_max > 0.0 {
-            h.f32(self.shield);
+        if self.shield.max > 0.0 {
+            h.f32(self.shield.left);
         }
-        if self.heat.is_some() {
-            for (l, v) in self.heat_level.iter().zip(&self.heat_vent) {
+        if self.heat.spec.is_some() {
+            for (l, v) in self.heat.level.iter().zip(&self.heat.vent) {
                 h.f32(*l);
                 h.u32(*v);
             }
@@ -157,7 +180,7 @@ impl World {
             h.f32(e.shield);
             h.u32(e.heal_cd);
         }
-        for (i, st) in &self.bosses {
+        for (i, st) in &self.bosses.active {
             h.u32(*i as u32);
             h.u32(match st.phase {
                 crate::boss::Phase::Idle(n) => n,
@@ -166,7 +189,7 @@ impl World {
             });
             h.u32(st.round);
         }
-        for l in &self.boss_lanes {
+        for l in &self.bosses.lanes {
             h.u32(l.boss as u32);
             for v in [l.from[0], l.from[1], l.dir[0], l.dir[1], l.len, l.step] {
                 h.f32(v);
@@ -174,7 +197,7 @@ impl World {
             h.u32(l.hit as u32);
             h.u32((l.hit >> 32) as u32);
         }
-        for p in &self.pulls {
+        for p in &self.flying.pulls {
             h.u32(p.left);
             h.f32(p.at[0]);
             h.f32(p.at[1]);
@@ -184,51 +207,51 @@ impl World {
             h.f32(self.modifiers.enemy_damage);
             h.f32(self.modifiers.enemy_speed);
         }
-        if self.power.is_some() {
-            h.f32(self.power_dps);
-            h.f32(self.power_ehp);
-            h.f32(self.enemy_dmg_mult);
+        if self.scaling.spec.is_some() {
+            h.f32(self.scaling.dps);
+            h.f32(self.scaling.ehp);
+            h.f32(self.scaling.enemy_dmg_mult);
         }
         for (j, c) in self.ecloak.iter().enumerate().filter(|(_, c)| c.has) {
             h.u32(j as u32 + c.on as u32 * 4096);
             h.u32(c.quiet);
             h.u32(c.armed_in);
         }
-        if self.cloak.is_some() {
-            h.f32(self.cloak_charge);
-            h.u32(self.cloaked as u32 + self.ambush * 2);
+        if self.cloak.seconds.is_some() {
+            h.f32(self.cloak.charge);
+            h.u32(self.cloak.on as u32 + self.cloak.ambush * 2);
         }
-        for (j, s) in self.status.iter().enumerate() {
+        for (j, s) in self.statuses.of.iter().enumerate() {
             if s.any() {
                 h.u32(j as u32);
                 s.hash_into(&mut h);
             }
         }
-        if self.grace > 0 || self.limb_gone != [0; 4] {
-            h.u32(self.grace);
-            for t in self.limb_gone {
+        if self.lives.grace > 0 || self.lives.limb_gone != [0; 4] {
+            h.u32(self.lives.grace);
+            for t in self.lives.limb_gone {
                 h.u32(t);
             }
         }
-        if let Some(e) = &self.extraction {
+        if let Some(e) = &self.extraction.active {
             e.hash_into(&mut h);
         }
-        if self.match_mode {
-            h.u32(1 + self.match_result.map_or(0, |r| 1 + r as u32)); // a match is state only while one is on
+        if self.waves.match_mode {
+            h.u32(1 + self.waves.match_result.map_or(0, |r| 1 + r as u32)); // a match is state only while one is on
         }
-        if self.continuous {
+        if self.waves.continuous {
             // only while continuous waves are on, so the default hashes do not move
-            h.u32(self.wave_gap_ticks);
-            h.u32(self.garage_hold as u32);
-            if let Some(m) = self.exit_marker {
+            h.u32(self.waves.gap_ticks);
+            h.u32(self.waves.garage_hold as u32);
+            if let Some(m) = self.waves.exit_marker {
                 h.f32(m[0]);
                 h.f32(m[1]);
             }
         }
-        if self.terrain_budget != crate::terrain::Budget::default() {
-            h.f32(self.terrain_budget.scale); // only when set: the default hash is unchanged
+        if self.table.budget != crate::terrain::Budget::default() {
+            h.f32(self.table.budget.scale); // only when set: the default hash is unchanged
         }
-        if let Some(c) = &self.cat {
+        if let Some(c) = &self.cat.visit {
             h.f32(c.pos[0]);
             h.f32(c.pos[1]);
             h.f32(c.t);
@@ -241,7 +264,7 @@ impl World {
                 h.f32(c.leap_t);
                 h.f32(c.recover);
                 h.u32(c.grudge as u32);
-                for (j, cd) in self.tail_cd.iter().enumerate() {
+                for (j, cd) in self.cat.tail_cd.iter().enumerate() {
                     if *cd > 0.0 {
                         h.u32(j as u32);
                         h.f32(*cd);
@@ -257,7 +280,7 @@ impl World {
                 }
             }
         }
-        if let Some(p) = &self.plan {
+        if let Some(p) = &self.waves.plan {
             h.u32(p.squads.len() as u32);
             for q in &p.squads {
                 h.u32(q.template as u32);
@@ -274,10 +297,10 @@ impl World {
             h.f32(self.hp_cap);
         }
         self.hash_vehicles_and_powers(&mut h);
-        if !self.drones.is_empty() {
+        if !self.wing.list.is_empty() {
             // the drone layer is state only when it is on (nothing is folded in without drones, so the plain game's hash is unchanged)
-            h.u32(self.drones.len() as u32);
-            for d in &self.drones {
+            h.u32(self.wing.list.len() as u32);
+            for d in &self.wing.list {
                 for c in d.pos {
                     h.f32(c);
                 }
@@ -295,18 +318,18 @@ impl World {
                 }
             }
         }
-        h.u32(self.pickups.len() as u32);
-        h.u32(self.haul.tile_total());
-        h.u32(self.haul.parts.len() as u32);
-        if self.haul.scrap > 0 {
-            h.u32(self.haul.scrap);
+        h.u32(self.loot.pickups.len() as u32);
+        h.u32(self.loot.haul.tile_total());
+        h.u32(self.loot.haul.parts.len() as u32);
+        if self.loot.haul.scrap > 0 {
+            h.u32(self.loot.haul.scrap);
         }
-        h.u32(self.loot.drought);
-        if self.unstick_enabled && self.stuck_ticks > 0 {
-            h.u32(self.stuck_ticks); // the net's count is state while it is running (nothing is folded in when it is off or idle)
+        h.u32(self.loot.state.drought);
+        if self.unstick.enabled && self.unstick.ticks > 0 {
+            h.u32(self.unstick.ticks); // the net's count is state while it is running (nothing is folded in when it is off or idle)
         }
-        h.u32(self.shots.len() as u32);
-        for sh in &self.shots {
+        h.u32(self.flying.shots.len() as u32);
+        for sh in &self.flying.shots {
             for c in sh.pos {
                 h.f32(c);
             }
@@ -329,9 +352,9 @@ impl World {
                 }
             }
         }
-        if !self.mortars.is_empty() {
+        if !self.flying.mortars.is_empty() {
             // shells in the air are state (nothing is folded in without a mortar, so the plain game's hash is unchanged)
-            for m in &self.mortars {
+            for m in &self.flying.mortars {
                 for c in m.target {
                     h.f32(c);
                 }
@@ -346,9 +369,9 @@ impl World {
                     h.u32(m.groups as u32);
                 }
             }
-            if self.ai_smart {
+            if self.tactics.smart {
                 // what the enemies know is state while the smart AI is on
-                for (_, mind) in self.minds.iter().enumerate().filter(|(i, _)| self.ai[*i].is_some()) {
+                for (_, mind) in self.tactics.minds.iter().enumerate().filter(|(i, _)| self.tactics.params[*i].is_some()) {
                     h.u32(mind.mode as u32);
                     h.u32(mind.age);
                     h.u32(mind.searched);

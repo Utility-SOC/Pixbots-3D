@@ -2,68 +2,182 @@
 
 use super::*;
 
+/// The player's Cloak Generator.
+pub(super) struct PlayerCloak {
+    /// The player's Cloak Generator: seconds a full charge lasts (None = none), the charge left (seconds), whether it is on, ticks since it last
+    /// went off (it recharges after a pause), the ambush window left, and the last tick's key.
+    pub(super) seconds: Option<f32>,
+    pub(super) charge: f32,
+    /// How fast the cloak refills (1 the standard) and how close a foe must come to see through it (metres): set from the power reaching it.
+    pub(super) recharge: f32,
+    pub(super) detect: f32,
+    pub(super) on: bool,
+    pub(super) idle: u32,
+    pub(super) ambush: u32,
+    pub(super) prev: bool,
+}
+
+impl Default for PlayerCloak {
+    fn default() -> Self {
+        Self { seconds: None, charge: 0.0, recharge: 1.0, detect: 0.0, on: false, idle: 0, ambush: 0, prev: false }
+    }
+}
+
+/// The Smoke Grenade and the clouds on the table.
+#[derive(Default)]
+pub(super) struct SmokeState {
+    /// The Smoke Grenade: what it gives, its charge (0..1), the button last tick, and the clouds on the table.
+    pub(super) spec: Option<crate::smoke::SmokeSpec>,
+    pub(super) charge: f32,
+    pub(super) prev: bool,
+    pub(super) clouds: Vec<crate::smoke::SmokeCloud>,
+}
+
+/// The player's shield.
+#[derive(Default)]
+pub(super) struct PlayerShield {
+    /// The player's shield: the pool as a share of the body's hit points, its size and what is left (hit points), and ticks since a hit.
+    pub(super) share: f32,
+    pub(super) max: f32,
+    pub(super) left: f32,
+    pub(super) idle: u32,
+}
+
+/// The player's Heal Beacon.
+#[derive(Default)]
+pub(super) struct HealBeacon {
+    /// The player's Heal Beacon: (share of the body one pulse mends, seconds between pulses), the ticks until the next pulse, and the last tick's key.
+    pub(super) spec: Option<(f32, f32)>,
+    pub(super) cd: u32,
+    pub(super) prev: bool,
+}
+
+/// What the player's utility tiles give.
+pub(super) struct UtilityTiles {
+    /// The player's utility tiles (`pixbots_build::utility`): movement (acceleration, turning, top speed), the Anchor's hold, Reactive Plating's
+    /// share, a working Phase Shifter and how far its use has drained the bot's power (0 none), and counter-hits waiting to land.
+    pub(super) agility: (f32, f32, f32),
+    pub(super) anchor: f32,
+    pub(super) reactive: Option<f32>,
+    pub(super) reactive_queue: Vec<(usize, f32)>,
+    pub(super) phase: bool,
+    pub(super) phase_drain: f32,
+    /// Extra pickup reach (metres) from the player's magnets.
+    pub(super) magnet: f32,
+    /// The player's jammer field: radius and strength. Enemies inside it aim worse.
+    pub(super) jam: Option<(f32, f32)>,
+}
+
+impl Default for UtilityTiles {
+    fn default() -> Self {
+        Self { agility: (1.0, 1.0, 1.0), anchor: 0.0, reactive: None, reactive_queue: Vec::new(), phase: false, phase_drain: 0.0, magnet: 0.0, jam: None }
+    }
+}
+
+/// The player's gadget tiles at work.
+#[derive(Default)]
+pub(super) struct GadgetState {
+    /// The new tiles (`Gadgets`): the Capacitor primed for the next wave's first volley, the decoy on the table (where, seconds left) and the
+    /// next one's countdown, the point-defence and ram cooldowns, and the tractor beam's line this tick (cosmetic).
+    pub(super) spec: crate::weapons::Gadgets,
+    pub(super) cap_ready: bool,
+    pub(super) decoy: Option<([f32; 3], f32)>,
+    pub(super) decoys: Vec<([f32; 3], f32, f32)>, // (pos, yaw, ttl)
+    pub(super) decoy_cds: Vec<f32>,
+    pub(super) pd_cd: f32,
+    pub(super) ram_cd: f32,
+    pub(super) tractor_fx: Option<([f32; 3], [f32; 3])>,
+}
+
+/// Heat, per part of the player's bot.
+#[derive(Default)]
+pub(super) struct HeatState {
+    /// Heat (P3.6): off unless set; each part's level (1.0 vents) and ticks left of its vent.
+    pub(super) spec: Option<HeatSpec>,
+    pub(super) level: Vec<f32>,
+    pub(super) vent: Vec<u32>,
+}
+
+/// How enemy power follows the player's, and the damage cap.
+pub(super) struct Scaling {
+    /// Enemy power scaling (P2.3): off unless set; the smoothed player power it tracks, and the damage multiplier it gives this wave's enemy shots.
+    pub(super) spec: Option<PowerScaling>,
+    pub(super) dps: f32,
+    pub(super) ehp: f32,
+    pub(super) enemy_dmg_mult: f32,
+    /// The damage cap switch, and what it scales the player's damage by this wave (1: not biting).
+    pub(super) damage_cap: bool,
+    pub(super) cap_scale: f32,
+}
+
+impl Default for Scaling {
+    fn default() -> Self {
+        Self { spec: None, dps: 0.0, ehp: 0.0, enemy_dmg_mult: 1.0, damage_cap: false, cap_scale: 1.0 }
+    }
+}
+
 impl World {
     /// Turn heat on for the player (or off with `None`, the default).
     pub fn set_heat(&mut self, h: Option<HeatSpec>) {
         let n = h.as_ref().map_or(0, |h| h.budgets.len());
-        self.heat = h;
-        self.heat_level = vec![0.0; n];
-        self.heat_vent = vec![0; n];
+        self.heat.spec = h;
+        self.heat.level = vec![0.0; n];
+        self.heat.vent = vec![0; n];
     }
 
     /// The part mount `k` of the player sits on, if heat is on.
     pub(super) fn heat_part(&self, k: usize) -> Option<usize> {
-        self.heat.as_ref().and_then(|h| h.part_of_mount.get(k)).map(|p| *p as usize).filter(|p| *p < self.heat_level.len())
+        self.heat.spec.as_ref().and_then(|h| h.part_of_mount.get(k)).map(|p| *p as usize).filter(|p| *p < self.heat.level.len())
     }
 
     /// A shot of `damage` from player mount `k` makes heat; a part that passes its threshold vents.
     pub(super) fn add_heat(&mut self, k: usize, damage: f32) {
-        let (Some(part), Some(h)) = (self.heat_part(k), self.heat.as_ref()) else { return };
+        let (Some(part), Some(h)) = (self.heat_part(k), self.heat.spec.as_ref()) else { return };
         let add = damage / (h.k * h.budgets[part].max(1.0));
-        self.heat_level[part] += add;
-        if self.heat_level[part] >= 1.0 {
-            self.heat_vent[part] = VENT_TICKS;
-            self.heat_level[part] = VENT_RESET;
+        self.heat.level[part] += add;
+        if self.heat.level[part] >= 1.0 {
+            self.heat.vent[part] = VENT_TICKS;
+            self.heat.level[part] = VENT_RESET;
         }
     }
 
     pub(super) fn step_heat(&mut self) {
-        for l in self.heat_level.iter_mut() {
+        for l in self.heat.level.iter_mut() {
             *l = (*l - DT).max(0.0);
         }
-        for v in self.heat_vent.iter_mut() {
+        for v in self.heat.vent.iter_mut() {
             *v = v.saturating_sub(1);
         }
     }
 
     /// Turn enemy power scaling on (or off with `None`, the default): see `PowerScaling`.
     pub fn set_power_scaling(&mut self, p: Option<PowerScaling>) {
-        self.power = p;
-        self.power_dps = 0.0;
-        self.power_ehp = 0.0;
-        self.enemy_dmg_mult = 1.0;
-        self.cap_scale = 1.0;
+        self.scaling.spec = p;
+        self.scaling.dps = 0.0;
+        self.scaling.ehp = 0.0;
+        self.scaling.enemy_dmg_mult = 1.0;
+        self.scaling.cap_scale = 1.0;
     }
 
     /// The player's power now: volley damage per second of the mounts, and the body's health plus its shield pool.
     fn player_power_now(&self) -> (f32, f32) {
         let dps: f32 = self.mounts.first().map_or(0.0, |m| m.iter().map(|m| m.damage / m.interval.max(0.01)).sum());
-        let ehp = self.bodies.first().and_then(|b| b.as_ref()).map_or(0.0, |b| b.max_hp()) + self.shield_max;
+        let ehp = self.bodies.first().and_then(|b| b.as_ref()).map_or(0.0, |b| b.max_hp()) + self.shield.max;
         (dps, ehp)
     }
 
     /// At a wave's start: smooth the player's power and return (enemy hp multiplier, enemy damage multiplier); (1, 1) with scaling off.
     pub(super) fn power_multipliers(&mut self) -> (f32, f32) {
-        let Some(p) = self.power else { return (1.0, 1.0) };
+        let Some(p) = self.scaling.spec else { return (1.0, 1.0) };
         let (dps, ehp) = self.player_power_now();
         // rising at once, falling at most 20% a wave
-        self.power_dps = dps.max(self.power_dps * 0.8);
-        self.power_ehp = ehp.max(self.power_ehp * 0.8);
-        let hp = ((self.power_dps.max(1.0) / p.ref_dps.max(1.0)).sqrt() * p.factor).clamp(0.5, p.ceiling.max(1.0));
-        let dmg = ((self.power_ehp.max(1.0) / p.ref_ehp.max(1.0)).sqrt() * p.factor).clamp(0.5, p.ceiling.max(1.0));
-        self.enemy_dmg_mult = dmg;
+        self.scaling.dps = dps.max(self.scaling.dps * 0.8);
+        self.scaling.ehp = ehp.max(self.scaling.ehp * 0.8);
+        let hp = ((self.scaling.dps.max(1.0) / p.ref_dps.max(1.0)).sqrt() * p.factor).clamp(0.5, p.ceiling.max(1.0));
+        let dmg = ((self.scaling.ehp.max(1.0) / p.ref_ehp.max(1.0)).sqrt() * p.factor).clamp(0.5, p.ceiling.max(1.0));
+        self.scaling.enemy_dmg_mult = dmg;
         let top = DAMAGE_CAP * hp * p.ref_dps;
-        self.cap_scale = if self.damage_cap && self.power_dps > top { top / self.power_dps } else { 1.0 };
+        self.scaling.cap_scale = if self.scaling.damage_cap && self.scaling.dps > top { top / self.scaling.dps } else { 1.0 };
         (hp, dmg)
     }
 
@@ -72,32 +186,32 @@ impl World {
     /// a foe must close to before it notices the cloaked bot (metres; 0 the standard).
     /// Fit (or take off) the Smoke Grenade; it starts full.
     pub fn set_smoke(&mut self, spec: Option<crate::smoke::SmokeSpec>) {
-        self.smoke = spec.filter(|s| s.recharge.is_finite() && s.radius.is_finite() && s.duration.is_finite());
-        self.smoke_charge = if self.smoke.is_some() { 1.0 } else { 0.0 };
+        self.smoke.spec = spec.filter(|s| s.recharge.is_finite() && s.radius.is_finite() && s.duration.is_finite());
+        self.smoke.charge = if self.smoke.spec.is_some() { 1.0 } else { 0.0 };
     }
 
     /// The smoke clouds on the table now.
     pub fn clouds(&self) -> &[crate::smoke::SmokeCloud] {
-        &self.clouds
+        &self.smoke.clouds
     }
 
     /// Refill the grenade, drop one on the press when full, age the clouds, and mark who stands in smoke.
     pub(super) fn step_smoke(&mut self, pressed: bool) {
-        if let Some(spec) = self.smoke {
-            self.smoke_charge = (self.smoke_charge + DT / spec.recharge.max(0.5)).min(1.0);
-            if pressed && self.smoke_charge >= 1.0 && !self.mechs[0].dead {
-                self.smoke_charge = 0.0;
+        if let Some(spec) = self.smoke.spec {
+            self.smoke.charge = (self.smoke.charge + DT / spec.recharge.max(0.5)).min(1.0);
+            if pressed && self.smoke.charge >= 1.0 && !self.mechs[0].dead {
+                self.smoke.charge = 0.0;
                 let p = self.mechs[0].pos;
-                self.clouds.push(crate::smoke::SmokeCloud { pos: [p[0], 0.0, p[2]], radius: spec.radius, ttl: spec.duration, life: spec.duration });
+                self.smoke.clouds.push(crate::smoke::SmokeCloud { pos: [p[0], 0.0, p[2]], radius: spec.radius, ttl: spec.duration, life: spec.duration });
             }
         }
-        for c in &mut self.clouds {
+        for c in &mut self.smoke.clouds {
             c.ttl -= DT;
         }
-        self.clouds.retain(|c| c.ttl > 0.0);
+        self.smoke.clouds.retain(|c| c.ttl > 0.0);
         for k in 0..self.mechs.len() {
             let p = self.mechs[k].pos;
-            self.mechs[k].smoked = !self.mechs[k].dead && self.clouds.iter().any(|c| c.covers(p));
+            self.mechs[k].smoked = !self.mechs[k].dead && self.smoke.clouds.iter().any(|c| c.covers(p));
         }
     }
 
@@ -105,57 +219,57 @@ impl World {
     /// Reactive Plating's counter-hit share, and whether a Phase Shifter works.
     pub fn set_utility(&mut self, agility: (f32, f32, f32), anchor: f32, reactive: Option<f32>, phase: bool) {
         let ok = |x: f32| if x.is_finite() { x.clamp(0.5, 3.0) } else { 1.0 };
-        self.agility = (ok(agility.0), ok(agility.1), ok(agility.2));
-        self.anchor = if anchor.is_finite() { anchor.clamp(0.0, 0.95) } else { 0.0 };
-        self.reactive = reactive.filter(|r| r.is_finite()).map(|r| r.clamp(0.0, 2.0));
-        self.phase = phase;
+        self.tiles.agility = (ok(agility.0), ok(agility.1), ok(agility.2));
+        self.tiles.anchor = if anchor.is_finite() { anchor.clamp(0.0, 0.95) } else { 0.0 };
+        self.tiles.reactive = reactive.filter(|r| r.is_finite()).map(|r| r.clamp(0.0, 2.0));
+        self.tiles.phase = phase;
         if !phase {
-            self.phase_drain = 0.0;
+            self.tiles.phase_drain = 0.0;
         }
     }
 
     /// The share of its power the player's bot still has: a Phase Shifter used inside the table's pieces drains every system (2026-11-28,
     /// the user: weapons, cloak, jumpjets, shields, everything).
     pub fn power_left(&self) -> f32 {
-        1.0 - self.phase_drain
+        1.0 - self.tiles.phase_drain
     }
 
     /// The player's new tiles (`pixbots_build::gadgets`).
     pub fn set_gadgets(&mut self, g: crate::weapons::Gadgets) {
-        self.gadgets = g;
+        self.gadgets.spec = g;
         let gens: Vec<_> = g.decoy_gens.iter().flatten().copied().collect();
         if gens.is_empty() {
             if let Some((_, _)) = g.decoy {
-                self.decoy_cds = vec![0.0];
+                self.gadgets.decoy_cds = vec![0.0];
             } else {
-                self.decoy = None;
-                self.decoys.clear();
-                self.decoy_cds.clear();
+                self.gadgets.decoy = None;
+                self.gadgets.decoys.clear();
+                self.gadgets.decoy_cds.clear();
             }
         } else {
-            self.decoy_cds = gens.iter().map(|d| d.phase).collect();
+            self.gadgets.decoy_cds = gens.iter().map(|d| d.phase).collect();
         }
     }
 
     /// One tick of the new tiles: the Capacitor primes between waves, the decoy comes and goes, the point-defence turret shoots down a shot
     /// that comes close, and the tractor beam pulls the enemy in the aim.
     pub(super) fn step_gadgets(&mut self) {
-        let g = self.gadgets;
-        self.tractor_fx = None;
+        let g = self.gadgets.spec;
+        self.gadgets.tractor_fx = None;
         if self.director.phase != Phase::Fighting {
-            self.cap_ready = g.capacitor.is_some();
+            self.gadgets.cap_ready = g.capacitor.is_some();
         }
         let Some(me) = self.mechs.first().copied() else { return };
         let enemies = self.mechs.iter().any(|e| !e.dead && e.team != me.team);
         // decoys: walk opposite to the player (180 deg, or evenly fanned around 180 deg if multiple spawn together)
         let decoy_speed = MAX_SPEED * self.mobility.first().map_or(1.0, |m| m.speed) * 0.85 * me.s().max(0.3);
-        for d in &mut self.decoys {
+        for d in &mut self.gadgets.decoys {
             d.2 -= DT;
-            let nxt = self.layout.clamp_inset(d.0[0] + d.1.dsin() * decoy_speed * DT, d.0[2] - d.1.dcos() * decoy_speed * DT, 8.0);
+            let nxt = self.table.layout.clamp_inset(d.0[0] + d.1.dsin() * decoy_speed * DT, d.0[2] - d.1.dcos() * decoy_speed * DT, 8.0);
             d.0[0] = nxt[0];
             d.0[2] = nxt[1];
         }
-        self.decoys.retain(|d| d.2 > 0.0);
+        self.gadgets.decoys.retain(|d| d.2 > 0.0);
         let gens: Vec<crate::weapons::DecoyGenSpec> = {
             let v: Vec<_> = g.decoy_gens.iter().flatten().copied().collect();
             if !v.is_empty() {
@@ -167,17 +281,18 @@ impl World {
             }
         };
         if !gens.is_empty() {
-            if self.decoy_cds.len() != gens.len() {
-                self.decoy_cds = gens.iter().map(|d| d.phase).collect();
+            if self.gadgets.decoy_cds.len() != gens.len() {
+                self.gadgets.decoy_cds = gens.iter().map(|d| d.phase).collect();
             }
             let mut firing = Vec::new();
             for (gi, spec) in gens.iter().enumerate() {
-                self.decoy_cds[gi] -= DT;
+                self.gadgets.decoy_cds[gi] -= DT;
                 if !enemies || me.dead {
-                    self.decoy_cds[gi] = self.decoy_cds[gi].max(0.0); // nobody to fool: ready, not saving up a burst of them
+                    self.gadgets.decoy_cds[gi] = self.gadgets.decoy_cds[gi].max(0.0);
+                    // nobody to fool: ready, not saving up a burst of them
                 }
-                if self.decoy_cds[gi] <= 0.0 && enemies && !me.dead {
-                    self.decoy_cds[gi] += spec.interval.max(0.1);
+                if self.gadgets.decoy_cds[gi] <= 0.0 && enemies && !me.dead {
+                    self.gadgets.decoy_cds[gi] += spec.interval.max(0.1);
                     firing.push(spec.duration);
                 }
             }
@@ -186,7 +301,7 @@ impl World {
                 let n = firing.len();
                 for (k, dur) in firing.into_iter().enumerate() {
                     let yaw = if n == 1 { base_yaw } else { base_yaw + (k as f32 - (n as f32 - 1.0) * 0.5) * 0.45 };
-                    self.decoys.push((me.pos, yaw, dur));
+                    self.gadgets.decoys.push((me.pos, yaw, dur));
                 }
                 let rng = self.rng.stream("decoy");
                 for v in &mut self.vehicles {
@@ -194,14 +309,15 @@ impl World {
                 }
             }
         }
-        self.decoy = self.decoys.first().map(|d| (d.0, d.2));
+        self.gadgets.decoy = self.gadgets.decoys.first().map(|d| (d.0, d.2));
         // point defence: the nearest enemy shot inside its reach is shot down
         if let Some((reach, every)) = g.point_defence {
-            self.pd_cd -= DT;
-            if self.pd_cd <= 0.0 && !me.dead {
+            self.gadgets.pd_cd -= DT;
+            if self.gadgets.pd_cd <= 0.0 && !me.dead {
                 let r = reach * me.s().max(0.3);
                 let chest = [me.pos[0], me.pos[1] + 10.0 * me.s() - me.drop, me.pos[2]];
                 let best = self
+                    .flying
                     .shots
                     .iter()
                     .enumerate()
@@ -210,10 +326,10 @@ impl World {
                     .filter(|(_, d)| *d <= r)
                     .min_by(|a, b| a.1.total_cmp(&b.1));
                 if let Some((k, _)) = best {
-                    let sh = self.shots.swap_remove(k);
-                    self.arcs.push((chest, sh.pos));
-                    self.impacts.push(sh.pos);
-                    self.pd_cd = every;
+                    let sh = self.flying.shots.swap_remove(k);
+                    self.events.arcs.push((chest, sh.pos));
+                    self.events.impacts.push(sh.pos);
+                    self.gadgets.pd_cd = every;
                 }
             }
         }
@@ -238,20 +354,20 @@ impl World {
                     if d > keep {
                         let step = (pull * me.s() * DT).min(d - keep);
                         let (ux, uz) = ((me.pos[0] - e.pos[0]) / d, (me.pos[2] - e.pos[2]) / d);
-                        let p = self.layout.clamp(e.pos[0] + ux * step, e.pos[2] + uz * step);
+                        let p = self.table.layout.clamp(e.pos[0] + ux * step, e.pos[2] + uz * step);
                         self.mechs[j].pos[0] = p[0];
                         self.mechs[j].pos[2] = p[1];
                     }
-                    self.tractor_fx = Some(([me.pos[0], me.pos[1] + 10.0 * me.s(), me.pos[2]], [e.pos[0], e.pos[1] + 8.0 * e.s(), e.pos[2]]));
+                    self.gadgets.tractor_fx = Some(([me.pos[0], me.pos[1] + 10.0 * me.s(), me.pos[2]], [e.pos[0], e.pos[1] + 8.0 * e.s(), e.pos[2]]));
                 }
             }
         }
-        self.ram_cd = (self.ram_cd - DT).max(0.0);
+        self.gadgets.ram_cd = (self.gadgets.ram_cd - DT).max(0.0);
     }
 
     /// Counter-hits from Reactive Plating land after the tick's damage (so they never chain).
     pub(super) fn step_reactive(&mut self) {
-        for (j, dmg) in std::mem::take(&mut self.reactive_queue) {
+        for (j, dmg) in std::mem::take(&mut self.tiles.reactive_queue) {
             let (Some(e), Some(me)) = (self.mechs.get(j).copied(), self.mechs.first().copied()) else { continue };
             if e.dead || self.bodies[j].is_none() {
                 continue;
@@ -260,28 +376,28 @@ impl World {
             let to = [me.pos[0] - c[0], 0.0, me.pos[2] - c[2]];
             let l = to[0].dhypot(to[2]).max(1e-3);
             let at = [c[0] + to[0] / l * e.radius() * 0.6, c[1], c[2] + to[2] / l * e.radius() * 0.6];
-            self.blasts.push(Blast { pos: at, radius: 4.0 * e.s().max(0.5), kind: WeaponKind::Explosive });
+            self.flying.blasts.push(Blast { pos: at, radius: 4.0 * e.s().max(0.5), kind: WeaponKind::Explosive });
             self.contact_damage(0, j, at, dmg, 6);
         }
     }
 
     pub fn set_cloak_power(&mut self, recharge: f32, detect: f32) {
-        self.cloak_recharge = if recharge.is_finite() { recharge.clamp(0.1, 10.0) } else { 1.0 };
-        self.cloak_detect = if detect.is_finite() { detect.clamp(0.0, crate::ai::CLOAK_DETECT) } else { 0.0 };
+        self.cloak.recharge = if recharge.is_finite() { recharge.clamp(0.1, 10.0) } else { 1.0 };
+        self.cloak.detect = if detect.is_finite() { detect.clamp(0.0, crate::ai::CLOAK_DETECT) } else { 0.0 };
     }
 
     pub fn set_cloak(&mut self, seconds: Option<f32>) {
-        self.cloak = seconds;
-        self.cloak_charge = seconds.unwrap_or(0.0);
-        self.cloaked = false;
+        self.cloak.seconds = seconds;
+        self.cloak.charge = seconds.unwrap_or(0.0);
+        self.cloak.on = false;
         self.mechs[0].stealth = 0.0;
     }
 
     pub(super) fn break_cloak(&mut self) {
-        if self.cloaked {
-            self.cloaked = false;
-            self.ambush = AMBUSH_TICKS;
-            self.cloak_idle = 0;
+        if self.cloak.on {
+            self.cloak.on = false;
+            self.cloak.ambush = AMBUSH_TICKS;
+            self.cloak.idle = 0;
             self.mechs[0].stealth = 0.0;
         }
     }
@@ -289,45 +405,45 @@ impl World {
     /// The cloak: a press toggles it, it drains while on and recharges after a pause, firing breaks it, and the moment it breaks opens a short
     /// window of heavy damage.
     pub(super) fn step_cloak(&mut self, toggled: bool) {
-        self.ambush = self.ambush.saturating_sub(1);
-        let Some(secs) = self.cloak else { return };
+        self.cloak.ambush = self.cloak.ambush.saturating_sub(1);
+        let Some(secs) = self.cloak.seconds else { return };
         if self.mechs[0].dead {
             self.break_cloak();
             return;
         }
         if toggled {
-            if self.cloaked {
+            if self.cloak.on {
                 self.break_cloak();
-            } else if self.cloak_charge >= 1.0 {
-                self.cloaked = true;
+            } else if self.cloak.charge >= 1.0 {
+                self.cloak.on = true;
                 self.mechs[0].stealth = 1.0;
-                self.mechs[0].detect = self.cloak_detect;
+                self.mechs[0].detect = self.cloak.detect;
             }
         }
-        if self.cloaked {
-            self.cloak_charge = (self.cloak_charge - DT).max(0.0);
-            if self.cloak_charge <= 0.0 || self.fire[0].trigger || self.fire[0].alpha {
+        if self.cloak.on {
+            self.cloak.charge = (self.cloak.charge - DT).max(0.0);
+            if self.cloak.charge <= 0.0 || self.fire[0].trigger || self.fire[0].alpha {
                 self.break_cloak();
             }
         } else {
-            self.cloak_idle = self.cloak_idle.saturating_add(1);
-            if self.cloak_idle >= 2 * TICK_HZ {
-                self.cloak_charge = (self.cloak_charge + secs / 10.0 * self.cloak_recharge * self.power_left() * DT).min(secs);
+            self.cloak.idle = self.cloak.idle.saturating_add(1);
+            if self.cloak.idle >= 2 * TICK_HZ {
+                self.cloak.charge = (self.cloak.charge + secs / 10.0 * self.cloak.recharge * self.power_left() * DT).min(secs);
             }
         }
     }
 
     /// The player's shield pool as a share of the body's hit points (0 = no shield); it fills whole at the next wave start or reboot.
     pub fn set_shield(&mut self, share: f32) {
-        self.shield_share = share.max(0.0);
+        self.shield.share = share.max(0.0);
         self.refill_shield();
     }
 
     pub(super) fn refill_shield(&mut self) {
         let hp = self.bodies.first().and_then(|b| b.as_ref()).map_or(0.0, |b| b.max_hp());
-        self.shield_max = hp * self.shield_share;
-        self.shield = self.shield_max;
-        self.shield_idle = 0;
+        self.shield.max = hp * self.shield.share;
+        self.shield.left = self.shield.max;
+        self.shield.idle = 0;
     }
 
     /// Give bot `i` what its upgrades add; a bigger shield arrives full.
@@ -383,7 +499,7 @@ impl World {
                     if let Some(b) = self.bodies[j].as_mut() {
                         let amount = b.max_hp() * 0.5;
                         self.heal_body(j, amount);
-                        self.flashes.push([m.pos[0], m.pos[1] + 10.0, m.pos[2]]);
+                        self.events.flashes.push([m.pos[0], m.pos[1] + 10.0, m.pos[2]]);
                     }
                 }
             }
@@ -393,26 +509,26 @@ impl World {
 
     /// The shield refills after a few quiet seconds.
     pub(super) fn step_shield(&mut self) {
-        if self.shield_max <= 0.0 {
+        if self.shield.max <= 0.0 {
             return;
         }
-        self.shield_idle = self.shield_idle.saturating_add(1);
-        if self.shield_idle as f32 / TICK_HZ as f32 >= 3.0 && self.shield < self.shield_max {
-            self.shield = (self.shield + self.shield_max / (8.0 * TICK_HZ as f32) * self.power_left()).min(self.shield_max);
+        self.shield.idle = self.shield.idle.saturating_add(1);
+        if self.shield.idle as f32 / TICK_HZ as f32 >= 3.0 && self.shield.left < self.shield.max {
+            self.shield.left = (self.shield.left + self.shield.max / (8.0 * TICK_HZ as f32) * self.power_left()).min(self.shield.max);
         }
     }
 
     /// The player's Heal Beacon (None = no beacon): the share of the body one pulse mends and the seconds between pulses.
     pub fn set_heal_beacon(&mut self, b: Option<(f32, f32)>) {
-        self.beacon = b;
-        self.heal_cd = 0;
+        self.beacon.spec = b;
+        self.beacon.cd = 0;
     }
 
     /// The Heal Beacon: it recharges, and a press (when charged and the core is up) mends a share of the player's body.
     pub(super) fn step_heal(&mut self, pressed: bool) {
-        self.heal_cd = self.heal_cd.saturating_sub(1);
-        let Some((share, interval)) = self.beacon else { return };
-        if !pressed || self.heal_cd > 0 || self.mechs[0].dead || self.director.phase != Phase::Fighting {
+        self.beacon.cd = self.beacon.cd.saturating_sub(1);
+        let Some((share, interval)) = self.beacon.spec else { return };
+        if !pressed || self.beacon.cd > 0 || self.mechs[0].dead || self.director.phase != Phase::Fighting {
             return;
         }
         let at = self.mechs[0].pos;
@@ -421,8 +537,8 @@ impl World {
             let amount = b.max_hp() * share * power;
             self.heal_body(0, amount);
         }
-        self.heal_cd = (interval * TICK_HZ as f32).round() as u32;
+        self.beacon.cd = (interval * TICK_HZ as f32).round() as u32;
         self.after_damage(0, [at[0], at[1] + 8.0, at[2]], crate::body::Damage::default(), false);
-        self.flashes.push([at[0], at[1] + 10.0, at[2]]);
+        self.events.flashes.push([at[0], at[1] + 10.0, at[2]]);
     }
 }

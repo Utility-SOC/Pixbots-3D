@@ -114,7 +114,7 @@ fn the_arena_is_a_larger_table_and_the_run_s_own_comes_back_after() {
     let single = w.snapshot().map.clone();
     w.set_table_override(Some(Family::Arena));
     assert_eq!(w.snapshot().map, crate::map::MapLayout::grid(2, 1));
-    assert!(!w.floors.is_empty());
+    assert!(!w.table.floors.is_empty());
     w.place_bot(1, [900.0, 0.0, 100.0], 0.0, 1); // out at the far end of the big table
     w.set_table_override(None);
     assert_eq!(w.snapshot().map, single);
@@ -134,7 +134,7 @@ fn the_arena_has_a_closed_maze_buildings_to_climb_and_a_few_large_covers() {
         // every step leads somewhere: each sits next to a taller step or a roof
         let mut w = World::new(1, 1);
         w.set_terrain(ps.clone());
-        assert!(!w.floors.is_empty());
+        assert!(!w.table.floors.is_empty());
         // the open ground is one piece: nobody is walled in
         let nav = NavGrid::build(&layout, &Terrain { pieces: ps.clone(), generation: 0 });
         let spawn = nav.cell_of(0.0, 40.0);
@@ -168,7 +168,7 @@ fn smart_ai_evades_active_hazards() {
     };
     w.set_body(0, &spec);
     let e = w.add_bot(1, [40.0, 0.0, 0.0], 0.0, &spec, vec![], Mobility::default(), Some(AiParams::default()), 1);
-    w.mortars.push(crate::weapons::Mortar { target: [35.0, 0.0, 0.0], left: 2.0, total: 2.0, owner: 0, dmg: 100.0, elem: 1 });
+    w.flying.mortars.push(crate::weapons::Mortar { target: [35.0, 0.0, 0.0], left: 2.0, total: 2.0, owner: 0, dmg: 100.0, elem: 1 });
     let evade = w.hazard_evade(e).expect("bot inside mortar blast radius detects hazard");
     assert!(evade[0] > 0.5, "evade vector points away from mortar at x=35: {:?}", evade);
     for seq in 1..=60 {
@@ -197,13 +197,13 @@ fn wary_bot_routes_around_hazard_while_unwary_walks_through() {
     w.set_body(0, &spec);
     let wary = w.add_bot(1, [0.0, 0.0, -38.0], 0.0, &spec, vec![], Mobility::default(), Some(AiParams::default()), 1);
     w.set_wary(wary, true);
-    w.minds[wary] = crate::brain::Mind::briefed([0.0, 90.0]);
+    w.tactics.minds[wary] = crate::brain::Mind::briefed([0.0, 90.0]);
     let nav = w.goal_dir(wary, [0.0, 90.0]).expect("wary bot gets detour flow direction");
     assert!(nav[0].abs() > 0.2, "wary bot routes sideways around hazard at origin: {:?}", nav);
 
     let unwary = w.add_bot(1, [0.0, 0.0, -38.0], 0.0, &spec, vec![], Mobility::default(), Some(AiParams::default()), 1);
     w.set_wary(unwary, false);
-    w.minds[unwary] = crate::brain::Mind::briefed([0.0, 90.0]);
+    w.tactics.minds[unwary] = crate::brain::Mind::briefed([0.0, 90.0]);
     let straight = w.goal_dir(unwary, [0.0, 90.0]).expect("unwary bot gets straight flow direction");
     assert!(straight[0].abs() < 0.2 && straight[1] > 0.5, "unwary bot walks straight through: {:?}", straight);
 }
@@ -246,14 +246,14 @@ fn squad_tactics_aggressive_cautious_defensive_rules() {
     // Aggressive closes inside 0.6x (60 m) even at 90 m
     let agg = w.add_bot(1, [0.0, 0.0, 90.0], 0.0, &spec, vec![], Mobility::default(), Some(base_p), 1);
     w.set_squad_tactic(agg, SquadTactic::Aggressive, [0.0, 90.0]);
-    w.minds[agg] = crate::brain::Mind { mode: crate::brain::Mode::Fight, target: Some(0), ..Default::default() };
+    w.tactics.minds[agg] = crate::brain::Mind { mode: crate::brain::Mode::Fight, target: Some(0), ..Default::default() };
     let cmd_a = w.smart_command(agg, &base_p);
     assert!(cmd_a.throttle > 0, "aggressive closes in at 90m (0.6x range = 60m), throttle={}", cmd_a.throttle);
 
     // Cautious backs away at 100 m (1.2x range = 120 m) and retreats when < 40% integrity
     let cau = w.add_bot(1, [0.0, 0.0, 100.0], 0.0, &spec, vec![], Mobility::default(), Some(base_p), 1);
     w.set_squad_tactic(cau, SquadTactic::Cautious, [0.0, 100.0]);
-    w.minds[cau] = crate::brain::Mind { mode: crate::brain::Mode::Fight, target: Some(0), ..Default::default() };
+    w.tactics.minds[cau] = crate::brain::Mind { mode: crate::brain::Mode::Fight, target: Some(0), ..Default::default() };
     let cmd_c = w.smart_command(cau, &base_p);
     assert!(cmd_c.throttle < 0, "cautious holds 1.2x range (120m), backs off at 100m: throttle={}", cmd_c.throttle);
     w.mechs[cau].integrity = 0.3;
@@ -264,7 +264,7 @@ fn squad_tactics_aggressive_cautious_defensive_rules() {
     // Defensive does not chase when target is > preferred_range + 50m from anchor
     let def = w.add_bot(1, [0.0, 0.0, 200.0], 0.0, &spec, vec![], Mobility::default(), Some(base_p), 1);
     w.set_squad_tactic(def, SquadTactic::Defensive, [0.0, 200.0]);
-    w.minds[def] = crate::brain::Mind { mode: crate::brain::Mode::Fight, target: Some(0), ..Default::default() };
+    w.tactics.minds[def] = crate::brain::Mind { mode: crate::brain::Mode::Fight, target: Some(0), ..Default::default() };
     let cmd_d = w.smart_command(def, &base_p);
     assert_eq!(cmd_d.buttons & crate::command::BTN_FIRE_1, 0, "defensive holds anchor instead of chasing past 50m");
 }
@@ -286,7 +286,7 @@ fn autopilot_steers_pitch_off_torso_hole() {
     w.mechs[0].eye = [0.0, 12.0, 0.0];
     w.mechs[0].aim_pitch = 0.0;
     w.mechs[e].aim_y = 12.0;
-    w.minds[0] = crate::brain::Mind { mode: crate::brain::Mode::Fight, target: Some(e), ..Default::default() };
+    w.tactics.minds[0] = crate::brain::Mind { mode: crate::brain::Mode::Fight, target: Some(e), ..Default::default() };
     let cmd = w.smart_command(0, &p);
     assert_ne!(cmd.torso_pitch, 0, "autopilot should pitch off the empty centre hole onto a living cube");
 }

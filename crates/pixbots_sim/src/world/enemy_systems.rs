@@ -2,14 +2,27 @@
 
 use super::*;
 
+/// The wave's bosses.
+#[derive(Default)]
+pub(super) struct Bosses {
+    /// The wave's bosses and where each is in its cycle of telegraphed moves (P3.2): (mech index, state).
+    pub(super) active: Vec<(usize, crate::boss::BossState)>,
+    /// The bosses' learned tuning this wave (from the plan), each boss's last move (for crediting its damage) and the scouts summoned. Not hashed.
+    pub(super) tune: Option<[f32; 4]>,
+    pub(super) moves: Vec<(usize, u8)>,
+    pub(super) summoned: Vec<usize>,
+    pub(super) air: u32,
+    pub(super) lanes: Vec<BossLane>,
+}
+
 impl World {
     pub fn set_jammer(&mut self, field: Option<(f32, f32)>) {
-        self.jam = field;
+        self.tiles.jam = field;
     }
 
     /// How much worse bot `i` aims: 1 outside the player's jammer field, up to 1 + 6 x strength at the player.
     pub(super) fn jam_blur(&self, i: usize) -> f32 {
-        let Some((radius, strength)) = self.jam else { return 1.0 };
+        let Some((radius, strength)) = self.tiles.jam else { return 1.0 };
         let (p, m) = (self.mechs[0].pos, self.mechs[i].pos);
         let d = (p[0] - m[0]).dhypot(p[2] - m[2]);
         if i == 0 || d > radius {
@@ -29,23 +42,23 @@ impl World {
             let m = self.mechs[j];
             if !m.dead && m.integrity < 0.5 && self.esys[j].smoke_cd <= 0.0 && self.director.phase == Phase::Fighting {
                 self.esys[j].smoke_cd = ENEMY_SMOKE_EVERY;
-                self.clouds.push(crate::smoke::SmokeCloud { pos: [m.pos[0], 0.0, m.pos[2]], radius: 30.0 * m.s().max(0.3), ttl: 5.0, life: 5.0 });
+                self.smoke.clouds.push(crate::smoke::SmokeCloud { pos: [m.pos[0], 0.0, m.pos[2]], radius: 30.0 * m.s().max(0.3), ttl: 5.0, life: 5.0 });
             }
         }
     }
 
     /// The bosses' moves (P3.2): each cycles idle, a one-second tell, then a ring of shots, a charge at the player, or (from wave 50) a summons of two scouts.
     pub(super) fn step_bosses(&mut self) {
-        if self.bosses.is_empty() {
+        if self.bosses.active.is_empty() {
             return;
         }
         let wave = self.director.wave;
         let mut events: Vec<(usize, crate::boss::Event)> = Vec::new();
-        for (idx, st) in self.bosses.iter_mut() {
+        for (idx, st) in self.bosses.active.iter_mut() {
             if self.mechs.get(*idx).is_none_or(|m| m.dead) {
                 continue;
             }
-            let e = match self.boss_tune {
+            let e = match self.bosses.tune {
                 Some(t) => st.step_tuned(wave, self.rng.stream("boss").next_f32(), Some(t)),
                 None => st.step(wave),
             };
@@ -58,12 +71,12 @@ impl World {
             let crate::boss::Event::Fire(mv) = e else { continue };
             let pos = self.mechs[idx].pos;
             // what the move does to the player is credited to it until the boss's next move (the War Room's bosses learn from it)
-            self.tel.boss_moves[mv as usize].1 += 1;
-            self.boss_move.retain(|b| b.0 != idx);
-            self.boss_move.push((idx, mv as u8));
+            self.waves.tel.boss_moves[mv as usize].1 += 1;
+            self.bosses.moves.retain(|b| b.0 != idx);
+            self.bosses.moves.push((idx, mv as u8));
             // every other move, a boss calls in a squadron (vehicles on)
-            self.boss_air += 1;
-            if self.vehicles_enabled && self.boss_air % 2 == 1 {
+            self.bosses.air += 1;
+            if self.vehicles_enabled && self.bosses.air % 2 == 1 {
                 self.boss_squadron(pos);
             }
             match mv {
@@ -74,7 +87,7 @@ impl World {
                     for k in 0..n {
                         let a = k as f32 / n as f32 * std::f32::consts::TAU;
                         let speed = crate::projectile::SHOT_SPEED * 0.7;
-                        self.shots.push(Shot {
+                        self.flying.shots.push(Shot {
                             pos: [pos[0], y, pos[2]],
                             vel: [a.dsin() * speed, 0.0, -a.dcos() * speed],
                             ttl: SHOT_TTL,
@@ -100,29 +113,29 @@ impl World {
                     for side in [-1.0f32, 1.0] {
                         let k = pool[self.rng.stream("boss_summon").below(pool.len() as u32) as usize];
                         let t = self.director.templates[k].clone();
-                        let at = self.layout.clamp_inset(pos[0] + side * 30.0 * self.mechs[idx].s().min(3.0), pos[2], self.edge_margin);
+                        let at = self.table.layout.clamp_inset(pos[0] + side * 30.0 * self.mechs[idx].s().min(3.0), pos[2], self.table.edge_margin);
                         let (j, _) = self.spawn_design(k, &t, at, self.mechs[idx].leg_yaw, hp_mult, 1.0);
-                        self.boss_summoned.push(j);
+                        self.bosses.summoned.push(j);
                     }
                 }
                 crate::boss::Move::Charge => {}
             }
         }
-        self.bosses.retain(|(i, _)| self.mechs.get(*i).is_some_and(|m| !m.dead));
+        self.bosses.active.retain(|(i, _)| self.mechs.get(*i).is_some_and(|m| !m.dead));
     }
 
     /// A boss's charge runs down a lane. While it winds up the lane follows the player, for the last `BOSS_LANE_LOCK` of the warning it stands still, and then
     /// the boss runs that lane and nothing else: step out of it and it misses. The first time it meets each foe it hits hard, once, and shoves it.
     fn step_boss_charges(&mut self) {
         use crate::boss::{Move, CHARGE_TICKS};
-        for k in 0..self.bosses.len() {
-            let (idx, st) = self.bosses[k];
+        for k in 0..self.bosses.active.len() {
+            let (idx, st) = self.bosses.active[k];
             let b = self.mechs[idx];
             if b.dead {
                 continue;
             }
             if let Some((Move::Charge, share)) = st.tell() {
-                let locked = self.boss_lanes.iter().any(|l| l.boss == idx);
+                let locked = self.bosses.lanes.iter().any(|l| l.boss == idx);
                 if share < 1.0 - BOSS_LANE_LOCK || !locked {
                     let t = self.mechs[0].pos;
                     let (dx, dz) = (t[0] - b.pos[0], t[2] - b.pos[2]);
@@ -131,12 +144,12 @@ impl World {
                     let whole = (d + BOSS_LANE_PAST).clamp(BOSS_LANE_MIN, BOSS_LANE_MAX);
                     // cover stops a charge, so the lane that is shown ends there
                     let clear = (1..=(whole / 2.0) as u32).map(|n| n as f32 * 2.0).take_while(|f| {
-                        let (gx, gz) = self.nav.cell_of(b.pos[0] + dx / d * f, b.pos[2] + dz / d * f);
-                        !self.nav.is_solid(gx, gz)
+                        let (gx, gz) = self.table.nav.cell_of(b.pos[0] + dx / d * f, b.pos[2] + dz / d * f);
+                        !self.table.nav.is_solid(gx, gz)
                     });
                     let len = clear.last().unwrap_or(0.0);
-                    self.boss_lanes.retain(|l| l.boss != idx);
-                    self.boss_lanes.push(BossLane {
+                    self.bosses.lanes.retain(|l| l.boss != idx);
+                    self.bosses.lanes.push(BossLane {
                         boss: idx,
                         from: [b.pos[0], b.pos[2]],
                         dir: [dx / d, dz / d],
@@ -148,15 +161,15 @@ impl World {
                 continue;
             }
             if !st.charging() {
-                self.boss_lanes.retain(|l| l.boss != idx);
+                self.bosses.lanes.retain(|l| l.boss != idx);
                 continue;
             }
-            let Some(n) = self.boss_lanes.iter().position(|l| l.boss == idx) else { continue };
-            let lane = self.boss_lanes[n];
+            let Some(n) = self.bosses.lanes.iter().position(|l| l.boss == idx) else { continue };
+            let lane = self.bosses.lanes[n];
             let step = lane.step;
-            let to = self.layout.clamp_inset(b.pos[0] + lane.dir[0] * step, b.pos[2] + lane.dir[1] * step, self.edge_margin);
-            let (gx, gz) = self.nav.cell_of(to[0], to[1]);
-            if !self.nav.is_solid(gx, gz) {
+            let to = self.table.layout.clamp_inset(b.pos[0] + lane.dir[0] * step, b.pos[2] + lane.dir[1] * step, self.table.edge_margin);
+            let (gx, gz) = self.table.nav.cell_of(to[0], to[1]);
+            if !self.table.nav.is_solid(gx, gz) {
                 self.mechs[idx].pos = [to[0], b.pos[1], to[1]];
             }
             self.mechs[idx].vel = [0.0; 2]; // the charge carries it: its own legs do not turn it off the lane
@@ -170,25 +183,29 @@ impl World {
                 if dx.dhypot(dz) > b.radius() + e.radius() + 2.0 * b.s() || (e.pos[1] - b.pos[1]).abs() > 14.0 * b.s() {
                     continue;
                 }
-                self.boss_lanes[n].hit |= 1 << j;
+                self.bosses.lanes[n].hit |= 1 << j;
                 let d = dx.dhypot(dz).max(0.01);
                 let at = [e.pos[0] - dx / d * e.radius() * 0.6, e.pos[1] + 8.0 * e.s() - e.drop, e.pos[2] - dz / d * e.radius() * 0.6];
-                self.blasts.push(Blast { pos: at, radius: 4.0 * b.s(), kind: WeaponKind::Kinetic });
+                self.flying.blasts.push(Blast { pos: at, radius: 4.0 * b.s(), kind: WeaponKind::Kinetic });
                 let dmg = self.bodies[j].as_ref().map_or(0.0, |x| x.max_hp()) * BOSS_RAM_SHARE;
                 self.contact_damage(idx, j, at, dmg * self.rule_mult(idx), 7);
                 // shoved aside, off the lane, on the side it already stood
                 let side = if dx * lane.dir[1] - dz * lane.dir[0] >= 0.0 { 1.0 } else { -1.0 };
                 let (sx, sz) = (lane.dir[1] * side + lane.dir[0] * 0.5, -lane.dir[0] * side + lane.dir[1] * 0.5);
-                let p = self.layout.clamp_inset(e.pos[0] + sx * BOSS_RAM_SHOVE * b.s(), e.pos[2] + sz * BOSS_RAM_SHOVE * b.s(), self.edge_margin * e.s());
-                let (gx, gz) = self.nav.cell_of(p[0], p[1]);
-                if !self.nav.is_solid(gx, gz) {
+                let p = self.table.layout.clamp_inset(
+                    e.pos[0] + sx * BOSS_RAM_SHOVE * b.s(),
+                    e.pos[2] + sz * BOSS_RAM_SHOVE * b.s(),
+                    self.table.edge_margin * e.s(),
+                );
+                let (gx, gz) = self.table.nav.cell_of(p[0], p[1]);
+                if !self.table.nav.is_solid(gx, gz) {
                     self.mechs[j].pos[0] = p[0];
                     self.mechs[j].pos[2] = p[1];
                 }
             }
         }
-        let bosses = &self.bosses;
-        self.boss_lanes.retain(|l| bosses.iter().any(|b| b.0 == l.boss));
+        let bosses = &self.bosses.active;
+        self.bosses.lanes.retain(|l| bosses.iter().any(|b| b.0 == l.boss));
     }
 
     /// Enemy Cloak Generators: a cloaked enemy is only noticed within `CLOAK_DETECT` of a foe (the rest of the sim already honours `stealth`). It cloaks when it has
@@ -247,7 +264,7 @@ impl World {
     /// How far the nearest living enemy jammer has the player's aim fouled, 0 to 1 (strength, fading to nothing at the edge of its radius).
     pub(super) fn jammers_now(&self) -> Vec<(u16, f32)> {
         let mut out = Vec::new();
-        if let (Some((r, _)), Some(p)) = (self.jam, self.mechs.first()) {
+        if let (Some((r, _)), Some(p)) = (self.tiles.jam, self.mechs.first()) {
             if !p.dead {
                 out.push((0, r));
             }
@@ -313,7 +330,7 @@ impl World {
                     }
                 }
             }
-            self.flashes.push([at[0], at[1] + 10.0, at[2]]);
+            self.events.flashes.push([at[0], at[1] + 10.0, at[2]]);
         }
     }
 }

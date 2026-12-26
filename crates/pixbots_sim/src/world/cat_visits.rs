@@ -2,12 +2,25 @@
 
 use super::*;
 
+/// Major Tom's visit in progress, and what he has thrown about.
+#[derive(Default)]
+pub(super) struct CatState {
+    /// Major Tom: whether visits are enabled, the visit in progress, and this tick's events.
+    pub(super) enabled: bool,
+    pub(super) visit: Option<crate::cat::Cat>,
+    pub(super) events: Vec<crate::cat::CatEvent>,
+    /// Bots in the air after a hostile cat's swat (by mech index; sized lazily): position and velocity of the flight.
+    pub(super) thrown: Vec<Option<Thrown>>,
+    /// Seconds before the hostile cat's tail can hit each bot again.
+    pub(super) tail_cd: Vec<f32>,
+}
+
 impl World {
     /// Allow Major Tom's table visits (the story turns this on; multiplayer leaves it off unless the host enables it).
     pub fn set_cat_enabled(&mut self, on: bool) {
-        self.cat_enabled = on;
+        self.cat.enabled = on;
         if !on {
-            self.cat = None;
+            self.cat.visit = None;
         }
     }
 
@@ -19,12 +32,12 @@ impl World {
             cat.step(DT, None, &[], &mut crate::rng::Rng::new(1)); // skip ahead for screenshots (events are not applied)
             t += DT;
         }
-        self.cat = Some(cat);
+        self.cat.visit = Some(cat);
     }
 
     /// Debug aid: he has just killed enemy `j` and has played with the wreck for `secs` seconds (for screenshots).
     pub fn debug_cat_play(&mut self, j: usize, secs: f32) {
-        if j >= self.mechs.len() || self.cat.is_none() {
+        if j >= self.mechs.len() || self.cat.visit.is_none() {
             return;
         }
         let m = &mut self.mechs[j];
@@ -32,12 +45,12 @@ impl World {
         m.integrity = 0.0;
         m.toppled = true;
         let (p, yaw) = (m.pos, m.torso_yaw);
-        let mut cat = self.cat.unwrap();
+        let mut cat = self.cat.visit.unwrap();
         cat.phase = crate::cat::Phase::Hostile;
         cat.hostile_left = crate::cat::HOSTILE_SECONDS;
         // on the far side of the wreck from the player, so no live bot is within his reach
         let mut pp = self.mechs[0].pos;
-        let away = self.layout.clamp(p[0] - (p[0] - pp[0]).signum() * 250.0, p[2] - (p[2] - pp[2]).signum() * 120.0);
+        let away = self.table.layout.clamp(p[0] - (p[0] - pp[0]).signum() * 250.0, p[2] - (p[2] - pp[2]).signum() * 120.0);
         self.mechs[0].pos = [away[0], 0.0, away[1]]; // the player's bot well out of the way
         pp = self.mechs[0].pos;
         for k in 1..self.mechs.len() {
@@ -53,17 +66,17 @@ impl World {
         let mut t = 0.0;
         while t < secs && cat.toy > 0 {
             cat.step(DT, None, &[], &mut r);
-            let on = self.layout.clamp(cat.toy_p[0], cat.toy_p[2]);
+            let on = self.table.layout.clamp(cat.toy_p[0], cat.toy_p[2]);
             cat.toy_p = [on[0], cat.toy_p[1], on[1]];
-            cat.pos = self.layout.clamp(cat.pos[0], cat.pos[1]);
+            cat.pos = self.table.layout.clamp(cat.pos[0], cat.pos[1]);
             t += DT;
         }
-        self.cat = Some(cat);
+        self.cat.visit = Some(cat);
     }
 
     /// Debug aid: make the cat hostile right now (for screenshots).
     pub fn debug_cat_hostile(&mut self) {
-        if let Some(c) = self.cat.as_mut() {
+        if let Some(c) = self.cat.visit.as_mut() {
             c.phase = crate::cat::Phase::Hostile;
             c.hostile_left = crate::cat::HOSTILE_SECONDS;
             c.swat_t = crate::cat::SWAT_PERIOD - 0.3;
@@ -75,7 +88,7 @@ impl World {
     /// provoked, his chase and swats (which throw bots across the field and hurt them badly).
     pub(super) fn step_cat(&mut self) {
         use crate::cat::{knock, CatEvent};
-        let Some(mut cat) = self.cat else { return };
+        let Some(mut cat) = self.cat.visit else { return };
         let player = if self.mechs[0].dead { None } else { Some([self.mechs[0].pos[0], self.mechs[0].pos[2]]) };
         let bots: Vec<[f32; 2]> = self.mechs.iter().filter(|m| !m.dead).map(|m| [m.pos[0], m.pos[2]]).collect();
         // where the bot he holds a grudge against is now (None once it is destroyed)
@@ -85,7 +98,7 @@ impl World {
             let r = self.rng.stream("event");
             cat.step(DT, player, &bots, r)
         };
-        cat.pos = self.layout.clamp(cat.pos[0], cat.pos[1]);
+        cat.pos = self.table.layout.clamp(cat.pos[0], cat.pos[1]);
         if toy_before > 0 && cat.toy == 0 {
             // let go: it falls to the table where it is
             if let Some(m) = self.mechs.get_mut(toy_before as usize - 1) {
@@ -96,7 +109,7 @@ impl World {
         if cat.toy > 0 {
             let j = cat.toy as usize - 1;
             if j < self.mechs.len() {
-                let on = self.layout.clamp(cat.toy_p[0], cat.toy_p[2]);
+                let on = self.table.layout.clamp(cat.toy_p[0], cat.toy_p[2]);
                 if (on[0] - cat.toy_p[0]).abs() > 1e-4 {
                     cat.toy_v[0] = 0.0;
                 }
@@ -131,7 +144,7 @@ impl World {
                     let kind = crate::loot::TILE_TYPES[r.below(crate::loot::TILE_TYPES.len() as u32) as usize];
                     let rarity = crate::loot::UNCOMMON + r.below(3) as u8;
                     let at = self.mechs[0].pos;
-                    self.pickups.push(Pickup { pos: [at[0] + 12.0, 0.0, at[2]], drop: LootDrop::Tile(LootTile::new(kind, rarity)), age: 0.0 });
+                    self.loot.pickups.push(Pickup { pos: [at[0] + 12.0, 0.0, at[2]], drop: LootDrop::Tile(LootTile::new(kind, rarity)), age: 0.0 });
                 }
                 CatEvent::Swat { pos, radius } => self.cat_swat(pos, radius),
                 CatEvent::Slam { pos, radius } => {
@@ -150,16 +163,16 @@ impl World {
                 | CatEvent::Play { .. } => {}
             }
         }
-        self.cat_events.extend(events);
-        self.cat = if over { None } else { Some(cat) };
+        self.cat.events.extend(events);
+        self.cat.visit = if over { None } else { Some(cat) };
     }
 
     /// The hostile cat's flailing tail: while he is angry and on the table, every living bot the tail sweeps takes a blow and is thrown along the sweep
     /// (a bot it just hit is spared for `TAIL_COOLDOWN`). Not while he leaps or plays with a wreck's grip (the toy is dead anyway).
     fn cat_tail(&mut self, cat: &crate::cat::Cat) {
         use crate::cat::*;
-        self.tail_cd.resize(self.mechs.len(), 0.0);
-        for c in self.tail_cd.iter_mut() {
+        self.cat.tail_cd.resize(self.mechs.len(), 0.0);
+        for c in self.cat.tail_cd.iter_mut() {
             *c = (*c - DT).max(0.0);
         }
         if cat.phase != Phase::Hostile || cat.y > 0.5 || cat.leap_t > 0.0 {
@@ -167,9 +180,9 @@ impl World {
         }
         let t = self.tick as f32 / TICK_HZ as f32;
         let (pts, sweep) = cat.tail_points(t);
-        self.thrown.resize(self.mechs.len(), None);
+        self.cat.thrown.resize(self.mechs.len(), None);
         for j in 0..self.mechs.len() {
-            if self.mechs[j].dead || self.tail_cd[j] > 0.0 || (cat.toy > 0 && cat.toy as usize - 1 == j) {
+            if self.mechs[j].dead || self.cat.tail_cd[j] > 0.0 || (cat.toy > 0 && cat.toy as usize - 1 == j) {
                 continue;
             }
             let m = self.mechs[j];
@@ -183,30 +196,30 @@ impl World {
             let (ox, oz) = (dx / d, dz / d);
             let (ux, uz) = (sweep[0] + 0.35 * ox, sweep[1] + 0.35 * oz);
             let l = ux.dhypot(uz).max(0.01);
-            self.thrown[j] = Some(Thrown { p: m.pos, v: [ux / l * TAIL_KNOCK_H, TAIL_KNOCK_V, uz / l * TAIL_KNOCK_H] });
-            self.tail_cd[j] = TAIL_COOLDOWN;
-            self.cat_events.push(CatEvent::TailHit { pos: [m.pos[0], m.pos[2]] });
+            self.cat.thrown[j] = Some(Thrown { p: m.pos, v: [ux / l * TAIL_KNOCK_H, TAIL_KNOCK_V, uz / l * TAIL_KNOCK_H] });
+            self.cat.tail_cd[j] = TAIL_COOLDOWN;
+            self.cat.events.push(CatEvent::TailHit { pos: [m.pos[0], m.pos[2]] });
             self.cat_damage(j, TAIL_DAMAGE, 14.0, [-sweep[0] * 8.0, 6.0, -sweep[1] * 8.0], true);
         }
     }
 
     /// What the cat sent out this tick (read right after `tick`; it is cleared when the next tick starts), for sounds and subtitles.
     pub fn cat_events(&self) -> &[crate::cat::CatEvent] {
-        &self.cat_events
+        &self.cat.events
     }
 
     /// Something hit the cat (`weight` 1 for a shot, 3 for a blast). He takes no damage; enough of it makes him hiss and turn hostile.
     pub(super) fn cat_struck(&mut self, weight: f32, at: [f32; 3], by: usize) {
-        self.impacts.push(at);
-        if let Some(c) = self.cat.as_mut() {
+        self.events.impacts.push(at);
+        if let Some(c) = self.cat.visit.as_mut() {
             let ev = c.struck_by(weight, by);
-            self.cat_events.extend(ev);
+            self.cat.events.extend(ev);
         }
     }
 
     /// A hostile swat: every living bot within the radius is thrown away from him and takes a heavy blow.
     fn cat_swat(&mut self, pos: [f32; 2], radius: f32) {
-        self.thrown.resize(self.mechs.len(), None);
+        self.cat.thrown.resize(self.mechs.len(), None);
         for j in 0..self.mechs.len() {
             if self.mechs[j].dead {
                 continue;
@@ -218,7 +231,7 @@ impl World {
                 continue;
             }
             let (ux, uz) = if d < 0.01 { (1.0, 0.0) } else { (dx / d, dz / d) };
-            self.thrown[j] = Some(Thrown { p: m.pos, v: [ux * crate::cat::THROW_H, crate::cat::THROW_V, uz * crate::cat::THROW_H] });
+            self.cat.thrown[j] = Some(Thrown { p: m.pos, v: [ux * crate::cat::THROW_H, crate::cat::THROW_V, uz * crate::cat::THROW_H] });
             // the blow lands on the flank that faced him
             self.cat_damage(j, crate::cat::SWAT_DAMAGE, 16.0, [-ux * 8.0, 8.0, -uz * 8.0], false);
         }
@@ -227,7 +240,7 @@ impl World {
     /// The pounce lands: **every living bot within the radius is killed outright** (its whole body is left lying where it was, greyed, for him to play with).
     /// Returns the one he takes as his toy (the nearest to the landing) and the velocity the blow gave it.
     fn cat_slam(&mut self, pos: [f32; 2], radius: f32) -> Option<(usize, [f32; 3])> {
-        self.thrown.resize(self.mechs.len(), None);
+        self.cat.thrown.resize(self.mechs.len(), None);
         let mut toy: Option<(usize, f32, [f32; 3])> = None;
         for j in 0..self.mechs.len() {
             if self.mechs[j].dead {
@@ -240,12 +253,12 @@ impl World {
                 continue;
             }
             let (ux, uz) = if d < 0.01 { (1.0, 0.0) } else { (dx / d, dz / d) };
-            self.thrown[j] = None;
+            self.cat.thrown[j] = None;
             let mm = &mut self.mechs[j];
             mm.dead = true;
             mm.integrity = 0.0;
             mm.toppled = true;
-            self.impacts.push([m.pos[0], 6.0, m.pos[2]]);
+            self.events.impacts.push([m.pos[0], 6.0, m.pos[2]]);
             if toy.is_none_or(|t| d < t.1) {
                 toy = Some((j, d, [ux * 40.0, 30.0, uz * 40.0]));
             }
@@ -281,19 +294,19 @@ impl World {
 
     /// Bots in flight: ballistic motion (the walking the bot tried this tick is overridden), a bounce off the table edge, and a heavy landing.
     pub(super) fn step_thrown(&mut self) {
-        if self.thrown.iter().all(|t| t.is_none()) {
+        if self.cat.thrown.iter().all(|t| t.is_none()) {
             return;
         }
-        self.thrown.resize(self.mechs.len(), None);
+        self.cat.thrown.resize(self.mechs.len(), None);
         for j in 0..self.mechs.len() {
-            let Some(mut t) = self.thrown[j] else { continue };
+            let Some(mut t) = self.cat.thrown[j] else { continue };
             if self.mechs[j].dead {
-                self.thrown[j] = None;
+                self.cat.thrown[j] = None;
                 continue;
             }
             t.v[1] -= GRAVITY * DT;
             let want = [t.p[0] + t.v[0] * DT, t.p[2] + t.v[2] * DT];
-            let on_map = self.layout.clamp(want[0], want[1]);
+            let on_map = self.table.layout.clamp(want[0], want[1]);
             if (on_map[0] - want[0]).abs() > 1e-4 {
                 t.v[0] = 0.0; // hit the edge: the sideways speed is lost, the fall is not
             }
@@ -310,12 +323,12 @@ impl World {
             m.vel = [0.0, 0.0];
             m.vel_y = 0.0;
             if landed {
-                self.thrown[j] = None;
-                Self::settle(&self.solid, &self.layout, &mut self.mechs[j]); // never land inside a pillar or pinned against the edge
+                self.cat.thrown[j] = None;
+                Self::settle(&self.table.solid, &self.table.layout, &mut self.mechs[j]); // never land inside a pillar or pinned against the edge
                 self.cat_damage(j, crate::cat::LAND_DAMAGE, 14.0, [0.0, 3.0, 0.0], false);
-                self.impacts.push([t.p[0], 0.5, t.p[2]]);
+                self.events.impacts.push([t.p[0], 0.5, t.p[2]]);
             } else {
-                self.thrown[j] = Some(t);
+                self.cat.thrown[j] = Some(t);
             }
         }
     }

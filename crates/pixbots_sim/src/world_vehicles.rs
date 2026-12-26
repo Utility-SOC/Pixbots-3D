@@ -11,6 +11,41 @@ use crate::powerup::{PowerDrop, PowerEvent, PowerKind, Powers, NUKE_EVERY, NUKE_
 use crate::vehicle::{forward, heading, Vehicle, VehicleKind};
 use crate::weapons::NavalShell;
 
+/// Carrier command: the economy, the capture circles, and who flies what.
+pub(super) struct CarrierCommand {
+    pub(super) mode: bool,
+    pub(super) duel: bool,
+    pub(super) resources: [f32; 2],
+    pub(super) circles: Vec<RtsCircle>,
+    pub(super) pilot: Option<RtsPilot>,
+    pub(super) pilot_cmd: Option<PlayerCommand>,
+    pub(super) vehicle_loadouts: [(crate::vehicle::VehicleKind, Option<crate::drone::DroneShot>); 4],
+    pub(super) squad_spec: Option<(BodySpec, Vec<MountSpec>, Mobility)>,
+    /// Where the player has sent squad bots.
+    pub(super) squad_orders: Vec<RtsSquadOrder>,
+}
+
+impl Default for CarrierCommand {
+    fn default() -> Self {
+        Self {
+            mode: false,
+            duel: false,
+            resources: [120.0, 120.0],
+            circles: Vec::new(),
+            pilot: None,
+            pilot_cmd: None,
+            vehicle_loadouts: [
+                (crate::vehicle::VehicleKind::Helicopter, None),
+                (crate::vehicle::VehicleKind::Bomber, None),
+                (crate::vehicle::VehicleKind::Tank, None),
+                (crate::vehicle::VehicleKind::Frigate, None),
+            ],
+            squad_spec: None,
+            squad_orders: Vec::new(),
+        }
+    }
+}
+
 /// Hostile vehicles on the table at once, at most: a boss's squadrons stop here.
 const MAX_HOSTILE: usize = 24;
 /// Carrier RTS economy constants.
@@ -110,18 +145,18 @@ impl World {
 
     /// Carrier RTS mode: the player commands a Carrier in top-down strategic view, launching and directing Helicopters, Fighter-Bombers, and Capture Frigates/Squads.
     pub fn set_carrier_mode(&mut self, on: bool) {
-        let was = self.carrier_mode;
-        self.carrier_mode = on;
+        let was = self.rts.mode;
+        self.rts.mode = on;
         if !on {
-            self.rts_pilot = None;
-            self.rts_squad_orders.clear();
+            self.rts.pilot = None;
+            self.rts.squad_orders.clear();
             if was {
                 // a match fought from mid-run hands the campaign back as it found it, won or lost: the wave is done and the bot is whole
-                if self.match_mode {
+                if self.waves.match_mode {
                     self.director.phase = crate::game::Phase::Cleared;
                     self.mechs[0].dead = false;
                     self.mechs[0].integrity = 1.0;
-                    self.reboot = 0;
+                    self.lives.reboot = 0;
                     if let Some(b) = self.bodies[0].as_mut() {
                         b.repair();
                     }
@@ -139,14 +174,14 @@ impl World {
         self.apply_table();
         if on {
             self.set_vehicles_enabled(true);
-            self.rts_resources = [120.0, 120.0];
-            if self.rts_circles.is_empty() {
+            self.rts.resources = [120.0, 120.0];
+            if self.rts.circles.is_empty() {
                 self.init_rts_circles();
             }
             let has_carrier = self.vehicles.iter().any(|v| v.team == 0 && v.alive && v.kind == VehicleKind::Carrier);
             if !has_carrier {
-                let half = self.layout.half_extents();
-                let spot = self.water.first().map(|w| [w.center[0], w.center[2]]).unwrap_or([0.0, (half[1] * 0.72).max(220.0)]);
+                let half = self.table.layout.half_extents();
+                let spot = self.table.water.first().map(|w| [w.center[0], w.center[2]]).unwrap_or([0.0, (half[1] * 0.72).max(220.0)]);
                 let c = self.spawn_vehicle(VehicleKind::Carrier, 0, spot, 0.0);
                 self.vehicles[c].cool = 0.0;
                 // Start with 2 escort gunships ready to command
@@ -160,10 +195,10 @@ impl World {
 
     /// Story / tournament Carrier Duel: both the player and an opponent have a Carrier, resource economy, and small bot squad.
     pub fn set_carrier_duel(&mut self, on: bool) {
-        self.carrier_duel = on;
+        self.rts.duel = on;
         if on {
             self.set_carrier_mode(true);
-            let half = self.layout.half_extents();
+            let half = self.table.layout.half_extents();
             let z_far = (half[1] * 0.72).max(220.0);
             if !self.vehicles.iter().any(|v| v.team == 1 && v.alive && v.kind == VehicleKind::Carrier) {
                 let c = self.spawn_vehicle(VehicleKind::Carrier, 1, [0.0, -z_far], std::f32::consts::PI);
@@ -184,24 +219,24 @@ impl World {
     }
 
     pub fn carrier_mode(&self) -> bool {
-        self.carrier_mode
+        self.rts.mode
     }
 
     pub fn rts_resources(&self) -> [f32; 2] {
-        self.rts_resources
+        self.rts.resources
     }
 
     pub fn rts_circles(&self) -> &[RtsCircle] {
-        &self.rts_circles
+        &self.rts.circles
     }
 
     pub fn rts_pilot(&self) -> Option<RtsPilot> {
-        self.rts_pilot
+        self.rts.pilot
     }
 
     /// Hop into or out of a unit in Carrier RTS mode (`None` returns to strategic command view).
     pub fn pilot_unit(&mut self, unit: Option<RtsPilot>) {
-        self.rts_pilot = match unit {
+        self.rts.pilot = match unit {
             Some(RtsPilot::Vehicle(vid)) if self.vehicles.iter().any(|v| v.id == vid && v.team == 0 && v.alive) => {
                 if let Some(v) = self.vehicles.iter().find(|v| v.id == vid) {
                     if let Some(m) = self.mechs.first_mut() {
@@ -223,32 +258,32 @@ impl World {
         };
         let vid = v.id;
         self.pilot_unit(Some(RtsPilot::Vehicle(vid)));
-        self.rts_pilot == Some(RtsPilot::Vehicle(vid))
+        self.rts.pilot == Some(RtsPilot::Vehicle(vid))
     }
 
     /// Hop into the friendly squad bot at `idx` in `mechs()`.
     pub fn pilot_mech(&mut self, idx: usize) -> bool {
         self.pilot_unit(Some(RtsPilot::Mech(idx)));
-        self.rts_pilot == Some(RtsPilot::Mech(idx))
+        self.rts.pilot == Some(RtsPilot::Mech(idx))
     }
 
     fn init_rts_circles(&mut self) {
-        self.rts_circles.clear();
+        self.rts.circles.clear();
         for k in 0..3usize {
-            let water = k == 2 && !self.water.is_empty();
+            let water = k == 2 && !self.table.water.is_empty();
             let pos = self.pick_rts_circle_spot(water);
-            self.rts_circles.push(RtsCircle { pos, water, progress: [0.0, 0.0] });
+            self.rts.circles.push(RtsCircle { pos, water, progress: [0.0, 0.0] });
         }
     }
 
     fn pick_rts_circle_spot(&mut self, water: bool) -> [f32; 2] {
         if water {
-            if let Some(w) = self.water.first() {
+            if let Some(w) = self.table.water.first() {
                 let r = self.rng.stream("rts_circle");
                 return [w.center[0] + (r.next_f32() - 0.5) * w.half[0], w.center[2] + (r.next_f32() - 0.5) * w.half[2]];
             }
         }
-        self.layout.random_spot(self.rng.stream("rts_circle"))
+        self.table.layout.random_spot(self.rng.stream("rts_circle"))
     }
 
     /// Configure the 4 Carrier vehicle slots (3 land/air + 1 naval) and optional squad bot spec.
@@ -257,13 +292,13 @@ impl World {
         slots: [(VehicleKind, Option<crate::drone::DroneShot>); 4],
         squad: Option<(crate::body::BodySpec, Vec<crate::weapons::MountSpec>, Mobility)>,
     ) {
-        self.rts_vehicle_loadouts = slots;
-        self.rts_squad_spec = squad;
+        self.rts.vehicle_loadouts = slots;
+        self.rts.squad_spec = squad;
     }
 
     /// Launch a unit from Carrier vehicle slot `slot` (0..=2 land/air, 3 naval).
     pub fn launch_carrier_slot(&mut self, slot: usize) -> Result<usize, &'static str> {
-        let Some((kind, shot)) = self.rts_vehicle_loadouts.get(slot).copied() else {
+        let Some((kind, shot)) = self.rts.vehicle_loadouts.get(slot).copied() else {
             return Err("invalid carrier slot");
         };
         let idx = self.launch_carrier_aircraft(kind)?;
@@ -288,13 +323,13 @@ impl World {
                 return Err("air wing full (6/6)");
             }
         }
-        if self.rts_resources[0] < cost {
+        if self.rts.resources[0] < cost {
             return Err("not enough resources");
         }
         if self.vehicles[ci].cool > 0.0 {
             return Err("launch deck reloading");
         }
-        self.rts_resources[0] -= cost;
+        self.rts.resources[0] -= cost;
         let (pos, yaw, power, ref_hp, passes) = {
             let c = &mut self.vehicles[ci];
             c.cool = 3.0;
@@ -307,7 +342,7 @@ impl World {
                 Vehicle::new(kind, 0, [pos[0] + 24.0, pos[2]], yaw, power, ref_hp)
             }
             VehicleKind::Tank => {
-                let c = self.layout.clamp_inset(pos[0], pos[2], 24.0);
+                let c = self.table.layout.clamp_inset(pos[0], pos[2], 24.0);
                 Vehicle::new(VehicleKind::Tank, 0, c, yaw, power, ref_hp)
             }
             _ => Vehicle::new(VehicleKind::Helicopter, 0, [pos[0], pos[2]], yaw, power, ref_hp),
@@ -321,17 +356,17 @@ impl World {
 
     /// Deploy a small friendly bot squad on land to capture resource circles (spending `RTS_COST_SQUAD`).
     pub fn launch_capture_squad(&mut self) -> Result<usize, &'static str> {
-        if self.rts_resources[0] < RTS_COST_SQUAD {
+        if self.rts.resources[0] < RTS_COST_SQUAD {
             return Err("not enough resources");
         }
         let Some(ci) = self.vehicles.iter().position(|v| v.team == 0 && v.alive && v.kind == VehicleKind::Carrier) else {
             return Err("no active friendly carrier");
         };
-        self.rts_resources[0] -= RTS_COST_SQUAD;
+        self.rts.resources[0] -= RTS_COST_SQUAD;
         let cpos = self.vehicles[ci].pos;
-        let clamped = self.layout.clamp_inset(cpos[0], cpos[2], 24.0);
+        let clamped = self.table.layout.clamp_inset(cpos[0], cpos[2], 24.0);
         let ai = AiParams { preferred_range: 60.0, ..Default::default() };
-        if let Some((spec, mounts, mob)) = self.rts_squad_spec.clone() {
+        if let Some((spec, mounts, mob)) = self.rts.squad_spec.clone() {
             let muzzles: Vec<crate::body::Muzzle> = mounts.iter().map(|m| m.muzzle).collect();
             let j = self.add_bot(0, [clamped[0], 0.0, clamped[1]], 0.0, &spec, muzzles, mob, Some(ai), 0);
             if !mounts.is_empty() {
@@ -403,15 +438,15 @@ impl World {
     pub fn order_squad(&mut self, i: usize, target: Option<[f32; 2]>, attack: bool) {
         let Some(m) = self.mechs.get(i).filter(|m| i > 0 && m.team == 0 && !m.dead) else { return };
         let at = target.unwrap_or([m.pos[0], m.pos[2]]);
-        self.rts_squad_orders.retain(|o| o.mech != i);
-        self.rts_squad_orders.push(crate::world::RtsSquadOrder { mech: i, pos: at, attack, patrol: None, target: None });
+        self.rts.squad_orders.retain(|o| o.mech != i);
+        self.rts.squad_orders.push(crate::world::RtsSquadOrder { mech: i, pos: at, attack, patrol: None, target: None });
     }
 
     /// Focus a friendly squad bot on a specific enemy vehicle or mech.
     pub fn target_squad(&mut self, i: usize, target: crate::vehicle::RtsTarget) {
         let Some(m) = self.mechs.get(i).filter(|m| i > 0 && m.team == 0 && !m.dead) else { return };
-        self.rts_squad_orders.retain(|o| o.mech != i);
-        self.rts_squad_orders.push(crate::world::RtsSquadOrder { mech: i, pos: [m.pos[0], m.pos[2]], attack: true, patrol: None, target: Some(target) });
+        self.rts.squad_orders.retain(|o| o.mech != i);
+        self.rts.squad_orders.push(crate::world::RtsSquadOrder { mech: i, pos: [m.pos[0], m.pos[2]], attack: true, patrol: None, target: Some(target) });
     }
 
     /// Patrol a friendly squad bot back and forth between `a` and `b`.
@@ -419,13 +454,13 @@ impl World {
         if self.mechs.get(i).is_none_or(|m| i == 0 || m.team != 0 || m.dead) {
             return;
         }
-        self.rts_squad_orders.retain(|o| o.mech != i);
-        self.rts_squad_orders.push(crate::world::RtsSquadOrder { mech: i, pos: b, attack: true, patrol: Some((a, b)), target: None });
+        self.rts.squad_orders.retain(|o| o.mech != i);
+        self.rts.squad_orders.push(crate::world::RtsSquadOrder { mech: i, pos: b, attack: true, patrol: Some((a, b)), target: None });
     }
 
     /// Send these squad bots back to taking capture circles on their own.
     pub fn clear_squad_orders(&mut self, idx: &[usize]) {
-        self.rts_squad_orders.retain(|o| !idx.contains(&o.mech));
+        self.rts.squad_orders.retain(|o| !idx.contains(&o.mech));
     }
 
     /// Issue an RTS waypoint/target order `[x, z]` to all friendly aircraft.
@@ -450,14 +485,14 @@ impl World {
 
     /// What launching from carrier slot `slot` costs (0..=2 land and air, 3 naval), and why it cannot be done now (None: it can).
     pub fn carrier_slot_offer(&self, slot: usize) -> (f32, Option<&'static str>) {
-        let Some((kind, _)) = self.rts_vehicle_loadouts.get(slot).copied() else { return (0.0, Some("no slot")) };
+        let Some((kind, _)) = self.rts.vehicle_loadouts.get(slot).copied() else { return (0.0, Some("no slot")) };
         let cost = carrier_cost(kind);
         let carrier = self.vehicles.iter().find(|v| v.team == 0 && v.alive && v.kind == VehicleKind::Carrier);
         let air = self.vehicles.iter().filter(|v| v.team == 0 && v.alive && matches!(v.kind, VehicleKind::Helicopter | VehicleKind::Bomber)).count();
         let why = match carrier {
             None => Some("no carrier"),
             Some(_) if matches!(kind, VehicleKind::Helicopter | VehicleKind::Bomber) && air >= 6 => Some("wing full"),
-            Some(_) if self.rts_resources[0] < cost => Some("short"),
+            Some(_) if self.rts.resources[0] < cost => Some("short"),
             Some(c) if c.cool > 0.0 => Some("reloading"),
             _ => None,
         };
@@ -553,20 +588,20 @@ impl World {
     }
 
     fn open_near(&self, at: [f32; 2]) -> [f32; 2] {
-        self.nav.nearest_open(at[0], at[1], 12).unwrap_or(at)
+        self.table.nav.nearest_open(at[0], at[1], 12).unwrap_or(at)
     }
 
     /// A new wave's vehicles (none in a tournament match).
     pub(super) fn spawn_wave_vehicles(&mut self, hp_mult: f32) {
-        if !self.vehicles_enabled || self.match_mode {
+        if !self.vehicles_enabled || self.waves.match_mode {
             return;
         }
         // a coast: the wave's fleet comes in on the water farthest from the player
-        if !self.water.is_empty() {
+        if !self.table.water.is_empty() {
             let power = self.enemy_ref_damage();
             let hp = self.enemy_ref_hp(hp_mult);
             let p = self.mechs[0].pos;
-            let mut tiles: Vec<[f32; 2]> = self.water.iter().map(|b| [b.center[0], b.center[2]]).collect();
+            let mut tiles: Vec<[f32; 2]> = self.table.water.iter().map(|b| [b.center[0], b.center[2]]).collect();
             tiles.sort_by(|a, b| ((b[0] - p[0]).dhypot(b[1] - p[2])).total_cmp(&(a[0] - p[0]).dhypot(a[1] - p[2])));
             let fleet = wave_fleet(self.director.wave);
             let room = MAX_HOSTILE.saturating_sub(self.vehicles.iter().filter(|v| v.alive && v.team != 0).count());
@@ -586,7 +621,7 @@ impl World {
         }
         let power = self.enemy_ref_damage();
         let hp = self.enemy_ref_hp(hp_mult);
-        let half = self.layout.half_extents();
+        let half = self.table.layout.half_extents();
         let p = self.mechs[0].pos;
         // tanks roll in along the far end of the table from the player
         let far = if p[0] > 0.0 { -1.0 } else { 1.0 };
@@ -644,16 +679,16 @@ impl World {
     }
 
     fn push_shot(&mut self, s: Shot) {
-        if self.shots.len() >= MAX_SHOTS {
-            self.shots.remove(0);
+        if self.flying.shots.len() >= MAX_SHOTS {
+            self.flying.shots.remove(0);
         }
-        self.shots.push(s);
+        self.flying.shots.push(s);
     }
 
     /// A tank does not drive through a pillar: push it out to the side it is nearest.
     fn tank_clear(&self, v: &mut Vehicle) {
         let r = v.kind.stats().radius * 0.8;
-        for b in &self.pillars {
+        for b in &self.table.pillars {
             if b.center[1] + b.half[1] < 3.0 {
                 continue;
             }
@@ -684,7 +719,7 @@ impl World {
         if self.vehicles.is_empty() {
             return;
         }
-        let half = self.layout.half_extents();
+        let half = self.table.layout.half_extents();
         let player_mech = self.mechs.first().filter(|m| !m.dead).copied();
         let player = player_mech.map(|m| m.pos);
         let mut foes: Vec<([f32; 3], Option<f32>)> = self
@@ -696,16 +731,16 @@ impl World {
         foes.extend(self.vehicles.iter().filter(|v| v.team != 0 && v.active() && v.kind != VehicleKind::Bomber).map(|v| (v.pos, None)));
         let enemy_vpos: Vec<(u32, [f32; 3])> = self.vehicles.iter().filter(|v| v.team != 0 && v.alive).map(|v| (v.id, v.pos)).collect();
         let mut vs = std::mem::take(&mut self.vehicles);
-        let water = self.water.clone();
+        let water = self.table.water.clone();
         let sea = |x: f32, z: f32| water.is_empty() || in_boxes(&water, x, z);
         let mut escorts = vs.iter().filter(|v| v.alive && v.escort).count();
         let carriers = vs.iter().filter(|v| v.alive && v.kind == VehicleKind::Carrier).count();
         let mut launched: Vec<Vehicle> = Vec::new();
-        let piloted_vid = match self.rts_pilot {
+        let piloted_vid = match self.rts.pilot {
             Some(RtsPilot::Vehicle(vid)) => Some(vid),
             _ => None,
         };
-        let pilot_cmd = self.rts_pilot_cmd.unwrap_or_default();
+        let pilot_cmd = self.rts.pilot_cmd.unwrap_or_default();
         // a plane cannot sidestep: left and right swing the look instead, and it banks round after it
         if vs.iter().any(|v| Some(v.id) == piloted_vid && v.kind == VehicleKind::Bomber) {
             if let Some(m) = self.mechs.first_mut() {
@@ -729,8 +764,9 @@ impl World {
                 let alt_fire = pilot_cmd.buttons & crate::command::BTN_FIRE_2 != 0;
                 v.step_manual(pilot_cmd.throttle, pilot_cmd.strafe, pilot_aim_yaw, pilot_aim_pitch, fire, alt_fire, half, &sea)
             } else {
-                let target = if self.carrier_mode && v.kind == VehicleKind::Frigate && v.order_pos.is_none() {
-                    self.rts_circles
+                let target = if self.rts.mode && v.kind == VehicleKind::Frigate && v.order_pos.is_none() {
+                    self.rts
+                        .circles
                         .iter()
                         .filter(|c| c.water)
                         .min_by(|a, b| {
@@ -756,7 +792,7 @@ impl World {
                             .map(|(p, _)| *p)
                             .min_by(|a, b| d2(*a, from).total_cmp(&d2(*b, from)))
                     })
-                } else if let Some((at, _)) = self.decoy.filter(|_| v.decoy_fooled && player_mech.is_some()) {
+                } else if let Some((at, _)) = self.gadgets.decoy.filter(|_| v.decoy_fooled && player_mech.is_some()) {
                     Some(at)
                 } else {
                     player_mech
@@ -770,10 +806,10 @@ impl World {
                 }
             };
             // the player launches their own carrier's aircraft: its own launch timer must not keep taking the deck
-            if act.launch && self.carrier_mode && v.team == 0 {
+            if act.launch && self.rts.mode && v.team == 0 {
                 v.cool = 0.0;
             }
-            let auto_launch = act.launch && !(self.carrier_mode && v.team == 0);
+            let auto_launch = act.launch && !(self.rts.mode && v.team == 0);
             if auto_launch && escorts < carriers * crate::vehicle::CARRIER_MAX_AIRCRAFT as usize {
                 // off the deck: gunships, and a fighter-bomber every third launch
                 v.passes = v.passes.wrapping_add(1);
@@ -813,8 +849,8 @@ impl World {
             };
             if let Some((from, dir)) = act.fire {
                 self.push_shot(shot(from, dir.map(|c| c * st.shot_speed), 3.0));
-                self.flashes.push(from);
-                self.fired.push(Fired { pos: from, owner, elem: shot_elem, kind: shot_kind as u8 });
+                self.events.flashes.push(from);
+                self.events.fired.push(Fired { pos: from, owner, elem: shot_elem, kind: shot_kind as u8 });
             }
             if let Some(at) = act.salvo {
                 let share = if v.team == 0 { crate::vehicle::BATTERY_DAMAGE } else { st.damage };
@@ -827,7 +863,7 @@ impl World {
                     let off = [(v.phase * 3.7 + k as f32 * 2.1).dsin() * 11.0, (v.phase * 2.3 + k as f32 * 4.4).dsin() * 11.0];
                     let target = [at[0] + off[0], 0.0, at[1] + off[1]];
                     let total = 1.2 + (target[0] - from[0]).dhypot(target[2] - from[2]) / 320.0;
-                    self.naval_shells.push(NavalShell { from, target, left: total + k as f32 * 0.14, total, owner, dmg: v.power * share });
+                    self.flying.naval_shells.push(NavalShell { from, target, left: total + k as f32 * 0.14, total, owner, dmg: v.power * share });
                 }
             }
             if let Some(b) = act.bomb {
@@ -838,21 +874,21 @@ impl World {
         vs.retain(|v| v.alive);
         vs.extend(launched);
         self.vehicles = vs;
-        if let Some(RtsPilot::Vehicle(vid)) = self.rts_pilot {
+        if let Some(RtsPilot::Vehicle(vid)) = self.rts.pilot {
             if !self.vehicles.iter().any(|v| v.id == vid && v.alive) {
-                self.rts_pilot = None;
+                self.rts.pilot = None;
             }
         }
-        if self.carrier_mode {
+        if self.rts.mode {
             self.step_carrier_rts();
-            if let Some(RtsPilot::Vehicle(vid)) = self.rts_pilot {
+            if let Some(RtsPilot::Vehicle(vid)) = self.rts.pilot {
                 if let Some(v) = self.vehicles.iter().find(|v| v.id == vid) {
                     if let Some(m) = self.mechs.first_mut() {
                         m.pos = v.pos;
                         m.integrity = (v.hp / v.max_hp).clamp(0.0, 1.0);
                     }
                 }
-            } else if let Some(RtsPilot::Mech(idx)) = self.rts_pilot {
+            } else if let Some(RtsPilot::Mech(idx)) = self.rts.pilot {
                 if let Some(pos) = self.mechs.get(idx).map(|b| b.pos) {
                     if let Some(m) = self.mechs.first_mut() {
                         m.pos = pos;
@@ -867,11 +903,11 @@ impl World {
                 m.dead = true;
                 m.integrity = 0.0;
             }
-            if self.carrier_duel {
+            if self.rts.duel {
                 if !self.vehicles.iter().any(|v| v.team == 1 && v.alive && v.kind == VehicleKind::Carrier) {
-                    self.match_result = Some(true);
+                    self.waves.match_result = Some(true);
                 } else if !self.vehicles.iter().any(|v| v.team == 0 && v.alive && v.kind == VehicleKind::Carrier) {
-                    self.match_result = Some(false);
+                    self.waves.match_result = Some(false);
                 }
             }
         }
@@ -879,17 +915,17 @@ impl World {
 
     /// Battleship shells fly their arcs and burst where they come down.
     pub(super) fn step_naval_shells(&mut self) {
-        if self.naval_shells.is_empty() {
+        if self.flying.naval_shells.is_empty() {
             return;
         }
         let mut landed = Vec::new();
-        for s in self.naval_shells.iter_mut() {
+        for s in self.flying.naval_shells.iter_mut() {
             s.left -= DT;
             if s.left <= 0.0 {
                 landed.push(*s);
             }
         }
-        self.naval_shells.retain(|s| s.left > 0.0);
+        self.flying.naval_shells.retain(|s| s.left > 0.0);
         for s in landed {
             self.explode_sized(s.owner as usize, WeaponKind::Explosive, s.target, s.dmg, EXPLOSION_STYLE, 2.2);
         }
@@ -897,22 +933,22 @@ impl World {
 
     /// Where a piloted battleship's guns are laid right now: the middle of the salvo it would fire.
     pub(super) fn gun_mark(&self) -> Option<[f32; 2]> {
-        let RtsPilot::Vehicle(vid) = self.rts_pilot? else { return None };
+        let RtsPilot::Vehicle(vid) = self.rts.pilot? else { return None };
         let v = self.vehicles.iter().find(|v| v.id == vid && v.alive && v.kind == VehicleKind::Battleship)?;
         let r = crate::vehicle::battery_range(self.mechs.first()?.aim_pitch);
-        Some(crate::vehicle::battery_target(v.pos, v.aim, r, self.layout.half_extents()))
+        Some(crate::vehicle::battery_target(v.pos, v.aim, r, self.table.layout.half_extents()))
     }
 
     fn step_carrier_rts(&mut self) {
         // the battle is decided: the economy and the rival stop
-        if self.match_result.is_some() {
+        if self.waves.match_result.is_some() {
             return;
         }
-        for r in &mut self.rts_resources {
+        for r in &mut self.rts.resources {
             *r = (*r + 2.0 * DT).min(RTS_RESOURCE_CAP);
         }
         let mut moved = Vec::new();
-        for (ci, c) in self.rts_circles.iter_mut().enumerate() {
+        for (ci, c) in self.rts.circles.iter_mut().enumerate() {
             let mut in_team = [false; 2];
             if c.water {
                 for v in &self.vehicles {
@@ -931,7 +967,7 @@ impl World {
                 if in_team[t] && !in_team[1 - t] {
                     c.progress[t] = (c.progress[t] + DT / RTS_CIRCLE_HOLD).min(1.0);
                     if c.progress[t] >= 1.0 {
-                        self.rts_resources[t] = (self.rts_resources[t] + RTS_CIRCLE_REWARD).min(RTS_RESOURCE_CAP);
+                        self.rts.resources[t] = (self.rts.resources[t] + RTS_CIRCLE_REWARD).min(RTS_RESOURCE_CAP);
                         moved.push((ci, c.water));
                     }
                 } else {
@@ -941,16 +977,16 @@ impl World {
         }
         for (ci, water) in moved {
             let spot = self.pick_rts_circle_spot(water);
-            if let Some(c) = self.rts_circles.get_mut(ci) {
+            if let Some(c) = self.rts.circles.get_mut(ci) {
                 c.pos = spot;
                 c.progress = [0.0, 0.0];
             }
         }
-        if self.carrier_duel {
+        if self.rts.duel {
             // Point defense on both Carriers: intercepts incoming enemy shots within 60m.
-            self.pd_cd = (self.pd_cd - DT).max(0.0);
-            if self.pd_cd <= 0.0 {
-                self.pd_cd = 0.45;
+            self.gadgets.pd_cd = (self.gadgets.pd_cd - DT).max(0.0);
+            if self.gadgets.pd_cd <= 0.0 {
+                self.gadgets.pd_cd = 0.45;
                 let carriers: Vec<(u8, [f32; 3])> = self
                     .vehicles
                     .iter()
@@ -958,13 +994,13 @@ impl World {
                     .map(|v| (v.team, [v.pos[0], v.pos[1] + 10.0, v.pos[2]]))
                     .collect();
                 for (team, cpos) in carriers {
-                    if let Some(si) = self.shots.iter().position(|sh| {
+                    if let Some(si) = self.flying.shots.iter().position(|sh| {
                         self.team_of(sh.owner as usize) != team
                             && ((sh.pos[0] - cpos[0]).powi(2) + (sh.pos[1] - cpos[1]).powi(2) + (sh.pos[2] - cpos[2]).powi(2)).sqrt() <= 60.0
                     }) {
-                        let sh = self.shots.swap_remove(si);
-                        self.arcs.push((cpos, sh.pos));
-                        self.impacts.push(sh.pos);
+                        let sh = self.flying.shots.swap_remove(si);
+                        self.events.arcs.push((cpos, sh.pos));
+                        self.events.impacts.push(sh.pos);
                     }
                 }
             }
@@ -972,32 +1008,32 @@ impl World {
             let enemy_air = self.vehicles.iter().filter(|v| v.team == 1 && v.alive && matches!(v.kind, VehicleKind::Helicopter | VehicleKind::Bomber)).count();
             let enemy_frigates = self.vehicles.iter().filter(|v| v.team == 1 && v.alive && v.kind == VehicleKind::Frigate).count();
             let enemy_squad = self.mechs.iter().enumerate().filter(|(i, m)| *i > 0 && m.team == 1 && !m.dead).count();
-            let has_water_circle = self.rts_circles.iter().any(|c| c.water);
+            let has_water_circle = self.rts.circles.iter().any(|c| c.water);
             if let Some(ci) = self.vehicles.iter().position(|v| v.team == 1 && v.alive && v.kind == VehicleKind::Carrier) {
-                if enemy_squad < 2 && self.rts_resources[1] >= RTS_COST_SQUAD {
-                    self.rts_resources[1] -= RTS_COST_SQUAD;
+                if enemy_squad < 2 && self.rts.resources[1] >= RTS_COST_SQUAD {
+                    self.rts.resources[1] -= RTS_COST_SQUAD;
                     let cpos = self.vehicles[ci].pos;
-                    let clamped = self.layout.clamp_inset(cpos[0], cpos[2], 24.0);
+                    let clamped = self.table.layout.clamp_inset(cpos[0], cpos[2], 24.0);
                     let spec = crate::body::BodySpec {
                         cubes: vec![crate::body::CubeSpec { cell: [0, 0, 0], group: crate::body::GROUP_TORSO, hp: 120.0, core: true, head: true }],
                         ..Default::default()
                     };
                     let ai = AiParams { preferred_range: 60.0, ..Default::default() };
                     self.add_bot(1, [clamped[0], 0.0, clamped[1]], std::f32::consts::PI, &spec, vec![], Mobility::default(), Some(ai), 1);
-                } else if has_water_circle && enemy_frigates == 0 && self.rts_resources[1] >= RTS_COST_FRIGATE {
-                    self.rts_resources[1] -= RTS_COST_FRIGATE;
+                } else if has_water_circle && enemy_frigates == 0 && self.rts.resources[1] >= RTS_COST_FRIGATE {
+                    self.rts.resources[1] -= RTS_COST_FRIGATE;
                     let c = self.vehicles[ci];
                     let mut f = Vehicle::new(VehicleKind::Frigate, 1, [c.pos[0] - 24.0, c.pos[2]], c.yaw, c.power, c.max_hp / c.kind.stats().hp);
                     f.escort = true;
                     f.id = self.next_vehicle_id;
                     self.next_vehicle_id += 1;
                     self.vehicles.push(f);
-                } else if enemy_air < 4 && self.rts_resources[1] >= RTS_COST_BOMBER {
+                } else if enemy_air < 4 && self.rts.resources[1] >= RTS_COST_BOMBER {
                     self.vehicles[ci].passes = self.vehicles[ci].passes.wrapping_add(1);
                     let c = self.vehicles[ci];
                     let launch_bomber = c.passes.is_multiple_of(2);
                     let cost = if launch_bomber { RTS_COST_BOMBER } else { RTS_COST_HELI };
-                    self.rts_resources[1] -= cost;
+                    self.rts.resources[1] -= cost;
                     let mut a = if launch_bomber {
                         Vehicle::bomber_waiting(1, c.power, c.max_hp / c.kind.stats().hp, 1.5, c.passes)
                     } else {
@@ -1035,19 +1071,19 @@ impl World {
 
     /// A vehicle takes `damage`; destroyed, it bursts, scores like a bot and may drop a power-up.
     pub(super) fn vehicle_struck(&mut self, i: usize, damage: f32, at: [f32; 3]) {
-        self.impacts.push(at);
+        self.events.impacts.push(at);
         // a hit on a weak spot is critical
         let crit =
             self.vehicles[i].weak_points().iter().any(|(c, r)| ((at[0] - c[0]).powi(2) + (at[1] - c[1]).powi(2) + (at[2] - c[2]).powi(2)).sqrt() <= r * 1.05);
         let damage = if crit {
-            self.crits.push(at);
+            self.events.crits.push(at);
             damage * crate::vehicle::CRIT
         } else {
             damage
         };
         if self.vehicles[i].hurt(damage) {
             let v = self.vehicles[i];
-            self.blasts.push(Blast { pos: v.pos, radius: v.kind.stats().radius * 2.2, kind: WeaponKind::Explosive });
+            self.flying.blasts.push(Blast { pos: v.pos, radius: v.kind.stats().radius * 2.2, kind: WeaponKind::Explosive });
             if v.team != 0 {
                 self.director.kills += 1;
                 self.director.score = award_kill(self.director.score, self.director.wave);
@@ -1058,9 +1094,9 @@ impl World {
                 let wave = self.director.wave;
                 let r = self.rng.stream("loot");
                 let (roll, r1, r2) = (r.next_f32(), r.next_f32(), r.next_f32());
-                if roll < splitter && !self.match_mode {
+                if roll < splitter && !self.waves.match_mode {
                     let rarity = crate::loot::splitter_rarity(wave, bonus, r1, r2);
-                    self.pickups.push(Pickup { pos: [v.pos[0], 0.0, v.pos[2]], drop: LootDrop::Tile(LootTile::new("Splitter", rarity)), age: 0.0 });
+                    self.loot.pickups.push(Pickup { pos: [v.pos[0], 0.0, v.pos[2]], drop: LootDrop::Tile(LootTile::new("Splitter", rarity)), age: 0.0 });
                 }
             }
         }
@@ -1098,7 +1134,7 @@ impl World {
 
     /// A destroyed enemy may leave a power-up (`chance`, or certainly after `PITY` kills without one).
     pub(super) fn roll_power_drop(&mut self, at: [f32; 3], chance: f32) {
-        if !self.powers.on || self.match_mode {
+        if !self.powers.on || self.waves.match_mode {
             return;
         }
         let wave = self.director.wave;
@@ -1150,7 +1186,7 @@ impl World {
             return;
         }
         let p = self.mechs[0].pos;
-        let reach = POWER_REACH + self.magnet;
+        let reach = POWER_REACH + self.tiles.magnet;
         let mut k = 0;
         while k < self.powers.drops.len() {
             let d = self.powers.drops[k];
@@ -1175,7 +1211,7 @@ impl World {
         let (p, yaw) = (m.pos, m.aim_yaw);
         let f = forward(yaw);
         let side = [-f[1], f[0]];
-        let half = self.layout.half_extents();
+        let half = self.table.layout.half_extents();
         let back = half[0].max(half[1]) + 100.0;
         let power = self.player_ref_damage() * 2.0;
         let hp = self.enemy_ref_hp(1.0);
@@ -1214,8 +1250,9 @@ impl World {
                 v.life = k.seconds();
                 self.vehicles.push(v);
                 // on a coast an escort comes too: a friendly frigate on the water nearest the player (from the road map: escort ships)
-                if !self.water.is_empty() {
+                if !self.table.water.is_empty() {
                     let near = self
+                        .table
                         .water
                         .iter()
                         .map(|b| [b.center[0], b.center[2]])
@@ -1328,9 +1365,9 @@ mod tests {
             let mut w = world();
             block(&mut w);
             let at = [w.mechs[0].pos[0], w.mechs[0].pos[1] + 6.0, w.mechs[0].pos[2]];
-            let before = w.tel.taken;
+            let before = w.waves.tel.taken;
             w.explode(owner, WeaponKind::Explosive, at, 500.0, EXPLOSION_STYLE);
-            w.tel.taken - before
+            w.waves.tel.taken - before
         };
         let shell = dealt(ENEMY_VEHICLE as usize);
         assert!(shell > 400.0 && shell <= 500.0 * 1.001, "a 500-damage shell deals 500 in all, not 500 a cube: {shell}");
@@ -1338,9 +1375,9 @@ mod tests {
 
     fn coast_world() -> World {
         let mut w = world();
-        w.set_terrain(crate::recipes::build(crate::recipes::Family::Coast, &w.layout.clone(), 3, 0));
+        w.set_terrain(crate::recipes::build(crate::recipes::Family::Coast, &w.table.layout.clone(), 3, 0));
         w.set_vehicles_enabled(true);
-        assert!(!w.water.is_empty(), "a coast has a sea");
+        assert!(!w.table.water.is_empty(), "a coast has a sea");
         w
     }
 
@@ -1358,7 +1395,7 @@ mod tests {
         w.vehicle_struck(i, 10.0, spot);
         let crit = hp - plain - w.vehicles[i].hp;
         assert!((crit - plain * crate::vehicle::CRIT).abs() < 1e-3, "a weak spot takes {} times: {plain} then {crit}", crate::vehicle::CRIT);
-        assert_eq!(w.crits.len(), 1, "and the crit is shown");
+        assert_eq!(w.events.crits.len(), 1, "and the crit is shown");
         // a shot through the engine deck lands on it
         let (p0, p1) = ([spot[0], spot[1] + 30.0, spot[2]], [spot[0], spot[1] - 30.0, spot[2]]);
         assert_eq!(w.vehicle_weak_hit(i, p0, p1), Some(spot));
@@ -1386,7 +1423,7 @@ mod tests {
             let hp = w.vehicles[i].hp;
             w.vehicle_struck(i, hp + 1.0, at); // a ship's sinking used to index past a three-entry table and stop the game
             assert!(!w.vehicles[i].alive, "{kind:?} went down");
-            let splitters = w.pickups.iter().filter(|p| matches!(&p.drop, LootDrop::Tile(t) if t.tile_type == "Splitter")).count();
+            let splitters = w.loot.pickups.iter().filter(|p| matches!(&p.drop, LootDrop::Tile(t) if t.tile_type == "Splitter")).count();
             if matches!(kind, VehicleKind::Battleship | VehicleKind::Carrier) {
                 assert_eq!(splitters, 1, "{kind:?} always leaves a Splitter");
             }
@@ -1408,7 +1445,7 @@ mod tests {
         let mut w = coast_world();
         w.apply_power(PowerKind::Gunship);
         let escort = w.vehicles.iter().position(|v| v.kind == VehicleKind::Frigate && v.team == 0).expect("a friendly frigate");
-        assert!(w.terrain.water_at(w.vehicles[escort].pos[0], w.vehicles[escort].pos[2]), "on the water");
+        assert!(w.table.terrain.water_at(w.vehicles[escort].pos[0], w.vehicles[escort].pos[2]), "on the water");
         for _ in 0..((PowerKind::Gunship.seconds() + 1.0) * 60.0) as u32 {
             w.tick(&[]);
         }
@@ -1431,7 +1468,7 @@ mod tests {
     #[test]
     fn ships_never_leave_the_water_and_shell_the_beach() {
         let mut w = coast_world();
-        let tiles: Vec<[f32; 2]> = w.water.iter().map(|b| [b.center[0], b.center[2]]).collect();
+        let tiles: Vec<[f32; 2]> = w.table.water.iter().map(|b| [b.center[0], b.center[2]]).collect();
         for (k, kind) in [VehicleKind::Frigate, VehicleKind::Destroyer, VehicleKind::Cruiser, VehicleKind::Battleship].into_iter().enumerate() {
             let at = tiles[(k * 5) % tiles.len()];
             w.spawn_vehicle(kind, 1, at, 0.0);
@@ -1439,9 +1476,9 @@ mod tests {
         let mut shells = 0;
         for _ in 0..60 * 40 {
             w.tick(&[]);
-            shells += w.fired.iter().filter(|f| f.owner == ENEMY_VEHICLE).count();
+            shells += w.events.fired.iter().filter(|f| f.owner == ENEMY_VEHICLE).count();
             for v in w.vehicles().iter().filter(|v| v.kind.naval()) {
-                assert!(in_boxes(&w.water, v.pos[0], v.pos[2]), "{:?} ran aground at ({:.0}, {:.0})", v.kind, v.pos[0], v.pos[2]);
+                assert!(in_boxes(&w.table.water, v.pos[0], v.pos[2]), "{:?} ran aground at ({:.0}, {:.0})", v.kind, v.pos[0], v.pos[2]);
             }
         }
         assert!(w.vehicles().iter().filter(|v| v.kind.naval()).count() == 4, "all four still afloat");
@@ -1451,7 +1488,7 @@ mod tests {
     #[test]
     fn a_carrier_launches_its_wing_until_it_is_sunk() {
         let mut w = coast_world();
-        let at = [w.water[0].center[0], w.water[0].center[2]];
+        let at = [w.table.water[0].center[0], w.table.water[0].center[2]];
         let c = w.spawn_vehicle(VehicleKind::Carrier, 1, at, 0.0);
         for _ in 0..60 * 30 {
             w.tick(&[]);
@@ -1503,7 +1540,7 @@ mod tests {
         let from = [0.0, v.pos[1], -20.0];
         let dir = [0.0, 0.0, -1.0];
         let before = w.vehicles()[i].hp;
-        w.shots.push(Shot {
+        w.flying.shots.push(Shot {
             pos: from,
             vel: dir.map(|c| c * crate::projectile::SHOT_SPEED),
             ttl: 2.0,
@@ -1528,7 +1565,7 @@ mod tests {
         let mut shells = 0;
         for _ in 0..60 * 12 {
             w.tick(&[]);
-            shells += w.fired.iter().filter(|f| f.owner == ENEMY_VEHICLE).count();
+            shells += w.events.fired.iter().filter(|f| f.owner == ENEMY_VEHICLE).count();
         }
         assert!(shells >= 2, "the tank fires on the player: {shells}");
     }
@@ -1569,7 +1606,7 @@ mod tests {
         assert!((w.powers().nuke_bank - 100.0 * NUKE_SHARE).abs() < 1e-3);
         w.tick(&[]);
         assert_eq!(w.powers().nuke_bank, 0.0, "it went off");
-        assert!(w.blasts.iter().any(|b| b.kind == WeaponKind::Nuclear) || w.snapshot().blasts.iter().any(|b| b.kind == WeaponKind::Nuclear));
+        assert!(w.flying.blasts.iter().any(|b| b.kind == WeaponKind::Nuclear) || w.snapshot().blasts.iter().any(|b| b.kind == WeaponKind::Nuclear));
         // not for anyone else's hits
         w.bank_nuke(3, 100.0, [0.0; 3]);
         assert_eq!(w.powers().nuke_bank, 0.0);
@@ -1579,14 +1616,14 @@ mod tests {
     fn vehicles_cannot_see_a_cloaked_player_beyond_detect_range() {
         let mut w = world();
         w.set_cloak(Some(20.0));
-        w.cloak_charge = 20.0;
+        w.cloak.charge = 20.0;
         let p = w.mechs[0].pos;
         // tank well outside CLOAK_DETECT (30m)
         w.spawn_vehicle(VehicleKind::Tank, 1, [p[0], p[2] - 140.0], 0.0);
         let mut shells = 0;
         for seq in 1..=60 * 6 {
             w.tick(&[PlayerCommand { seq, buttons: crate::command::BTN_CLOAK, ..Default::default() }]);
-            shells += w.fired.iter().filter(|f| f.owner == ENEMY_VEHICLE).count();
+            shells += w.events.fired.iter().filter(|f| f.owner == ENEMY_VEHICLE).count();
         }
         assert_eq!(shells, 0, "a tank beyond detect_range must not fire at a cloaked player");
     }
@@ -1606,7 +1643,7 @@ mod tests {
             w.spawn_vehicle(VehicleKind::Tank, 1, [p[0] + (k as f32 - 40.0) * 5.0, p[2] - 120.0], 0.0);
         }
         w.tick(&[]);
-        assert!(w.decoy.is_some(), "decoy spawned");
+        assert!(w.gadgets.decoy.is_some(), "decoy spawned");
         let fooled: Vec<bool> = w.vehicles().iter().map(|v| v.decoy_fooled).collect();
         let count = fooled.iter().filter(|&&f| f).count();
         assert!((45..=75).contains(&count), "expected ~75% of 80 vehicles fooled, got {count}");
@@ -1650,7 +1687,7 @@ mod tests {
         w.set_lives_enabled(true);
         w.set_carrier_duel(true);
         w.start_match();
-        let lives = w.lives_left;
+        let lives = w.lives.left;
         for v in w.vehicles.iter_mut().filter(|v| v.team == 0 && v.kind == VehicleKind::Carrier) {
             v.alive = false;
         }
@@ -1662,7 +1699,7 @@ mod tests {
         w.set_carrier_mode(false);
         w.set_wave_hold(false);
         w.tick(&[]);
-        assert_eq!((w.director.phase, w.lives_left, w.mechs[0].dead), (crate::game::Phase::Cleared, lives, false));
+        assert_eq!((w.director.phase, w.lives.left, w.mechs[0].dead), (crate::game::Phase::Cleared, lives, false));
     }
 
     #[test]
@@ -1670,8 +1707,8 @@ mod tests {
         let mut w = World::new(4, 1);
         w.set_table_override(Some(crate::recipes::Family::Coast));
         w.set_carrier_duel(true);
-        assert_eq!(w.layout, crate::map::MapLayout::grid(2, 3), "the big table, though the mode came on after the table was picked");
-        let half = w.layout.half_extents();
+        assert_eq!(w.table.layout, crate::map::MapLayout::grid(2, 3), "the big table, though the mode came on after the table was picked");
+        let half = w.table.layout.half_extents();
         let carriers: Vec<_> = w.vehicles.iter().filter(|v| v.kind == VehicleKind::Carrier).collect();
         assert_eq!(carriers.len(), 2);
         assert!(carriers.iter().all(|c| c.pos[0].abs() <= half[0] && c.pos[2].abs() <= half[1]), "{half:?}");
@@ -1708,7 +1745,7 @@ mod tests {
             m.dead = true;
         }
         for _ in 0..370 {
-            w.rts_resources[1] = 0.0;
+            w.rts.resources[1] = 0.0;
             w.mechs[bot].pos = [c0_pos[0], 0.0, c0_pos[1]];
             w.tick(&[]);
         }
@@ -1723,7 +1760,7 @@ mod tests {
             }
         }
         w.tick(&[]);
-        assert_eq!(w.match_result, Some(true));
+        assert_eq!(w.waves.match_result, Some(true));
     }
 
     #[test]
@@ -1736,7 +1773,7 @@ mod tests {
         let mut fired_any = false;
         for seq in 1..=180u32 {
             w.tick(&[PlayerCommand { player: 0, seq, throttle: 127, buttons: crate::command::BTN_FIRE_1, ..Default::default() }]);
-            if w.fired.iter().any(|f| f.owner == FRIENDLY_VEHICLE) {
+            if w.events.fired.iter().any(|f| f.owner == FRIENDLY_VEHICLE) {
                 fired_any = true;
             }
         }
@@ -1751,7 +1788,7 @@ mod tests {
         let mut w = world();
         w.set_carrier_duel(true);
         let cpos = w.vehicles().iter().find(|v| v.team == 0 && v.kind == VehicleKind::Carrier).unwrap().pos;
-        w.shots.push(Shot {
+        w.flying.shots.push(Shot {
             pos: [cpos[0] + 20.0, cpos[1] + 10.0, cpos[2]],
             vel: [-10.0, 0.0, 0.0],
             ttl: 2.0,
@@ -1766,14 +1803,14 @@ mod tests {
             procs: 0,
         });
         w.tick(&[]);
-        assert!(w.shots.iter().all(|s| s.owner != ENEMY_VEHICLE), "carrier point defense intercepted incoming shot");
+        assert!(w.flying.shots.iter().all(|s| s.owner != ENEMY_VEHICLE), "carrier point defense intercepted incoming shot");
         for v in w.vehicles.iter_mut() {
             if v.team == 0 && v.kind == VehicleKind::Carrier {
                 v.alive = false;
             }
         }
         w.tick(&[]);
-        assert_eq!(w.match_result, Some(false), "losing player carrier resolves duel as loss");
+        assert_eq!(w.waves.match_result, Some(false), "losing player carrier resolves duel as loss");
     }
 
     #[test]
@@ -1781,10 +1818,10 @@ mod tests {
         let mut w = world();
         w.set_carrier_duel(true);
         w.set_table_override(Some(crate::recipes::Family::Coast));
-        assert_eq!(w.layout.rects.len(), 6, "carrier duel uses a 6-table (2x3) map");
+        assert_eq!(w.table.layout.rects.len(), 6, "carrier duel uses a 6-table (2x3) map");
         let enemy_bot_start = w.mechs().iter().enumerate().find(|(i, m)| *i > 0 && m.team == 1).map(|(i, m)| (i, m.pos)).unwrap();
         // Give rival carrier resources and run ticks so it launches bombers & its squad moves toward a land circle
-        w.rts_resources[1] = RTS_RESOURCE_CAP;
+        w.rts.resources[1] = RTS_RESOURCE_CAP;
         for _ in 0..120 {
             w.tick(&[]);
         }
@@ -1820,7 +1857,7 @@ mod tests {
         let mut fired_any = false;
         for seq in 1..=120u32 {
             w.tick(&[PlayerCommand { player: 0, seq, throttle: 127, buttons: crate::command::BTN_FIRE_1, ..Default::default() }]);
-            if w.fired.iter().any(|f| f.owner == FRIENDLY_VEHICLE) {
+            if w.events.fired.iter().any(|f| f.owner == FRIENDLY_VEHICLE) {
                 fired_any = true;
             }
         }

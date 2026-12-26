@@ -29,11 +29,11 @@ impl World {
         let _m = self.mechs[e];
         match self.fx_demo & 0x7f {
             1 => {
-                if self.fields.is_empty() {
+                if self.flying.fields.is_empty() {
                     let at = [p.pos[0] + s * 42.0, 6.0 * p.s(), p.pos[2] - c * 42.0];
-                    self.fields.push(Field { pos: at, radius: WeaponKind::Vortex.stats().radius, ttl: 9.0, life: 9.0, owner: 0, dmg: 1.0 });
+                    self.flying.fields.push(Field { pos: at, radius: WeaponKind::Vortex.stats().radius, ttl: 9.0, life: 9.0, owner: 0, dmg: 1.0 });
                 }
-                self.fields[0].ttl = self.fields[0].ttl.max(3.0);
+                self.flying.fields[0].ttl = self.flying.fields[0].ttl.max(3.0);
             }
             2 => {
                 if e != 0 && self.tick.is_multiple_of(5) {
@@ -44,7 +44,7 @@ impl World {
                 }
             }
             3 => {
-                self.jam = Some((40.0, 0.6));
+                self.tiles.jam = Some((40.0, 0.6));
                 for j in 1..self.mechs.len().min(4) {
                     if let Some(s) = self.esys.get_mut(j) {
                         s.jam = Some((30.0, 0.6));
@@ -98,15 +98,15 @@ impl World {
                 }
             }
             5 => {
-                if self.clouds.is_empty() {
+                if self.smoke.clouds.is_empty() {
                     let at = [p.pos[0] + s * 30.0, 0.0, p.pos[2] - c * 30.0];
-                    self.clouds.push(crate::smoke::SmokeCloud { pos: at, radius: 36.0, ttl: 60.0, life: 60.0 });
+                    self.smoke.clouds.push(crate::smoke::SmokeCloud { pos: at, radius: 36.0, ttl: 60.0, life: 60.0 });
                 }
             }
             4 => {
-                self.cloak = Some(99.0);
-                self.cloak_charge = 99.0;
-                self.cloaked = true;
+                self.cloak.seconds = Some(99.0);
+                self.cloak.charge = 99.0;
+                self.cloak.on = true;
                 self.mechs[0].stealth = 1.0;
             }
             _ => {}

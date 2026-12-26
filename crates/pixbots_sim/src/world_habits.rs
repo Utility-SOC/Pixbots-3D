@@ -6,6 +6,17 @@
 use super::*;
 use pixbots_director::profile::RANGE_BANDS;
 
+/// The habit counters' memory. Telemetry only: never hashed.
+#[derive(Default)]
+pub(super) struct Habits {
+    /// The habit counters' memory (world_habits.rs): whether the player was backing off last tick, and how far the nearest enemy was as the
+    /// wave opened. Telemetry only: never hashed.
+    pub(super) backing: bool,
+    pub(super) open: f32,
+    pub(super) wave: u32,
+    pub(super) from: u32,
+}
+
 /// Metres a second sideways (or backwards) that count as strafing (or backing off).
 const MOVING: f32 = 5.0;
 /// Ticks of a wave's opening: the first five seconds.
@@ -13,7 +24,7 @@ const OPENING_TICKS: u32 = 300;
 
 impl World {
     pub(super) fn record_habits(&mut self) {
-        if self.director.phase != Phase::Fighting || self.match_mode || self.mechs.is_empty() {
+        if self.director.phase != Phase::Fighting || self.waves.match_mode || self.mechs.is_empty() {
             return;
         }
         let me = self.mechs[0];
@@ -21,7 +32,7 @@ impl World {
             return;
         }
         // how deep the wave cut: the director's measure of whether a counter worked
-        self.tel.worst = self.tel.worst.max(1.0 - me.integrity);
+        self.waves.tel.worst = self.waves.tel.worst.max(1.0 - me.integrity);
         let mut best: Option<(f32, [f32; 2])> = None;
         for m in self.mechs.iter().skip(1).filter(|m| m.team != me.team && !m.dead && m.kind != SWARM_KIND) {
             let (dx, dz) = (m.pos[0] - me.pos[0], m.pos[2] - me.pos[2]);
@@ -33,13 +44,13 @@ impl World {
         let Some((dist, to)) = best else { return };
         let firing = self.fire.first().is_some_and(|f| f.trigger || f.alpha) || self.fire_held.first().copied().unwrap_or(false);
         // the opening is timed from the wave's first tick of fighting
-        if self.habit_wave != self.director.wave {
-            self.habit_wave = self.director.wave;
-            self.habit_from = self.tick;
-            self.habit_open = dist;
+        if self.habits.wave != self.director.wave {
+            self.habits.wave = self.director.wave;
+            self.habits.from = self.tick;
+            self.habits.open = dist;
         }
-        let since = self.tick.saturating_sub(self.habit_from);
-        let h = &mut self.tel.habits;
+        let since = self.tick.saturating_sub(self.habits.from);
+        let h = &mut self.waves.tel.habits;
         if firing {
             h.range[RANGE_BANDS.iter().position(|b| dist < *b).unwrap_or(RANGE_BANDS.len())] += 1;
         }
@@ -56,13 +67,13 @@ impl World {
             }
         }
         let backing = along < -MOVING && dist < 150.0;
-        if backing && !self.habit_backing {
+        if backing && !self.habits.backing {
             h.retreat_hp += me.integrity;
             h.retreats += 1;
         }
-        self.habit_backing = backing;
+        self.habits.backing = backing;
         if since == OPENING_TICKS {
-            h.opening = self.habit_open - dist;
+            h.opening = self.habits.open - dist;
         }
     }
 }
@@ -78,14 +89,14 @@ mod tests {
         w.mechs[1].team = 1;
         w.mechs[1].pos = [0.0, 0.0, -250.0];
         w.director.phase = Phase::Fighting;
-        w.tel_start = w.tick;
+        w.waves.tel_start = w.tick;
         for _ in 0..120 {
             w.mechs[0].vel = [-20.0, 0.0]; // sliding left while facing the enemy to the north (-z)
             w.fire[0].trigger = true;
             w.record_habits();
             w.tick += 1;
         }
-        let h = &w.tel.habits;
+        let h = &w.waves.tel.habits;
         assert!(h.range[3] >= 100, "shooting from 250 m: {:?}", h.range);
         assert!(h.strafe[0] >= 100 && h.strafe[1] == 0, "strafing left: {:?}", h.strafe);
     }

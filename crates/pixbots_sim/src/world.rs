@@ -723,306 +723,110 @@ pub(super) struct RtsSquadOrder {
 }
 
 pub struct World {
-    terrain_budget: crate::terrain::Budget,
+    /// The table in play: its pieces, what they block, and what they do.
+    table: table::TableState,
     tick: u32,
     rng: SimRng,
     mechs: Vec<MechState>,
     mobility: Vec<Mobility>,
-    shots: Vec<Shot>,
+    /// Everything in the air or burning on the table.
+    flying: firing::Flying,
     fire_cd: Vec<f32>,
     weapons: Vec<WeaponSpec>,
-    fields: Vec<Field>,
     /// Bot 0 is flown by an AI that stands in for a person (the benches): its guns hit as a person's do.
     pilot_is_player: bool,
-    /// Resonator pulls under way, and the lanes of charging bosses.
-    pulls: Vec<Pull>,
-    boss_lanes: Vec<BossLane>,
-    blasts: Vec<Blast>,
+    /// The wave's bosses.
+    bosses: enemy_systems::Bosses,
     fire_held: Vec<bool>,
     /// Each bot's fire control (the trigger, the active group, the firing mode).
     fire: Vec<FireControl>,
-    /// The smart enemy AI (sight, memory, search): off in benches and tests, on in the game.
-    ai_smart: bool,
-    minds: Vec<crate::brain::Mind>,
-    /// The tick each bot last fired (0 = never), for enemies that hear it.
-    last_fire: Vec<u32>,
-    /// Flow fields toward where enemies are heading, shared between bots going to the same place: (cell goal, tick made, field).
-    goal_fields: Vec<((i32, i32), bool, u32, crate::terrain::NavField)>,
-    ai_wary: Vec<bool>,
+    /// What the AI bots know and intend, by bot.
+    tactics: tactics::Tactics,
     /// Muzzle positions per mech in bot-local metres (set from the build's weapon mounts).
     muzzles: Vec<Vec<Muzzle>>,
-    pillars: Vec<Pillar>,
-    layout: MapLayout,
     bodies: Vec<Option<Body>>,
     jumpjets: Vec<Option<JumpjetSpec>>,
     director: Director,
     confirm_prev: bool,
     scored: Vec<bool>,
-    pickups: Vec<Pickup>,
-    picked: Vec<LootDrop>,
-    haul: Haul,
-    loot: LootState,
-    terrain: Terrain,
-    terrain_pristine: Vec<Piece>,
-    /// Boxes bots collide with (solid pieces); `pillars` stays the set shots hit (solid plus cover).
-    solid: Vec<Pillar>,
-    /// The tops bots can stand on (`Terrain::floor_boxes`; empty on every table but the arena, so nothing else changes there).
-    floors: Vec<Pillar>,
-    /// The run's own tables: the Mythic arena is played on a larger table (`ARENA_TABLES`) and the run's come back after.
-    base_layout: MapLayout,
-    /// Deep water (Coast tables): walkers route round it (it is flat, so a sight line crosses it).
-    water: Vec<Pillar>,
-    nav: NavGrid,
-    nav_field: NavField,
-    hazard_acc: Vec<f32>,
-    /// False on the plain pillar table: skips every per-tick terrain query (speed, hazards, spawners).
-    terrain_active: bool,
+    /// Loot on the table and in the haul.
+    loot: pickups::LootOnTable,
     difficulty: Difficulty,
-    /// Major Tom: whether visits are enabled, the visit in progress, and this tick's events.
-    cat_enabled: bool,
-    cat: Option<crate::cat::Cat>,
-    cat_events: Vec<crate::cat::CatEvent>,
+    /// Major Tom's visit in progress, and what he has thrown about.
+    cat: cat_visits::CatState,
     /// Cap on the enemy hit point multiplier (1.0 = no scaling).
     hp_cap: f32,
-    ai: Vec<Option<AiParams>>,
-    ai_seq: Vec<u32>,
-    ai_noise: Vec<(f32, f32)>,
-    hits: Vec<BodyHit>,
-    detached: Vec<DetachedCube>,
-    fired: Vec<Fired>,
-    flashes: Vec<[f32; 3]>,
-    impacts: Vec<[f32; 3]>,
-    arcs: Vec<([f32; 3], [f32; 3])>,
-    /// The bots a lightning chain reached for the shot landing now (scratch for a Resonator's pull; not hashed).
-    chain_hit: Vec<usize>,
+    /// What happened this tick, for the picture and the sound. Cleared every tick, never hashed.
+    events: state::TickEvents,
     /// Last sequence number applied per player, for ordering checks.
     last_seq: Vec<u32>,
-    /// The next wave's plan (set by the director between waves; consumed when the wave starts). None = the classic random wave.
-    plan: Option<WavePlan>,
-    /// What the current wave measured, and whether it is finished and unread. Counted at damage events, never hashed.
-    tel: WaveTelemetry,
-    tel_ready: bool,
-    tel_start: u32,
-    /// Ticks a bot still waits before it moves (a synchronized strike's late starters), by mech index.
-    hold: Vec<u32>,
+    /// How waves follow each other, and what this one measured.
+    waves: waves::WaveFlow,
     /// Packet-driven weapons by mech index (empty = the classic weapon), and the seconds since each bot last held fire (for the charge meter).
     mounts: Vec<Vec<MountSpec>>,
     /// Seconds until each mount of each bot may fire again.
     mount_cd: Vec<Vec<f32>>,
-    /// Bots in the air after a hostile cat's swat (by mech index; sized lazily): position and velocity of the flight.
-    thrown: Vec<Option<Thrown>>,
-    /// Seconds before the hostile cat's tail can hit each bot again.
-    tail_cd: Vec<f32>,
-    /// The player's companion drones (empty = the layer is off: nothing runs, is hashed or is sent).
-    drones: Vec<crate::drone::Drone>,
+    /// The player's companion drones and their order.
+    wing: drones::DroneWing,
     /// Vehicles of both sides (`world_vehicles.rs`); whether waves and bosses bring them; the player's power-ups; last tick's power keys; boss
     /// moves counted toward the next squadron.
     vehicles: Vec<crate::vehicle::Vehicle>,
-    /// Damage dealt this tick, and taken by the player (events for the snapshot).
-    dealt: Vec<(u8, f32, [f32; 3])>,
-    taken: Vec<(u8, u8, f32)>,
     vehicles_enabled: bool,
-    carrier_mode: bool,
-    carrier_duel: bool,
-    rts_resources: [f32; 2],
-    rts_circles: Vec<RtsCircle>,
-    rts_pilot: Option<RtsPilot>,
-    rts_pilot_cmd: Option<PlayerCommand>,
+    /// Carrier command: the economy, the capture circles, and who flies what.
+    rts: world_vehicles::CarrierCommand,
     next_vehicle_id: u32,
-    rts_vehicle_loadouts: [(crate::vehicle::VehicleKind, Option<crate::drone::DroneShot>); 4],
-    rts_squad_spec: Option<(BodySpec, Vec<MountSpec>, Mobility)>,
-    /// Where the player has sent squad bots.
-    rts_squad_orders: Vec<RtsSquadOrder>,
-    /// The habit counters' memory (world_habits.rs): whether the player was backing off last tick, and how far the nearest enemy was as the
-    /// wave opened. Telemetry only: never hashed.
-    habit_backing: bool,
-    habit_open: f32,
-    habit_wave: u32,
-    habit_from: u32,
+    /// The habit counters' memory. Telemetry only: never hashed.
+    habits: world_habits::Habits,
     powers: crate::powerup::Powers,
     power_prev: (bool, bool),
-    boss_air: u32,
-    /// The bosses' learned tuning this wave (from the plan), each boss's last move (for crediting its damage) and the scouts summoned. Not hashed.
-    boss_tune: Option<[f32; 4]>,
-    boss_move: Vec<(usize, u8)>,
-    boss_summoned: Vec<usize>,
-    /// Mortar shells in the air (empty unless a Mythic mount fires them).
-    mortars: Vec<crate::weapons::Mortar>,
-    /// Battleship shells in the air.
-    naval_shells: Vec<crate::weapons::NavalShell>,
     zone_state: crate::zones::Zones,
     zones_enabled: bool,
-    /// Lives: off in the sim benches and tests (a dead core ends the run), on in the game.
-    lives_enabled: bool,
-    /// Extraction waves: off in benches and tests, on in the game.
-    extraction_enabled: bool,
-    /// Continuous waves: a cleared wave starts the next by itself after `WAVE_GAP_SECONDS`, and every `GARAGE_EVERY` waves an optional exit to the garage is offered.
-    continuous: bool,
-    /// A tournament match is being fought (or has just ended: see `match_result`): no lives, no wave score, the wave counter holds.
-    match_mode: bool,
-    /// How the last match ended: `Some(true)` the player killed the opponent, `Some(false)` the player was killed. Reset when a match or a wave starts.
-    match_result: Option<bool>,
-    /// Wave sizes from the game's own curve (`game::curve_enemies`) instead of 3, 4, 5, ...
-    wave_curve: bool,
-    /// How far from a table edge a bot's centre is kept (metres at scale 1; 0 = right to the edge, as before). The game sets it so no bot sits half inside the wall.
-    edge_margin: f32,
-    wave_gap_ticks: u32,
-    /// The player took the exit: the garage stays open until Confirm.
-    garage_hold: bool,
-    exit_marker: Option<[f32; 2]>,
-    /// The marker goes when this wave is cleared.
-    exit_expires: u32,
-    /// Ground vents (lava and geysers): off in benches and tests unless `set_vents_enabled`.
-    vents_enabled: bool,
-    vent_state: crate::vents::Vents,
-    vent_first: Option<f32>,
-    /// Oil slicks and unexploded ordnance: off in benches and tests unless `set_ground_enabled`.
-    ground_enabled: bool,
-    ground: crate::ground::Ground,
-    extraction_countdown: Option<f32>,
-    extract_reinf_cd: f32,
-    extract_reinf_squads: u8,
-    extract_reinf_interval: f32,
-    /// Ticks the player's arms and legs have been gone (index 0..4 = regions 2..6). Limbs no longer regrow (the user, 2026-11-28): this only counts.
-    limb_gone: [u32; 4],
-    /// Elemental statuses per bot (empty and unused unless `set_status_enabled`), and damage over time waiting for the next 10 Hz pulse.
-    status_enabled: bool,
-    status: Vec<crate::status::Status>,
-    /// What each bot's guard tiles cut (set from the build; index = bot).
-    resists: Vec<crate::status::Resists>,
-    /// The player's Heal Beacon: (share of the body one pulse mends, seconds between pulses), the ticks until the next pulse, and the last tick's key.
-    beacon: Option<(f32, f32)>,
-    /// The player's shield: the pool as a share of the body's hit points, its size and what is left (hit points), and ticks since a hit.
-    /// Extra pickup reach (metres) from the player's magnets.
-    magnet: f32,
-    /// The player's jammer field: radius and strength. Enemies inside it aim worse.
-    jam: Option<(f32, f32)>,
-    /// The player's Cloak Generator: seconds a full charge lasts (None = none), the charge left (seconds), whether it is on, ticks since it last
-    /// went off (it recharges after a pause), the ambush window left, and the last tick's key.
-    cloak: Option<f32>,
-    cloak_charge: f32,
-    /// The Smoke Grenade: what it gives, its charge (0..1), the button last tick, and the clouds on the table.
-    smoke: Option<crate::smoke::SmokeSpec>,
-    smoke_charge: f32,
-    smoke_prev: bool,
-    clouds: Vec<crate::smoke::SmokeCloud>,
-    /// Lance beams on screen (cosmetic) and Orbiting Array orbs circling their bots.
-    lance_fx: Vec<crate::weapons::LanceFx>,
-    /// A Lance beam's lingering residue (G's): (from, to, seconds left, damage per pulse, owner, element).
-    residue: Vec<([f32; 3], [f32; 3], f32, f32, u8, u8)>,
-    /// Critical hits on vehicles' weak spots this tick (cosmetic).
-    crits: Vec<[f32; 3]>,
-    /// The player's utility tiles (`pixbots_build::utility`): movement (acceleration, turning, top speed), the Anchor's hold, Reactive Plating's
-    /// share, a working Phase Shifter and how far its use has drained the bot's power (0 none), and counter-hits waiting to land.
-    agility: (f32, f32, f32),
-    anchor: f32,
-    reactive: Option<f32>,
-    phase: bool,
-    phase_drain: f32,
-    reactive_queue: Vec<(usize, f32)>,
-    /// The new tiles (`Gadgets`): the Capacitor primed for the next wave's first volley, the decoy on the table (where, seconds left) and the
-    /// next one's countdown, the point-defence and ram cooldowns, and the tractor beam's line this tick (cosmetic).
-    gadgets: crate::weapons::Gadgets,
-    cap_ready: bool,
-    decoy: Option<([f32; 3], f32)>,
-    decoys: Vec<([f32; 3], f32, f32)>, // (pos, yaw, ttl)
-    decoy_cds: Vec<f32>,
-    pd_cd: f32,
-    ram_cd: f32,
-    tractor_fx: Option<([f32; 3], [f32; 3])>,
-    orbs: Vec<crate::weapons::Orb>,
+    /// The player's lives, reboots and lost limbs.
+    lives: waves::Lives,
+    /// Extraction waves.
+    extraction: waves::ExtractionState,
+    /// Elemental statuses and damage over time, by bot.
+    statuses: damage::Statuses,
+    /// The player's Heal Beacon.
+    beacon: gadgets::HealBeacon,
+    /// What the player's utility tiles give.
+    tiles: gadgets::UtilityTiles,
+    /// The player's Cloak Generator.
+    cloak: gadgets::PlayerCloak,
+    /// The Smoke Grenade and the clouds on the table.
+    smoke: gadgets::SmokeState,
+    /// The player's gadget tiles at work.
+    gadgets: gadgets::GadgetState,
     /// Damage being dealt now is a blast or a vortex's wringing, which smoke does not soften.
     soak_unsmoked: bool,
     /// Game-mode boosts and ability timers, by bot (empty until a mode sets one: `boost.rs`).
     boosts: Vec<crate::boost::Boosted>,
     /// Per bot, ticks left (open from a backfire, until it can backfire again): see `BACKFIRE_OPEN`.
     backfire: Vec<(u16, u16)>,
-    backfires: Vec<Fired>,
     /// The blast being dealt now is a nuclear shell: every cube in reach takes it in full.
     blast_full: u8,
     /// Seconds until a disarmed bot can shove again.
     melee_cd: f32,
-    /// Each bot's cover (`cover_command`): the spot it holds behind a piece, and the tick it next looks for one.
-    cover: Vec<(Option<[f32; 2]>, u32)>,
-    /// Cover and peek is a game system (`--cover`, on in the game, off in the benches so their records hold).
-    cover_enabled: bool,
     /// Homing shots lead their target (the game; off in the benches so their hashes stand).
     homing_lead: bool,
     /// Friendly fire enabled (e.g. LAN teams mode when toggled on by the host).
     friendly_fire: bool,
-    /// The game's gentler start: enemies strafe less in the first waves (full by wave 11) and change side irregularly. Off in the benches.
-    gentle_start: bool,
-    /// The wave never clears (a quiet Training lesson: no enemy bots, nothing ends it). Not hashed.
-    hold_open: bool,
-    /// Each enemy bot's squad and its place in it (from the wave plan), for squad tactics. Not hashed.
-    squad_of: Vec<Option<(u8, u8)>>,
-    squad_stance: Vec<Option<pixbots_director::plan::SquadTactic>>,
-    squad_anchor: Vec<[f32; 2]>,
-    /// How fast the cloak refills (1 the standard) and how close a foe must come to see through it (metres): set from the power reaching it.
-    cloak_recharge: f32,
-    cloak_detect: f32,
-    cloaked: bool,
-    cloak_idle: u32,
-    ambush: u32,
-    cloak_prev: bool,
-    /// Bots stop backing away once their target is closer than this share of their preferred range (0: the old endless retreat; the game sets 0.5).
-    retreat_floor: f32,
-    /// The wave's bosses and where each is in its cycle of telegraphed moves (P3.2): (mech index, state).
-    bosses: Vec<(usize, crate::boss::BossState)>,
-    /// Enemy power scaling (P2.3): off unless set; the smoothed player power it tracks, and the damage multiplier it gives this wave's enemy shots.
-    power: Option<PowerScaling>,
-    power_dps: f32,
-    power_ehp: f32,
-    enemy_dmg_mult: f32,
+    /// How enemy power follows the player's, and the damage cap.
+    scaling: gadgets::Scaling,
     /// Masochism modifiers (P4.5).
     modifiers: Modifiers,
-    /// The damage cap switch, and what it scales the player's damage by this wave (1: not biting).
-    damage_cap: bool,
-    cap_scale: f32,
-    /// Heat (P3.6): off unless set; each part's level (1.0 vents) and ticks left of its vent.
-    heat: Option<HeatSpec>,
-    heat_level: Vec<f32>,
-    heat_vent: Vec<u32>,
+    /// Heat, per part of the player's bot.
+    heat: gadgets::HeatState,
     /// Enemy shields, healers and jammers, per bot.
     esys: Vec<EnemySys>,
     /// Enemy Cloak Generators, per bot: (has one, cloaked, ticks since it last fired or was hit).
     ecloak: Vec<EnemyCloak>,
-    /// The table changes with the waves (the game; None in benches and tests): see `set_table_plan`.
-    table_plan: Option<crate::recipes::TablePlan>,
-    /// A table played whatever the plan says (a tournament's specialist table).
-    table_override: Option<crate::recipes::Family>,
-    /// The family on the table now, and the nests its recipes get.
-    table_family: crate::recipes::Family,
-    table_nests: usize,
-    /// The flock's standing order and the last tick's key.
-    drone_order: crate::drone::Order,
-    /// The house rule the next wave will have (peeked from the seeded stream without using it up), for the telegraph.
-    next_rule: TableRule,
-    orders_prev: bool,
-    shield_share: f32,
-    shield_max: f32,
-    shield: f32,
-    shield_idle: u32,
-    heal_cd: u32,
-    heal_prev: bool,
-    dot: Vec<f32>,
-    /// Whose burn or poison is on each bot, and which element (for the War Room's learning only, never hashed).
-    dot_by: Vec<Option<(usize, u8)>>,
-    /// Ticks of protection left after a core reboot.
-    grace: u32,
-    extraction: Option<crate::extraction::Extraction>,
-    lives_left: u32,
-    /// Ticks until the core reboots (0 = not rebooting), and where the bot respawns.
-    reboot: u32,
-    spawn: [f32; 3],
-    /// The safety net for a pinned player (the game turns it on): ticks the player has held a move or jump input without going anywhere, where the last
-    /// real movement was, and the rescue the app has not yet been told about.
+    /// The player's shield.
+    shield: gadgets::PlayerShield,
     /// The scale new bots are made at (1 unless the game shrinks them to a miniature, see `set_bot_scale`).
     bot_scale: f32,
-    unstick_enabled: bool,
-    stuck_ticks: u32,
-    stuck_from: [f32; 2],
-    rescue: Option<Rescue>,
+    /// The safety net for a pinned player.
+    unstick: movement::Unstick,
     /// A staged effect for screenshots (`--fx-demo`): 1 vortex, 2 lightning, 3 jammer, 4 cloak; 0 off.
     fx_demo: u8,
 }
@@ -1089,217 +893,90 @@ impl World {
         let terrain0 = Terrain::from_pillars(&layout.pillars());
         Self {
             pilot_is_player: false,
-            pulls: Vec::new(),
-            boss_lanes: Vec::new(),
-            terrain_budget: crate::terrain::Budget::default(),
+            flying: firing::Flying::default(),
+            bosses: enemy_systems::Bosses::default(),
+            table: table::TableState {
+                budget: crate::terrain::Budget::default(),
+                pristine: terrain0.pieces.clone(),
+                pillars: terrain0.shot_boxes(),
+                solid: terrain0.solid_boxes(),
+                floors: terrain0.floor_boxes(),
+                water: Vec::new(),
+                nav: NavGrid::build(&layout, &terrain0),
+                nav_field: NavField::default(),
+                terrain: terrain0,
+                base_layout: layout.clone(),
+                layout,
+                hazard_acc: vec![0.0; players],
+                active: false,
+                plan: None,
+                override_family: None,
+                family: crate::recipes::Family::Mat,
+                nests: 0,
+                edge_margin: 0.0,
+                vents_enabled: false,
+                vents: crate::vents::Vents::default(),
+                vent_first: None,
+                ground_enabled: false,
+                ground: crate::ground::Ground::default(),
+            },
             tick: 0,
             rng: SimRng::new(seed),
             mechs,
             mobility: vec![Mobility::default(); players],
-            shots: Vec::with_capacity(MAX_SHOTS),
             fire_cd: vec![0.0; players],
             weapons: vec![WeaponSpec::BASE; players],
-            fields: Vec::new(),
-            blasts: Vec::new(),
             fire_held: vec![false; players],
             fire: vec![FireControl::default(); players],
-            ai_smart: false,
-            minds: vec![crate::brain::Mind::default(); players],
-            last_fire: vec![0; players],
-            goal_fields: Vec::new(),
+            tactics: tactics::Tactics::new(players),
             muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players],
-            pillars: terrain0.shot_boxes(),
-            solid: terrain0.solid_boxes(),
-            floors: terrain0.floor_boxes(),
-            water: Vec::new(),
-            nav: NavGrid::build(&layout, &terrain0),
-            nav_field: NavField::default(),
-            hazard_acc: vec![0.0; players],
-            terrain_active: false,
             difficulty: Difficulty::Medium,
-            cat_enabled: false,
-            cat: None,
-            cat_events: Vec::new(),
+            cat: cat_visits::CatState::default(),
             hp_cap: 1.0,
-            terrain_pristine: terrain0.pieces.clone(),
-            terrain: terrain0,
-            base_layout: layout.clone(),
-            layout,
             bodies: vec![None; players],
             jumpjets: vec![Some(JumpjetSpec::BASE); players],
             director: Director::default(),
             confirm_prev: false,
             scored: vec![false; players],
-            pickups: Vec::new(),
-            picked: Vec::new(),
-            haul: Haul::default(),
-            loot: LootState { garage_wave: 1, ..Default::default() },
-            ai: vec![None; players],
-            ai_seq: vec![0; players],
-            ai_noise: vec![(0.0, 0.0); players],
-            ai_wary: vec![false; players],
-            hits: Vec::new(),
-            detached: Vec::new(),
-            flashes: Vec::new(),
-            fired: Vec::new(),
-            impacts: Vec::new(),
-            arcs: Vec::new(),
-            chain_hit: Vec::new(),
+            loot: pickups::LootOnTable::default(),
+            events: state::TickEvents::default(),
             last_seq: vec![0; players],
-            plan: None,
-            tel: WaveTelemetry::default(),
-            tel_ready: false,
-            tel_start: 0,
-            hold: Vec::new(),
+            waves: waves::WaveFlow::default(),
             mounts: vec![Vec::new(); players],
             mount_cd: vec![Vec::new(); players],
-            thrown: Vec::new(),
-            tail_cd: Vec::new(),
-            drones: Vec::new(),
-            dealt: Vec::new(),
-            taken: Vec::new(),
+            wing: drones::DroneWing::default(),
             vehicles: Vec::new(),
             vehicles_enabled: false,
-            carrier_mode: false,
-            carrier_duel: false,
-            rts_resources: [120.0, 120.0],
-            rts_circles: Vec::new(),
-            rts_pilot: None,
-            rts_pilot_cmd: None,
+            rts: world_vehicles::CarrierCommand::default(),
             next_vehicle_id: 1,
-            rts_vehicle_loadouts: [
-                (crate::vehicle::VehicleKind::Helicopter, None),
-                (crate::vehicle::VehicleKind::Bomber, None),
-                (crate::vehicle::VehicleKind::Tank, None),
-                (crate::vehicle::VehicleKind::Frigate, None),
-            ],
-            rts_squad_spec: None,
-            rts_squad_orders: Vec::new(),
-            habit_backing: false,
-            habit_open: 0.0,
-            habit_wave: 0,
-            habit_from: 0,
+            habits: world_habits::Habits::default(),
             powers: crate::powerup::Powers::default(),
             power_prev: (false, false),
-            boss_air: 0,
-            boss_tune: None,
-            boss_move: Vec::new(),
-            boss_summoned: Vec::new(),
-            mortars: Vec::new(),
-            naval_shells: Vec::new(),
             zone_state: crate::zones::Zones::default(),
             zones_enabled: false,
-            lives_enabled: false,
-            extraction_enabled: false,
-            continuous: false,
-            match_mode: false,
-            match_result: None,
-            wave_curve: false,
-            edge_margin: 0.0,
-            wave_gap_ticks: 0,
-            garage_hold: false,
-            exit_marker: None,
-            exit_expires: 0,
-            vents_enabled: false,
-            vent_state: crate::vents::Vents::default(),
-            vent_first: None,
-            ground_enabled: false,
-            ground: crate::ground::Ground::default(),
-            extraction_countdown: None,
-            extract_reinf_cd: 0.0,
-            extract_reinf_squads: 0,
-            extract_reinf_interval: crate::extraction::REINFORCEMENT_SECONDS,
-            limb_gone: [0; 4],
-            grace: 0,
-            status_enabled: false,
-            status: Vec::new(),
-            resists: Vec::new(),
-            dot: Vec::new(),
-            dot_by: Vec::new(),
-            beacon: None,
-            magnet: 0.0,
-            jam: None,
-            cloak: None,
-            cloak_charge: 0.0,
-            smoke: None,
-            smoke_charge: 0.0,
-            smoke_prev: false,
-            clouds: Vec::new(),
-            lance_fx: Vec::new(),
-            residue: Vec::new(),
-            crits: Vec::new(),
-            agility: (1.0, 1.0, 1.0),
-            anchor: 0.0,
-            reactive: None,
-            phase: false,
-            phase_drain: 0.0,
-            reactive_queue: Vec::new(),
-            gadgets: crate::weapons::Gadgets::default(),
-            cap_ready: false,
-            decoy: None,
-            decoys: Vec::new(),
-            decoy_cds: Vec::new(),
-            pd_cd: 0.0,
-            ram_cd: 0.0,
-            tractor_fx: None,
-            orbs: Vec::new(),
+            lives: waves::Lives::default(),
+            extraction: waves::ExtractionState::default(),
+            statuses: damage::Statuses::default(),
+            beacon: gadgets::HealBeacon::default(),
+            tiles: gadgets::UtilityTiles::default(),
+            cloak: gadgets::PlayerCloak::default(),
+            smoke: gadgets::SmokeState::default(),
+            gadgets: gadgets::GadgetState::default(),
             soak_unsmoked: false,
             boosts: Vec::new(),
             backfire: Vec::new(),
-            backfires: Vec::new(),
             blast_full: 0,
             melee_cd: 0.0,
-            cover: Vec::new(),
-            cover_enabled: false,
             homing_lead: false,
             friendly_fire: false,
-            gentle_start: false,
-            hold_open: false,
-            squad_of: Vec::new(),
-            squad_stance: Vec::new(),
-            squad_anchor: Vec::new(),
-            cloak_recharge: 1.0,
-            cloak_detect: 0.0,
-            cloaked: false,
-            cloak_idle: 0,
-            ambush: 0,
-            cloak_prev: false,
             ecloak: vec![EnemyCloak::default(); players],
-            table_plan: None,
-            table_override: None,
-            table_family: crate::recipes::Family::Mat,
-            table_nests: 0,
             esys: vec![EnemySys::default(); players],
             modifiers: Modifiers::default(),
-            damage_cap: false,
-            cap_scale: 1.0,
-            heat: None,
-            heat_level: Vec::new(),
-            heat_vent: Vec::new(),
-            retreat_floor: 0.0,
-            bosses: Vec::new(),
-            power: None,
-            power_dps: 0.0,
-            power_ehp: 0.0,
-            enemy_dmg_mult: 1.0,
-            drone_order: crate::drone::Order::Follow,
-            next_rule: TableRule::Plain,
-            orders_prev: false,
-            shield_share: 0.0,
-            shield_max: 0.0,
-            shield: 0.0,
-            shield_idle: 0,
-            heal_cd: 0,
-            heal_prev: false,
-            extraction: None,
-            lives_left: 0,
-            reboot: 0,
-            spawn: [0.0; 3],
+            scaling: gadgets::Scaling::default(),
+            heat: gadgets::HeatState::default(),
+            shield: gadgets::PlayerShield::default(),
             bot_scale: 1.0,
-            unstick_enabled: false,
-            stuck_ticks: 0,
-            stuck_from: [0.0; 2],
-            rescue: None,
+            unstick: movement::Unstick::default(),
             fx_demo: 0,
         }
     }
@@ -1355,13 +1032,13 @@ impl World {
         m.pos[1] = 0.0;
         // the view rebuilds the whole model (the parts shot off are back)
         m.revision = m.revision.wrapping_add(1);
-        if let Some(t) = self.thrown.get_mut(i) {
+        if let Some(t) = self.cat.thrown.get_mut(i) {
             *t = None;
         }
-        if let Some(t) = self.status.get_mut(i) {
+        if let Some(t) = self.statuses.of.get_mut(i) {
             *t = Default::default();
         }
-        if let Some(t) = self.dot.get_mut(i) {
+        if let Some(t) = self.statuses.dot.get_mut(i) {
             *t = Default::default();
         }
         if let Some(s) = self.scored.get_mut(i) {
@@ -1402,11 +1079,11 @@ impl World {
         self.set_body(i, spec);
         self.muzzles[i] = muzzles;
         self.mobility[i] = mobility;
-        self.ai[i] = ai;
+        self.tactics.params[i] = ai;
         self.fire_cd[i] = 0.0;
         self.fire[i] = FireControl::default();
-        self.minds[i] = crate::brain::Mind::default();
-        self.shots.retain(|s| s.owner as usize != i);
+        self.tactics.minds[i] = crate::brain::Mind::default();
+        self.flying.shots.retain(|s| s.owner as usize != i);
         self.revive_bot(i);
     }
 
@@ -1488,8 +1165,8 @@ impl World {
         self.weapons.push(WeaponSpec::BASE);
         self.fire_held.push(false);
         self.fire.push(FireControl::default());
-        self.minds.push(crate::brain::Mind::default());
-        self.last_fire.push(0);
+        self.tactics.minds.push(crate::brain::Mind::default());
+        self.tactics.last_fire.push(0);
         self.muzzles.push(muzzles);
         let body = Body::from_spec(spec);
         if let Some(m) = self.mechs.last_mut() {
@@ -1497,16 +1174,16 @@ impl World {
         }
         self.bodies.push(Some(body));
         self.jumpjets.push(None);
-        self.ai.push(ai);
-        self.ai_seq.push(0);
-        self.ai_noise.push((0.0, 0.0));
+        self.tactics.params.push(ai);
+        self.tactics.seq.push(0);
+        self.tactics.noise.push((0.0, 0.0));
         let wary = ai.is_some_and(|a| self.rng.stream("wary").next_f32() < a.wariness);
-        self.ai_wary.push(wary);
-        self.squad_stance.push(None);
-        self.squad_anchor.push([pos[0], pos[2]]);
+        self.tactics.wary.push(wary);
+        self.tactics.squad_stance.push(None);
+        self.tactics.squad_anchor.push([pos[0], pos[2]]);
         self.last_seq.push(0);
         self.mounts.push(Vec::new());
-        self.hazard_acc.push(0.0);
+        self.table.hazard_acc.push(0.0);
         self.mount_cd.push(Vec::new());
         self.mechs.len() - 1
     }
@@ -1527,9 +1204,9 @@ impl World {
 
     /// What the wave that just ended measured. Returned once per wave, after it is cleared or the player is destroyed.
     pub fn take_telemetry(&mut self) -> Option<WaveTelemetry> {
-        if self.tel_ready {
-            self.tel_ready = false;
-            Some(self.tel.clone())
+        if self.waves.tel_ready {
+            self.waves.tel_ready = false;
+            Some(self.waves.tel.clone())
         } else {
             None
         }
@@ -1550,8 +1227,8 @@ impl World {
     /// Turn the capture rings on (the game does; the sim benchmarks and tests leave them off).
     /// Turn lives on (the game does): the difficulty's extra lives plus one, then the core reboots at the spawn point.
     pub fn set_lives_enabled(&mut self, on: bool) {
-        self.lives_enabled = on;
-        self.lives_left = if on { self.difficulty.lives() + 1 } else { 0 };
+        self.lives.enabled = on;
+        self.lives.left = if on { self.difficulty.lives() + 1 } else { 0 };
     }
 
     /// Opt-in difficulty modifiers (P4.5); the default changes nothing.
@@ -1565,14 +1242,14 @@ impl World {
 
     /// Let the AI fly player 0 (the KPI bench's autopilot, P2.1): `None` hands the bot back to whoever sends its commands.
     pub fn set_autopilot(&mut self, ai: Option<AiParams>) {
-        self.ai[0] = ai;
+        self.tactics.params[0] = ai;
     }
 
     /// Turn on every system the game itself runs with (P1.2), so the game, the benches and the tests cannot drift apart: the edge margin, miniature bots, the smart
     /// AI, lives, extraction, status effects, the unstick rescue, and (unless `zones` is off) capture rings, vents and the ground layer.
     pub fn enable_game_systems(&mut self, g: GameSystems) {
         self.set_edge_margin(crate::EDGE_MARGIN);
-        self.retreat_floor = 0.5; // no wave is a chase round the table: a bot inside half its range stands and fights (P1.7)
+        self.tactics.retreat_floor = 0.5; // no wave is a chase round the table: a bot inside half its range stands and fights (P1.7)
         self.set_bot_scale(crate::STANDARD_BOT_SCALE);
         self.set_ai_smart(true);
         self.set_zones_enabled(g.zones);
@@ -1639,27 +1316,27 @@ impl World {
     pub fn tick(&mut self, commands: &[PlayerCommand]) {
         // Players that sent nothing this tick coast to a stop with zeroed input.
         let n = self.mechs.len();
-        self.flashes.clear();
-        self.fired.clear();
-        self.backfires.clear();
+        self.events.flashes.clear();
+        self.events.fired.clear();
+        self.events.backfires.clear();
         self.step_boosts();
         for b in self.backfire.iter_mut() {
             *b = (b.0.saturating_sub(1), b.1.saturating_sub(1));
         }
-        self.impacts.clear();
-        self.crits.clear();
-        self.arcs.clear();
+        self.events.impacts.clear();
+        self.events.crits.clear();
+        self.events.arcs.clear();
         if self.fx_demo != 0 {
             self.step_fx_demo();
         }
         self.powers.events.clear();
-        self.dealt.clear();
-        self.taken.clear();
-        self.blasts.clear();
-        self.hits.clear();
-        self.picked.clear();
-        self.cat_events.clear();
-        self.detached.clear();
+        self.events.dealt.clear();
+        self.events.taken.clear();
+        self.flying.blasts.clear();
+        self.events.hits.clear();
+        self.loot.picked.clear();
+        self.cat.events.clear();
+        self.events.detached.clear();
         for h in self.fire_held.iter_mut() {
             *h = false;
         }
@@ -1669,11 +1346,11 @@ impl World {
         }
         // AI-controlled bots emit their commands first, then the external (player) commands; all go through the same step.
         let mut ai_cmds: Vec<PlayerCommand> = Vec::new();
-        if self.ai_smart {
+        if self.tactics.smart {
             self.update_minds();
         }
         for i in 0..n {
-            if let Some(mut p) = self.ai[i] {
+            if let Some(mut p) = self.tactics.params[i] {
                 if self.mechs[i].dead {
                     continue;
                 }
@@ -1684,18 +1361,18 @@ impl World {
                 if p.lead > 0.0 {
                     p.lead *= self.lead_scale(i);
                 }
-                if self.hold.get(i).copied().unwrap_or(0) > 0 {
-                    self.hold[i] -= 1; // a synchronized strike's early arrival waits for the rest
+                if self.tactics.hold.get(i).copied().unwrap_or(0) > 0 {
+                    self.tactics.hold[i] -= 1; // a synchronized strike's early arrival waits for the rest
                     continue;
                 }
                 if self.tick % 20 == (i as u32 * 7) % 20 {
                     let r = self.rng.stream("ai");
                     // green on the first waves (the user: dumb early enemies are fine): their aim tightens to its own by wave GREEN_UNTIL
                     let k = green_aim(self.director.wave);
-                    self.ai_noise[i] = ((r.next_f32() - 0.5) * 2.0 * p.aim_noise * k, (r.next_f32() - 0.5) * p.aim_noise * k);
+                    self.tactics.noise[i] = ((r.next_f32() - 0.5) * 2.0 * p.aim_noise * k, (r.next_f32() - 0.5) * p.aim_noise * k);
                 }
-                self.ai_seq[i] += 1;
-                if self.ai_smart {
+                self.tactics.seq[i] += 1;
+                if self.tactics.smart {
                     let mut cmd = self.smart_command(i, &p);
                     self.climb(i, &mut cmd);
                     self.ledge_guard(i, &mut cmd);
@@ -1711,10 +1388,10 @@ impl World {
                         i,
                         &p,
                         self.tick,
-                        (self.ai_noise[i].0 * k, self.ai_noise[i].1 * k),
-                        self.ai_seq[i],
+                        (self.tactics.noise[i].0 * k, self.tactics.noise[i].1 * k),
+                        self.tactics.seq[i],
                         nav,
-                        self.retreat_floor,
+                        self.tactics.retreat_floor,
                     )
                 };
                 self.climb(i, &mut cmd);
@@ -1723,10 +1400,10 @@ impl World {
                 ai_cmds.push(cmd);
             }
         }
-        self.rts_pilot_cmd = commands.iter().find(|c| c.player == 0).copied();
-        if let Some(RtsPilot::Mech(idx)) = self.rts_pilot {
+        self.rts.pilot_cmd = commands.iter().find(|c| c.player == 0).copied();
+        if let Some(RtsPilot::Mech(idx)) = self.rts.pilot {
             if idx >= n || self.mechs[idx].dead || self.mechs[idx].team != 0 {
-                self.rts_pilot = None;
+                self.rts.pilot = None;
             }
         }
         let mut used = [false; 64];
@@ -1734,10 +1411,10 @@ impl World {
         for c in ai_cmds.iter().chain(commands.iter()) {
             let mut c = *c;
             if c.player == 0 {
-                if let Some(RtsPilot::Mech(idx)) = self.rts_pilot {
+                if let Some(RtsPilot::Mech(idx)) = self.rts.pilot {
                     c.player = idx as u8;
                 }
-            } else if self.rts_pilot == Some(RtsPilot::Mech(c.player as usize)) {
+            } else if self.rts.pilot == Some(RtsPilot::Mech(c.player as usize)) {
                 continue; // piloted squad bot ignores AI
             }
             let i = c.player as usize;
@@ -1749,7 +1426,7 @@ impl World {
             }
             self.last_seq[i] = c.seq;
             used[i] = true;
-            if c.player == 0 || self.rts_pilot == Some(RtsPilot::Mech(i)) {
+            if c.player == 0 || self.rts.pilot == Some(RtsPilot::Mech(i)) {
                 intent0 = c.throttle.unsigned_abs() > 40 || c.strafe.unsigned_abs() > 40 || c.buttons & BTN_JUMPJET != 0;
             }
             self.step_mech(i, c);
@@ -1768,23 +1445,23 @@ impl World {
         self.step_fields();
         self.step_pulls();
         let heal_now = commands.iter().any(|c| c.player == 0 && c.buttons & BTN_HEAL != 0);
-        let heal_pressed = heal_now && !self.heal_prev;
-        self.heal_prev = heal_now;
+        let heal_pressed = heal_now && !self.beacon.prev;
+        self.beacon.prev = heal_now;
         self.step_heal(heal_pressed);
         let orders_now = commands.iter().any(|c| c.player == 0 && c.buttons & BTN_ORDERS != 0);
-        if orders_now && !self.orders_prev && !self.drones.is_empty() {
+        if orders_now && !self.wing.orders_prev && !self.wing.list.is_empty() {
             let here = self.mechs[0].pos;
-            self.drone_order = self.drone_order.next(here);
+            self.wing.order = self.wing.order.next(here);
         }
-        self.orders_prev = orders_now;
+        self.wing.orders_prev = orders_now;
         let cloak_now = commands.iter().any(|c| c.player == 0 && c.buttons & BTN_CLOAK != 0);
-        let cloak_pressed = cloak_now && !self.cloak_prev;
-        self.cloak_prev = cloak_now;
+        let cloak_pressed = cloak_now && !self.cloak.prev;
+        self.cloak.prev = cloak_now;
         self.step_cloak(cloak_pressed);
         let smoke_now = commands.iter().any(|c| c.player == 0 && c.buttons & BTN_SMOKE != 0);
-        let smoke_pressed = smoke_now && !self.smoke_prev;
-        self.smoke_prev = smoke_now;
-        if self.smoke.is_some() || !self.clouds.is_empty() {
+        let smoke_pressed = smoke_now && !self.smoke.prev;
+        self.smoke.prev = smoke_now;
+        if self.smoke.spec.is_some() || !self.smoke.clouds.is_empty() {
             self.step_smoke(smoke_pressed);
         }
         self.step_enemy_cloaks();
@@ -1802,18 +1479,18 @@ impl World {
         self.update_director(confirm_pressed);
         if self.director.phase != Phase::Fighting {
             // peek at the next wave's house rule: a copy of the stream, so the real draw at the wave's start is unchanged
-            self.next_rule = if self.director.wave < 1 {
+            self.waves.next_rule = if self.director.wave < 1 {
                 TableRule::Plain
             } else {
                 TableRule::ALL[self.rng.stream("rule").clone().below(TableRule::ALL.len() as u32) as usize]
             };
             // no tough paint (Heavyweights) in the first five waves: halved damage there was no fun (the user, 2026-11-29)
-            if self.gentle_start && self.next_rule == TableRule::Heavyweights && self.director.wave + 1 < HEAVYWEIGHTS_FROM {
-                self.next_rule = TableRule::Plain;
+            if self.waves.gentle_start && self.waves.next_rule == TableRule::Heavyweights && self.director.wave + 1 < HEAVYWEIGHTS_FROM {
+                self.waves.next_rule = TableRule::Plain;
             }
         }
         self.step_pickups();
-        if self.terrain_active {
+        if self.table.active {
             self.step_terrain();
         }
         self.step_zones();
@@ -1825,7 +1502,7 @@ impl World {
         self.step_status();
         self.step_shield();
         self.step_cat();
-        if self.unstick_enabled {
+        if self.unstick.enabled {
             self.watch_stuck(intent0);
         }
         self.tick += 1;

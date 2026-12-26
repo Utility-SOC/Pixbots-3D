@@ -87,8 +87,8 @@ fn a_guns_damage_never_depends_on_the_gun_beside_it() {
         let mut seen = 0;
         for s in 1..=1200 {
             w.tick(&[fire(s, true)]);
-            if w.fired.iter().any(|f| f.elem == 1) {
-                let d = w.shots.iter().rfind(|s| s.elem == 1).unwrap().dmg;
+            if w.events.fired.iter().any(|f| f.elem == 1) {
+                let d = w.flying.shots.iter().rfind(|s| s.elem == 1).unwrap().dmg;
                 assert!((d - 1000.0 * tune().player_shot).abs() < 0.01, "beside {other:?}: {d}");
                 seen += 1;
             }
@@ -109,7 +109,7 @@ fn hazard_ground_hurts_enemies_as_it_hurts_the_player() {
     }
     let (a, b) = (lost(&w, 0), lost(&w, e));
     assert!(a > 100.0 && (a - b).abs() < 25.0, "player {a}, enemy {b}");
-    assert!(w.tel.taken_env > 100.0 && w.tel.taken == 0.0, "the table's damage is kept apart from the enemies'");
+    assert!(w.waves.tel.taken_env > 100.0 && w.waves.tel.taken == 0.0, "the table's damage is kept apart from the enemies'");
 }
 
 #[test]
@@ -120,9 +120,9 @@ fn a_big_hazard_hit_lands_whole_and_the_shield_takes_it_first() {
     assert!((lost(&w, 0) - 300.0).abs() < 1.0, "not one cube's worth: {}", lost(&w, 0));
     w.bodies[0].as_mut().unwrap().repair();
     w.set_shield(1.0);
-    let full = w.shield;
+    let full = w.shield.left;
     w.bite(0, 100.0);
-    assert!((full - w.shield - 100.0).abs() < 0.01 && lost(&w, 0) == 0.0);
+    assert!((full - w.shield.left - 100.0).abs() < 0.01 && lost(&w, 0) == 0.0);
 }
 
 #[test]
@@ -155,7 +155,7 @@ fn decoys_do_not_pile_up_while_there_is_nobody_to_fool() {
     let mut most = 0;
     for _ in 0..60 {
         w.tick(&[]);
-        most = most.max(w.decoys.len());
+        most = most.max(w.gadgets.decoys.len());
     }
     assert_eq!(most, 1);
 }
@@ -171,7 +171,7 @@ fn mending_shows_at_once() {
     let before = w.mechs[0].integrity;
     w.zone_state.buffs.push(crate::zones::ActiveBuff { kind: crate::zones::BuffKind::Regen, left: 45.0 });
     w.director.phase = Phase::Fighting;
-    w.hold_open = true;
+    w.waves.hold_open = true;
     for _ in 0..600 {
         w.tick(&[]);
     }
@@ -189,7 +189,7 @@ fn a_squad_follows_its_orders_with_either_ai() {
         }
         w.set_carrier_mode(true);
         w.director.phase = Phase::Fighting;
-        w.hold_open = true;
+        w.waves.hold_open = true;
         let j = w.add_bot(0, [0.0; 3], 0.0, &spec(), vec![], Mobility::default(), Some(AiParams::default()), 0);
         foe(&mut w, [0.0, 0.0, -200.0]);
         w.order_squad(j, Some([150.0, 120.0]), false);
@@ -228,17 +228,17 @@ fn burning_counts_for_whoever_lit_it_and_does_not_set_off_reactive_plating() {
     w.set_body(0, &spec());
     w.set_status_enabled(true);
     let e = foe(&mut w, [0.0, 0.0, -30.0]);
-    w.tel.enemies.push(Default::default());
-    w.reactive = Some(1.0);
+    w.waves.tel.enemies.push(Default::default());
+    w.tiles.reactive = Some(1.0);
     w.give_status(e, crate::status::FIRE, 200.0, Some(0));
     w.give_status(0, crate::status::FIRE, 200.0, Some(e));
     for _ in 0..60 {
         w.tick(&[]);
     }
-    assert!(w.tel.dmg_by_weapon[crate::status::FIRE as usize] > 0.0, "the player's burn");
-    assert!(w.tel.enemies[0].dealt > 0.0, "the enemy's burn");
-    assert!(w.reactive_queue.is_empty(), "a burn is no hit from close by");
-    assert!((w.tel.dmg_by_weapon[crate::status::FIRE as usize] - lost(&w, e)).abs() < 0.5, "only the burn hurt it");
+    assert!(w.waves.tel.dmg_by_weapon[crate::status::FIRE as usize] > 0.0, "the player's burn");
+    assert!(w.waves.tel.enemies[0].dealt > 0.0, "the enemy's burn");
+    assert!(w.tiles.reactive_queue.is_empty(), "a burn is no hit from close by");
+    assert!((w.waves.tel.dmg_by_weapon[crate::status::FIRE as usize] - lost(&w, e)).abs() < 0.5, "only the burn hurt it");
 }
 
 #[test]
@@ -260,14 +260,14 @@ fn boss_world(x: f32, pieces: Vec<Piece>) -> World {
     w.set_terrain(pieces);
     w.set_body(0, &spec());
     let e = foe(&mut w, [0.0, 0.0, -100.0]);
-    w.bosses.push((e, crate::boss::BossState { phase: crate::boss::Phase::Tell(crate::boss::Move::Charge, crate::boss::TELL_TICKS), round: 1 }));
+    w.bosses.active.push((e, crate::boss::BossState { phase: crate::boss::Phase::Tell(crate::boss::Move::Charge, crate::boss::TELL_TICKS), round: 1 }));
     w.director.phase = Phase::Fighting;
-    w.hold_open = true;
+    w.waves.hold_open = true;
     w.mechs[0].pos = [0.0; 3];
     // the player stands still until the lane is locked, then steps `x` aside
-    while w.bosses[0].1.tell().is_some() {
+    while w.bosses.active[0].1.tell().is_some() {
         w.tick(&[]);
-        if w.bosses[0].1.tell().is_some_and(|t| t.1 > 0.7) {
+        if w.bosses.active[0].1.tell().is_some_and(|t| t.1 > 0.7) {
             w.mechs[0].pos = [x, 0.0, 0.0];
         }
     }
@@ -278,7 +278,7 @@ fn boss_world(x: f32, pieces: Vec<Piece>) -> World {
 fn a_boss_charge_hits_once_whoever_stays_in_its_lane_and_misses_whoever_leaves_it() {
     for (x, hits) in [(0.0f32, true), (45.0, false)] {
         let mut w = boss_world(x, vec![]);
-        let lane = w.boss_lanes[0];
+        let lane = w.bosses.lanes[0];
         assert!(lane.dir[1] > 0.99 && lane.len > 100.0, "straight at where the player stood: {lane:?}");
         let start = w.mechs[1].pos;
         for _ in 0..90 {
@@ -293,14 +293,14 @@ fn a_boss_charge_hits_once_whoever_stays_in_its_lane_and_misses_whoever_leaves_i
         } else {
             assert_eq!(took, 0.0);
         }
-        assert!(w.boss_lanes.is_empty());
+        assert!(w.bosses.lanes.is_empty());
     }
 }
 
 #[test]
 fn cover_stops_a_boss_charge_and_the_lane_shown_ends_there() {
     let mut w = boss_world(0.0, vec![Piece::cover(0, [0.0, -50.0], [12.0, 30.0, 4.0])]);
-    let l = w.boss_lanes[0];
+    let l = w.bosses.lanes[0];
     assert!(l.from[1] + l.len < -45.0, "{l:?}");
     for _ in 0..90 {
         w.tick(&[]);
@@ -333,12 +333,12 @@ fn a_boss_never_summons_a_boss_and_its_reinforcements_are_the_waves_own() {
     w.set_templates(vec![boss, plain]);
     w.director.wave = 60;
     w.director.phase = Phase::Fighting;
-    w.hold_open = true;
+    w.waves.hold_open = true;
     let e = foe(&mut w, [0.0, 0.0, -200.0]);
-    w.bosses.push((e, crate::boss::BossState { phase: crate::boss::Phase::Tell(crate::boss::Move::Summon, 0), round: 3 }));
+    w.bosses.active.push((e, crate::boss::BossState { phase: crate::boss::Phase::Tell(crate::boss::Move::Summon, 0), round: 3 }));
     w.tick(&[]);
-    assert_eq!(w.boss_summoned.len(), 2);
-    for &j in &w.boss_summoned {
+    assert_eq!(w.bosses.summoned.len(), 2);
+    for &j in &w.bosses.summoned {
         assert_eq!(w.mechs[j].kind, 2, "the ordinary design");
         assert!(w.ecloak[j].has, "with its own systems");
         let want = 2430.0 * w.difficulty.wave_hp_multiplier(60).min(w.hp_cap).max(1.0);

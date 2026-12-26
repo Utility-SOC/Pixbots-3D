@@ -2,20 +2,33 @@
 
 use super::*;
 
+/// Elemental statuses and damage over time, by bot.
+#[derive(Default)]
+pub(super) struct Statuses {
+    /// Elemental statuses per bot (empty and unused unless `set_status_enabled`), and damage over time waiting for the next 10 Hz pulse.
+    pub(super) enabled: bool,
+    pub(super) of: Vec<crate::status::Status>,
+    /// What each bot's guard tiles cut (set from the build; index = bot).
+    pub(super) resists: Vec<crate::status::Resists>,
+    pub(super) dot: Vec<f32>,
+    /// Whose burn or poison is on each bot, and which element (for the War Room's learning only, never hashed).
+    pub(super) dot_by: Vec<Option<(usize, u8)>>,
+}
+
 impl World {
     /// Count damage at the moment it is dealt: what the player dealt by weapon (and credit for the last hit on each bot), what the player took and
     /// from whom. Plain additions, no random draws, never hashed.
     pub(super) fn note_damage(&mut self, owner: usize, target: usize, style: u8, amount: f32) {
         // Reactive Plating: a hit from close by is answered (queued; it lands after the tick)
         if target == 0 && amount > 0.0 {
-            if let (Some(share), Some(a), Some(me)) = (self.reactive, self.mechs.get(owner).copied(), self.mechs.first().copied()) {
+            if let (Some(share), Some(a), Some(me)) = (self.tiles.reactive, self.mechs.get(owner).copied(), self.mechs.first().copied()) {
                 if owner != 0 && !a.dead && a.team != me.team && (a.pos[0] - me.pos[0]).dhypot(a.pos[2] - me.pos[2]) <= REACTIVE_RANGE * me.s() + a.radius() {
-                    self.reactive_queue.push((owner, amount * share));
+                    self.tiles.reactive_queue.push((owner, amount * share));
                 }
             }
         }
         if target == 0 && owner >= 1 {
-            self.taken.push((owner.min(255) as u8, style, amount));
+            self.events.taken.push((owner.min(255) as u8, style, amount));
         }
         self.credit_damage(owner, target, style, amount);
     }
@@ -24,19 +37,19 @@ impl World {
     fn credit_damage(&mut self, owner: usize, target: usize, style: u8, amount: f32) {
         if owner == 0 && target >= 1 {
             let style = style.min(pixbots_director::STYLE_KEYS as u8 - 1);
-            self.tel.dmg_by_weapon[style as usize] += amount;
-            if let Some(r) = self.tel.enemies.get_mut(target - 1) {
+            self.waves.tel.dmg_by_weapon[style as usize] += amount;
+            if let Some(r) = self.waves.tel.enemies.get_mut(target - 1) {
                 r.last_hit = style;
             }
         } else if target == 0 && owner >= 1 {
-            self.tel.taken += amount;
-            if let Some(r) = self.tel.enemies.get_mut(owner - 1) {
+            self.waves.tel.taken += amount;
+            if let Some(r) = self.waves.tel.enemies.get_mut(owner - 1) {
                 r.dealt += amount;
             }
-            if let Some(&(_, m)) = self.boss_move.iter().find(|b| b.0 == owner) {
-                self.tel.boss_moves[m as usize].0 += amount;
-            } else if self.boss_summoned.contains(&owner) {
-                self.tel.boss_moves[crate::boss::Move::Summon as usize].0 += amount;
+            if let Some(&(_, m)) = self.bosses.moves.iter().find(|b| b.0 == owner) {
+                self.waves.tel.boss_moves[m as usize].0 += amount;
+            } else if self.bosses.summoned.contains(&owner) {
+                self.waves.tel.boss_moves[crate::boss::Move::Summon as usize].0 += amount;
             }
         }
     }
@@ -44,9 +57,9 @@ impl World {
     /// Cap the player's damage at `DAMAGE_CAP` times what the enemies are scaled to soak (only bites once their scaling has topped out).
     /// Takes hold from the next wave.
     pub fn set_damage_cap(&mut self, on: bool) {
-        self.damage_cap = on;
+        self.scaling.damage_cap = on;
         if !on {
-            self.cap_scale = 1.0;
+            self.scaling.cap_scale = 1.0;
         }
     }
 
@@ -80,10 +93,10 @@ impl World {
             e.shield -= taken;
             hit -= taken;
         }
-        if j == 0 && self.shield_max > 0.0 {
-            self.shield_idle = 0;
-            let taken = hit.min(self.shield);
-            self.shield -= taken;
+        if j == 0 && self.shield.max > 0.0 {
+            self.shield.idle = 0;
+            let taken = hit.min(self.shield.left);
+            self.shield.left -= taken;
             hit -= taken;
         }
         hit
@@ -101,40 +114,40 @@ impl World {
         let uneven = (self.tick.wrapping_mul(31).wrapping_add(i as u32 * 17) % (TICK_HZ * 3 / 4)) as u16;
         let apart = (BACKFIRE_PACE / loss).clamp(1.5, 6.0);
         self.backfire[i] = (BACKFIRE_OPEN, (apart * TICK_HZ as f32) as u16 + uneven);
-        self.backfires.push(Fired { pos, owner: i as u8, elem, kind: 0 });
+        self.events.backfires.push(Fired { pos, owner: i as u8, elem, kind: 0 });
     }
 
     /// What the bot's guard tiles cut of each status (the app sets this from the build).
     pub fn set_resists(&mut self, player: usize, r: crate::status::Resists) {
-        if self.resists.len() <= player {
-            self.resists.resize(player + 1, crate::status::Resists::default());
+        if self.statuses.resists.len() <= player {
+            self.statuses.resists.resize(player + 1, crate::status::Resists::default());
         }
-        self.resists[player] = r;
+        self.statuses.resists[player] = r;
     }
 
     /// Turn elemental statuses on (the game does): fire burns, poison poisons, ice slows, lightning stuns, on a packet shot that lands.
     pub fn set_status_enabled(&mut self, on: bool) {
-        self.status_enabled = on;
+        self.statuses.enabled = on;
         if !on {
-            self.status.clear();
-            self.dot.clear();
-            self.dot_by.clear();
+            self.statuses.of.clear();
+            self.statuses.dot.clear();
+            self.statuses.dot_by.clear();
         }
     }
 
     /// Start (or refresh) a status on bot `j`.
     pub(super) fn give_status(&mut self, j: usize, elem: u8, damage: f32, by: Option<usize>) {
-        if self.status.len() <= j {
-            self.status.resize(j + 1, crate::status::Status::default());
-            self.dot.resize(j + 1, 0.0);
+        if self.statuses.of.len() <= j {
+            self.statuses.of.resize(j + 1, crate::status::Status::default());
+            self.statuses.dot.resize(j + 1, 0.0);
         }
-        if self.dot_by.len() <= j {
-            self.dot_by.resize(j + 1, None);
+        if self.statuses.dot_by.len() <= j {
+            self.statuses.dot_by.resize(j + 1, None);
         }
-        let r = self.resists.get(j).copied().unwrap_or_default();
-        self.status[j].apply(elem, damage, &r);
+        let r = self.statuses.resists.get(j).copied().unwrap_or_default();
+        self.statuses.of[j].apply(elem, damage, &r);
         if matches!(elem, crate::status::FIRE | crate::status::POISON) {
-            self.dot_by[j] = by.map(|o| (o, elem)); // who its burn or poison counts for
+            self.statuses.dot_by[j] = by.map(|o| (o, elem)); // who its burn or poison counts for
         }
     }
 
@@ -149,10 +162,10 @@ impl World {
             c.quiet = 0;
         }
         if show || dmg.destroyed.is_some() {
-            self.hits.push(BodyHit { mech: j as u8, pos, destroyed: dmg.destroyed });
+            self.events.hits.push(BodyHit { mech: j as u8, pos, destroyed: dmg.destroyed });
         }
         if dmg.dealt > 0.0 {
-            self.dealt.push((j as u8, dmg.dealt, pos));
+            self.events.dealt.push((j as u8, dmg.dealt, pos));
         }
         if let Some(b) = &self.bodies[j] {
             let m = &mut self.mechs[j];
@@ -169,7 +182,7 @@ impl World {
                 let yaw = if g == GROUP_LEGS { mm.leg_yaw } else { mm.torso_yaw };
                 let (st, ct) = yaw.dsin_cos();
                 let l = cell_centre(c).map(|v| v * mm.s());
-                self.detached.push(DetachedCube {
+                self.events.detached.push(DetachedCube {
                     mech: j as u8,
                     group: g,
                     cell: c,
@@ -185,7 +198,7 @@ impl World {
         if owner == 0 && self.powers.on && self.powers.running(crate::powerup::PowerKind::Overdrive) {
             buff *= crate::powerup::OVERDRIVE;
         }
-        if owner == 0 && self.ambush > 0 {
+        if owner == 0 && self.cloak.ambush > 0 {
             buff *= AMBUSH_MULT;
         }
         if owner == 0 {
@@ -195,12 +208,12 @@ impl World {
         if let Some(b) = self.boosts.get(owner) {
             buff *= b.set.damage * if b.overdrive > 0 { crate::powerup::OVERDRIVE } else { 1.0 };
         }
-        self.director.rule.damage_mult(team) * buff * if team == 1 { self.enemy_dmg_mult * self.modifiers.enemy_damage } else { self.cap_scale }
+        self.director.rule.damage_mult(team) * buff * if team == 1 { self.scaling.enemy_dmg_mult * self.modifiers.enemy_damage } else { self.scaling.cap_scale }
     }
 
     /// What a bot takes of the damage that reaches it: the player with an armour buff takes less.
     pub(super) fn armor_for(&self, j: usize) -> f32 {
-        if j == 0 && (self.grace > 0 || (self.powers.on && self.powers.running(crate::powerup::PowerKind::Bubble))) {
+        if j == 0 && (self.lives.grace > 0 || (self.powers.on && self.powers.running(crate::powerup::PowerKind::Bubble))) {
             0.0 // the freshly rebooted core is shielded for a moment
         } else if j == 0 {
             self.zone_state.damage_taken_mult()
@@ -223,27 +236,27 @@ impl World {
     }
 
     pub(super) fn step_status(&mut self) {
-        if self.status.is_empty() {
+        if self.statuses.of.is_empty() {
             return;
         }
         let pulse = self.tick.is_multiple_of(6);
-        for j in 0..self.status.len().min(self.mechs.len()) {
-            if !self.status[j].any() {
-                self.dot[j] = 0.0;
+        for j in 0..self.statuses.of.len().min(self.mechs.len()) {
+            if !self.statuses.of[j].any() {
+                self.statuses.dot[j] = 0.0;
                 continue;
             }
             if self.mechs[j].dead {
-                self.status[j] = crate::status::Status::default();
+                self.statuses.of[j] = crate::status::Status::default();
                 continue;
             }
-            self.dot[j] += self.status[j].dps() * DT;
-            self.status[j].step(DT);
-            if pulse && self.dot[j] > 0.0 {
-                let amount = std::mem::take(&mut self.dot[j]) * self.armor_for(j);
+            self.statuses.dot[j] += self.statuses.of[j].dps() * DT;
+            self.statuses.of[j].step(DT);
+            if pulse && self.statuses.dot[j] > 0.0 {
+                let amount = std::mem::take(&mut self.statuses.dot[j]) * self.armor_for(j);
                 let pick = self.tick.wrapping_mul(2654435761) >> 8;
                 let m = self.mechs[j];
                 if let Some(dm) = self.bodies[j].as_mut().map(|b| b.damage_spread(amount, pick.wrapping_add(j as u32))) {
-                    if let Some((by, elem)) = self.dot_by.get(j).copied().flatten() {
+                    if let Some((by, elem)) = self.statuses.dot_by.get(j).copied().flatten() {
                         self.credit_damage(by, j, elem, dm.dealt);
                     }
                     self.after_damage(j, [m.pos[0], m.pos[1] + 8.0, m.pos[2]], dm, false);
@@ -277,15 +290,15 @@ impl World {
         // every cube of it at full strength (2026-11-27: one boss's gunship emptied three lives in 18 s). The burst shrinks with the bots.
         st.radius *= self.bot_scale.clamp(0.2, 1.0) * size;
         self.bank_nuke(owner, st.damage * self.rule_mult(owner), pos);
-        self.blasts.push(Blast { pos, radius: st.radius, kind });
-        self.ground.explosion_near([pos[0], pos[2]], st.radius);
-        if let Some(c) = self.cat {
+        self.flying.blasts.push(Blast { pos, radius: st.radius, kind });
+        self.table.ground.explosion_near([pos[0], pos[2]], st.radius);
+        if let Some(c) = self.cat.visit {
             if c.solid() && (c.pos[0] - pos[0]).dhypot(c.pos[1] - pos[2]) <= st.radius + crate::cat::HIT_RADIUS && pos[1] <= crate::cat::HIT_HEIGHT + st.radius
             {
                 self.cat_struck(3.0, pos, owner);
             }
         }
-        if self.terrain_active && self.terrain.blast(pos, st.radius, st.damage, st.edge) {
+        if self.table.active && self.table.terrain.blast(pos, st.radius, st.damage, st.edge) {
             self.rebuild_terrain_boxes();
         }
         self.blast_cubes(owner, pos, st.radius, st.damage, st.edge, style, true);
@@ -299,10 +312,10 @@ impl World {
     pub(super) fn explode_nuclear(&mut self, owner: usize, pos: [f32; 3], damage: f32, style: u8) {
         let ex = WeaponKind::Explosive.stats();
         let r = ex.radius * (damage / ex.damage).dpowf(0.33).clamp(0.6, 2.5);
-        self.blasts.push(Blast { pos, radius: r * NUKE_OUTER, kind: WeaponKind::Nuclear });
+        self.flying.blasts.push(Blast { pos, radius: r * NUKE_OUTER, kind: WeaponKind::Nuclear });
 
-        self.ground.explosion_near([pos[0], pos[2]], r * NUKE_OUTER);
-        if let Some(c) = self.cat {
+        self.table.ground.explosion_near([pos[0], pos[2]], r * NUKE_OUTER);
+        if let Some(c) = self.cat.visit {
             if c.solid()
                 && (c.pos[0] - pos[0]).dhypot(c.pos[1] - pos[2]) <= r * NUKE_OUTER + crate::cat::HIT_RADIUS
                 && pos[1] <= crate::cat::HIT_HEIGHT + r * NUKE_OUTER
@@ -310,7 +323,7 @@ impl World {
                 self.cat_struck(3.0, pos, owner);
             }
         }
-        if self.terrain_active && self.terrain.blast(pos, r * NUKE_MID, damage * (NUKE_INNER_SHARE + NUKE_MID_SHARE), 1.0) {
+        if self.table.active && self.table.terrain.blast(pos, r * NUKE_MID, damage * (NUKE_INNER_SHARE + NUKE_MID_SHARE), 1.0) {
             self.rebuild_terrain_boxes();
         }
         // a nuclear warhead: every cube turned toward it takes its shells in full, one or two layers deeper when it is a big one
@@ -349,7 +362,7 @@ impl World {
             let l = cell_centre(cell).map(|v| v * m.s());
             let world = [m.pos[0] + l[0] * cs - l[2] * s, m.pos[1] + l[1] - m.drop, m.pos[2] + l[0] * s + l[2] * cs];
             if n < ARC_DRAWN {
-                self.arcs.push((prev_world, world));
+                self.events.arcs.push((prev_world, world));
             }
             self.note_damage(owner, j, style, each);
             let through = self.soak(j, each);
@@ -391,7 +404,7 @@ impl World {
             candidates.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
             for (_, k) in candidates.into_iter().take(CHAIN_BRANCHES) {
                 visited[k] = true;
-                self.chain_hit.push(k);
+                self.events.chain_hit.push(k);
                 let m = self.mechs[k];
                 let Some(ci) = self.bodies[k].as_ref().and_then(|b| {
                     b.cubes_within(GROUP_TORSO, [0.0, 0.0, 0.0], f32::MAX)
@@ -405,10 +418,10 @@ impl World {
                 let (s, cs) = (if group == GROUP_LEGS { m.leg_yaw } else { m.torso_yaw }).dsin_cos();
                 let l = cell_centre(cell).map(|v| v * m.s());
                 let hit_pos = [m.pos[0] + l[0] * cs - l[2] * s, m.pos[1] + l[1] - m.drop, m.pos[2] + l[0] * s + l[2] * cs];
-                if self.arcs.len() < CHAIN_MAX_ARCS_DRAWN {
-                    self.arcs.push((src_pos, hit_pos));
+                if self.events.arcs.len() < CHAIN_MAX_ARCS_DRAWN {
+                    self.events.arcs.push((src_pos, hit_pos));
                 }
-                if self.status_enabled {
+                if self.statuses.enabled {
                     self.give_status(k, crate::status::LIGHTNING, next_dmg, Some(owner));
                 }
                 self.note_damage(owner, k, style, next_dmg);
@@ -477,7 +490,7 @@ impl World {
             let (s, c) = (if group == GROUP_LEGS { m.leg_yaw } else { m.torso_yaw }).dsin_cos();
             let l = cell_centre(cell).map(|v| v * m.s());
             let at = [m.pos[0] + l[0] * c - l[2] * s, m.pos[1] + l[1] - m.drop, m.pos[2] + l[0] * s + l[2] * c];
-            if blocked_by_structures && pos[1] > 0.0 && env_hit(pos, at, &self.pillars).is_some() {
+            if blocked_by_structures && pos[1] > 0.0 && env_hit(pos, at, &self.table.pillars).is_some() {
                 continue;
             }
             self.note_damage(owner, j, style, dmg);
@@ -495,25 +508,26 @@ impl World {
     pub(super) fn pull_together(&mut self, owner: usize, bots: &[usize], at: [f32; 3], damage: f32) {
         let bots: Vec<usize> = bots.iter().copied().filter(|&j| j != owner && !self.mechs[j].dead).collect();
         if !bots.is_empty() {
-            self.pulls.push(Pull { owner, bots, at: [at[0], at[2]], left: PULL_TICKS, damage });
+            self.flying.pulls.push(Pull { owner, bots, at: [at[0], at[2]], left: PULL_TICKS, damage });
         }
-        self.impacts.push(at);
+        self.events.impacts.push(at);
     }
 
     /// The pulls under way, one tick: each bot covers an even share of what is left of its way, and bots that met are hurt as they arrive.
     pub(super) fn step_pulls(&mut self) {
-        for mut p in std::mem::take(&mut self.pulls) {
+        for mut p in std::mem::take(&mut self.flying.pulls) {
             p.bots.retain(|&j| self.mechs.get(j).is_some_and(|m| !m.dead));
             for &j in &p.bots {
                 let m = self.mechs[j];
                 let k = 1.0 / p.left as f32;
-                let to = self.layout.clamp_inset(m.pos[0] + (p.at[0] - m.pos[0]) * k, m.pos[2] + (p.at[1] - m.pos[2]) * k, self.edge_margin * m.s());
+                let to =
+                    self.table.layout.clamp_inset(m.pos[0] + (p.at[0] - m.pos[0]) * k, m.pos[2] + (p.at[1] - m.pos[2]) * k, self.table.edge_margin * m.s());
                 self.mechs[j].pos[0] = to[0];
                 self.mechs[j].pos[2] = to[1];
             }
             p.left -= 1;
             if p.left > 0 && !p.bots.is_empty() {
-                self.pulls.push(p);
+                self.flying.pulls.push(p);
             } else if p.bots.len() > 1 {
                 for &j in &p.bots {
                     self.note_damage(p.owner, j, PROC_VORTEX, p.damage);
@@ -538,13 +552,13 @@ impl World {
             let (dx, dz) = (centre[0] - m.pos[0], centre[2] - m.pos[2]);
             let len = dx.dhypot(dz).max(1e-3);
             let step = (pull * (1.0 - d / radius) * DT).min(len);
-            let on_map = self.layout.clamp_inset(m.pos[0] + dx / len * step, m.pos[2] + dz / len * step, self.edge_margin * m.s());
+            let on_map = self.table.layout.clamp_inset(m.pos[0] + dx / len * step, m.pos[2] + dz / len * step, self.table.edge_margin * m.s());
             self.mechs[j].pos[0] = on_map[0];
             self.mechs[j].pos[2] = on_map[1];
         }
         // the player's drones are on team 0: another side's vortex drags them too
         if team != 0 {
-            for dr in self.drones.iter_mut().filter(|d| d.down <= 0.0) {
+            for dr in self.wing.list.iter_mut().filter(|d| d.down <= 0.0) {
                 let d = ((dr.pos[0] - centre[0]).powi(2) + (dr.pos[1] - centre[1]).powi(2) + (dr.pos[2] - centre[2]).powi(2)).sqrt();
                 if d < radius {
                     let (dx, dy, dz) = (centre[0] - dr.pos[0], centre[1] - dr.pos[1], centre[2] - dr.pos[2]);
@@ -681,8 +695,8 @@ impl World {
 
     pub(super) fn step_fields(&mut self) {
         let mut k = 0;
-        while k < self.fields.len() {
-            let f = self.fields[k];
+        while k < self.flying.fields.len() {
+            let f = self.flying.fields[k];
             let (prev, now) = (((f.life - f.ttl) / tune().vortex_pulse).floor(), ((f.life - f.ttl + DT) / tune().vortex_pulse).floor());
             let pulse = now > prev;
             let team = self.mechs.get(f.owner as usize).map(|m| m.team).unwrap_or(0);
@@ -700,16 +714,19 @@ impl World {
                 let (dx, dz) = (f.pos[0] - m.pos[0], f.pos[2] - m.pos[2]);
                 let len = dx.dhypot(dz).max(1e-3);
                 // an Anchor holds the player against an enemy vortex
-                let hold = if j == 0 { 1.0 - self.anchor } else { 1.0 };
+                let hold = if j == 0 { 1.0 - self.tiles.anchor } else { 1.0 };
                 let step = (tune().vortex_pull * fall * hold * DT).min(len); // never past the centre
-                let on_map = self.layout.clamp_inset(m.pos[0] + dx / len * step, m.pos[2] + dz / len * step, self.edge_margin * m.s());
+                let on_map = self.table.layout.clamp_inset(m.pos[0] + dx / len * step, m.pos[2] + dz / len * step, self.table.edge_margin * m.s());
                 self.mechs[j].pos[0] = on_map[0];
                 self.mechs[j].pos[2] = on_map[1];
                 if pulse {
                     // systemic (2026-11-27, the user): the pull wrings the whole bot, every living cube takes its share
                     let base = if f.dmg > 0.0 { f.dmg } else { WeaponKind::Vortex.stats().damage };
-                    let dmg =
-                        base * (0.5 + 0.5 * fall) * self.rule_mult(f.owner as usize) * VORTEX_SYSTEMIC * if j == 0 { 1.0 - self.anchor * 0.5 } else { 1.0 };
+                    let dmg = base
+                        * (0.5 + 0.5 * fall)
+                        * self.rule_mult(f.owner as usize)
+                        * VORTEX_SYSTEMIC
+                        * if j == 0 { 1.0 - self.tiles.anchor * 0.5 } else { 1.0 };
                     self.systemic_damage(f.owner as usize, j, dmg, classic_style(WeaponKind::Vortex), centre);
                 }
             }
@@ -743,9 +760,9 @@ impl World {
                 }
                 self.vortex_collisions(&f, team);
             }
-            self.fields[k].ttl -= DT;
-            if self.fields[k].ttl <= 0.0 {
-                self.fields.swap_remove(k);
+            self.flying.fields[k].ttl -= DT;
+            if self.flying.fields[k].ttl <= 0.0 {
+                self.flying.fields.swap_remove(k);
             } else {
                 k += 1;
             }

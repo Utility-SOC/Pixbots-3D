@@ -558,8 +558,8 @@ fn the_table_changes_with_the_plan_at_a_wave_start_and_nobody_is_left_inside_a_p
     assert_eq!(w.table_family(), Family::Megacity);
     assert!(w.terrain().generation > gen && w.terrain().pieces.iter().any(|p| p.class.solid()), "a new table with buildings on it");
     for m in w.mechs.iter().filter(|m| !m.dead) {
-        let (gx, gz) = w.nav.cell_of(m.pos[0], m.pos[2]);
-        assert!(!w.nav.is_solid(gx, gz), "a bot at {:?} is inside a piece", m.pos);
+        let (gx, gz) = w.table.nav.cell_of(m.pos[0], m.pos[2]);
+        assert!(!w.table.nav.is_solid(gx, gz), "a bot at {:?} is inside a piece", m.pos);
     }
     // an override (a tournament table) applies at once and gives way to the plan when cleared
     w.set_table_override(Some(Family::Gothic));
@@ -613,7 +613,7 @@ fn destroyed_enemies_shed_loot_you_walk_over_and_the_rest_flies_in_at_the_next_w
     assert!(on_table >= 3, "three kills with a 30-tile kit drop something: {on_table}");
     assert_eq!(w.haul().tile_total(), 0, "nothing is taken until you reach it");
     // stand on the first pickup
-    let at = w.pickups[0].pos;
+    let at = w.loot.pickups[0].pos;
     w.mechs[0].pos = at;
     seq += 1;
     w.tick(&[PlayerCommand { player: 0, seq, ..Default::default() }]);
@@ -625,7 +625,7 @@ fn destroyed_enemies_shed_loot_you_walk_over_and_the_rest_flies_in_at_the_next_w
     w.tick(&[PlayerCommand { player: 0, seq, ..Default::default() }]);
     assert!(w.snapshot().picked.is_empty(), "the pickup event lasts one tick");
     let before = w.haul().tile_total() + w.haul().parts.len() as u32;
-    let left = w.pickups.len() as u32;
+    let left = w.loot.pickups.len() as u32;
     press_confirm(&mut w, &mut seq);
     assert!(w.snapshot().pickups.iter().all(|p| p.age < 1.0), "old drops are gone");
     assert_eq!(w.haul().tile_total() + w.haul().parts.len() as u32, before + left, "the next wave vacuums up what you left");
@@ -735,7 +735,7 @@ fn a_smart_enemy_on_an_ordinary_table_still_finds_and_fights_the_player() {
         let mut fought = false;
         for _ in 0..60 * 40 {
             idle(&mut w, &mut seq, 1);
-            fought |= (1..w.mechs.len()).any(|i| w.ai[i].is_some() && w.mind_of(i).mode == Mode::Fight);
+            fought |= (1..w.mechs.len()).any(|i| w.tactics.params[i].is_some() && w.mind_of(i).mode == Mode::Fight);
             if fought {
                 break;
             }
@@ -778,13 +778,13 @@ fn a_nest_releases_swarm_that_does_not_block_clearing_and_breaks_into_rubble() {
     assert_eq!(w.snapshot().game.phase, Phase::Cleared);
     assert_eq!(w.snapshot().game.kills, 1, "swarm bots do not count as kills");
     // shoot the nest down: it becomes rubble and stops spawning
-    assert!(w.terrain.hit_at([0.0, 5.0, 80.0 - 6.0], 1000.0));
+    assert!(w.table.terrain.hit_at([0.0, 5.0, 80.0 - 6.0], 1000.0));
     w.rebuild_terrain_boxes();
-    assert_eq!(w.terrain.pieces[0].art, crate::terrain::ART_RUBBLE);
+    assert_eq!(w.table.terrain.pieces[0].art, crate::terrain::ART_RUBBLE);
     // the next wave restores the nest
     let mut seq2 = seq;
     press_confirm(&mut w, &mut seq2);
-    assert_eq!(w.terrain.pieces[0].class, TerrainClass::Spawner);
+    assert_eq!(w.table.terrain.pieces[0].class, TerrainClass::Spawner);
 }
 
 #[test]
@@ -807,7 +807,7 @@ fn an_enemy_walks_round_a_wall_instead_of_pressing_against_it() {
 #[test]
 fn a_plain_pillar_table_does_not_run_the_terrain_step() {
     let (w, _) = fresh_fight();
-    assert!(!w.terrain_active);
+    assert!(!w.table.active);
 }
 
 /// Soak: a full-size wave on every terrain family and both table layouts. Nobody may end up stuck (every living enemy either arrived
@@ -876,8 +876,8 @@ fn a_twelve_enemy_wave_never_sticks_on_any_family_or_layout() {
 #[test]
 fn shots_stop_at_the_table_wall_and_bots_cannot_leave_even_by_jumping() {
     let mut w = World::new(1, 1);
-    let edge = w.layout.half_extents()[0];
-    w.shots.push(crate::projectile::Shot {
+    let edge = w.table.layout.half_extents()[0];
+    w.flying.shots.push(crate::projectile::Shot {
         pos: [edge - 3.0, 20.0, 0.0],
         vel: [200.0, 0.0, 0.0],
         owner: 0,
@@ -896,8 +896,8 @@ fn shots_stop_at_the_table_wall_and_bots_cannot_leave_even_by_jumping() {
         seq += 1;
         w.tick(&[PlayerCommand { player: 0, seq, ..Default::default() }]);
     }
-    assert!(w.shots.is_empty(), "a low shot is stopped by the wall at the edge");
-    w.shots.push(crate::projectile::Shot {
+    assert!(w.flying.shots.is_empty(), "a low shot is stopped by the wall at the edge");
+    w.flying.shots.push(crate::projectile::Shot {
         pos: [edge - 3.0, crate::map::TABLE_WALL_HEIGHT + 30.0, 0.0],
         vel: [200.0, 0.0, 0.0],
         owner: 0,
@@ -915,13 +915,13 @@ fn shots_stop_at_the_table_wall_and_bots_cannot_leave_even_by_jumping() {
         seq += 1;
         w.tick(&[PlayerCommand { player: 0, seq, ..Default::default() }]);
     }
-    assert!(!w.shots.is_empty() || w.impacts.is_empty(), "a shot above the wall is not stopped by it");
+    assert!(!w.flying.shots.is_empty() || w.events.impacts.is_empty(), "a shot above the wall is not stopped by it");
     // run at the edge with full jumpjets: the bot stays on the table
     w.mechs[0].pos = [edge - 20.0, 0.0, 0.0];
     for _ in 0..300 {
         seq += 1;
         w.tick(&[PlayerCommand { player: 0, seq, throttle: 127, strafe: 127, buttons: crate::command::BTN_JUMPJET, ..Default::default() }]);
-        assert!(w.layout.contains(w.mechs[0].pos[0], w.mechs[0].pos[2]), "left the table at tick {seq}");
+        assert!(w.table.layout.contains(w.mechs[0].pos[0], w.mechs[0].pos[2]), "left the table at tick {seq}");
     }
 }
 
@@ -1064,7 +1064,7 @@ fn major_tom_shoves_bots_never_hurts_them_pays_for_a_pet_and_is_off_by_default()
     let mut seq = 0;
     for _ in 0..30 {
         press_confirm(&mut off, &mut seq);
-        assert!(off.cat.is_none());
+        assert!(off.cat.visit.is_none());
         for m in off.mechs.iter_mut().skip(1) {
             m.dead = true;
         }
@@ -1080,7 +1080,7 @@ fn major_tom_shoves_bots_never_hurts_them_pays_for_a_pet_and_is_off_by_default()
     for wave in 1..=120u32 {
         on.director.wave = wave - 1;
         press_confirm(&mut on, &mut seq);
-        if on.cat.is_some() {
+        if on.cat.visit.is_some() {
             if wave < 75 {
                 early += 1
             } else {
@@ -1111,7 +1111,7 @@ fn loot_rolls_replay_identically() {
         }
         seq += 1;
         w.tick(&[PlayerCommand { player: 0, seq, ..Default::default() }]);
-        (w.pickups.clone(), w.state_hash())
+        (w.loot.pickups.clone(), w.state_hash())
     };
     assert_eq!(run(), run());
 }
@@ -1151,11 +1151,11 @@ fn a_destroyed_core_reboots_at_the_spawn_until_the_lives_run_out() {
 #[test]
 fn a_way_out_never_stands_in_the_sea() {
     let mut w = game_world();
-    w.set_terrain(crate::recipes::build(crate::recipes::Family::Coast, &w.layout.clone(), 5, 0));
-    let water = w.terrain.water_boxes();
+    w.set_terrain(crate::recipes::build(crate::recipes::Family::Coast, &w.table.layout.clone(), 5, 0));
+    let water = w.table.terrain.water_boxes();
     let wet = water[water.len() / 2].center;
     let m = w.marker_on_ground([wet[0], wet[2]]);
-    assert!(!w.terrain.water_at(m[0], m[1]), "moved ashore: {m:?}");
+    assert!(!w.table.terrain.water_at(m[0], m[1]), "moved ashore: {m:?}");
     assert!((m[0] - wet[0]).dhypot(m[1] - wet[2]) < 200.0, "to the nearest shore, not anywhere: {m:?}");
     let dry = [0.0, -60.0];
     assert_eq!(w.marker_on_ground(dry), dry, "a dry spot stays where it is");
@@ -1171,7 +1171,7 @@ fn an_extraction_wave_ends_when_the_bot_reaches_the_marker() {
     assert_eq!(w.snapshot().game.wave, 3);
     assert!(w.snapshot().extraction.is_some_and(|e| e.marker.is_none()), "counting down");
     // the enemies stand idle: the test is about the marker, and a bot standing still for the whole countdown would be shot to pieces
-    for a in w.ai.iter_mut().skip(1) {
+    for a in w.tactics.params.iter_mut().skip(1) {
         *a = None;
     }
     for _ in 0..(crate::extraction::COUNTDOWN_SECONDS * 60.0) as u32 + 2 {
@@ -1242,7 +1242,7 @@ fn extraction_reinforcements_spawn_on_schedule_up_to_cap_and_not_when_off() {
         seq2 += 1;
         w2.tick(&[PlayerCommand { player: 0, seq: seq2, ..Default::default() }]);
     }
-    assert_eq!(w2.extract_reinf_squads, crate::extraction::MAX_REINFORCEMENT_SQUADS, "capped at 4 squads");
+    assert_eq!(w2.extraction.reinf_squads, crate::extraction::MAX_REINFORCEMENT_SQUADS, "capped at 4 squads");
     assert_eq!(w2.mechs().len(), start_count + 2 * crate::extraction::MAX_REINFORCEMENT_SQUADS as usize);
 }
 
@@ -1272,7 +1272,7 @@ fn a_fire_shot_leaves_a_burn_that_keeps_hurting_and_a_bolt_stops_the_bot() {
     let mut seq = 0;
     press_confirm(&mut w, &mut seq);
     w.shot_lands(0, WeaponKind::Kinetic, [0.0, 8.0, 0.0], Some((1, 0)), 50.0, crate::status::LIGHTNING);
-    assert_eq!(w.status[1].speed_mult(), 0.0, "a bolt locks the bot for an instant");
+    assert_eq!(w.statuses.of[1].speed_mult(), 0.0, "a bolt locks the bot for an instant");
 }
 
 #[test]
@@ -1312,14 +1312,14 @@ fn a_shield_soaks_hits_first_then_refills_after_a_quiet_spell() {
     let mut seq = 0;
     press_confirm(&mut w, &mut seq);
     w.set_shield(0.5);
-    let full = w.shield;
+    let full = w.shield.left;
     assert!(full > 0.0, "a pool the size of half the body");
     let hp = |w: &World| w.bodies[0].as_ref().unwrap().integrity();
     w.shot_lands(1, WeaponKind::Kinetic, [0.0, 8.0, 0.0], Some((0, 0)), full * 0.5, 0);
     assert_eq!(hp(&w), 1.0, "the shield took the hit");
-    assert!((w.shield - full * 0.5).abs() < 1e-3);
+    assert!((w.shield.left - full * 0.5).abs() < 1e-3);
     w.shot_lands(1, WeaponKind::Kinetic, [0.0, 8.0, 0.0], Some((0, 0)), full, 0);
-    assert!(w.shield == 0.0 && hp(&w) < 1.0, "what the shield could not hold got through");
+    assert!(w.shield.left == 0.0 && hp(&w) < 1.0, "what the shield could not hold got through");
     for m in w.mechs.iter_mut().skip(1) {
         m.dead = true; // a quiet spell: nobody is shooting
     }
@@ -1327,7 +1327,7 @@ fn a_shield_soaks_hits_first_then_refills_after_a_quiet_spell() {
         seq += 1;
         w.tick(&[PlayerCommand { player: 0, seq, ..Default::default() }]);
     }
-    assert!(w.shield > full * 0.99, "refilled after a few quiet seconds: {} of {}", w.shield, full);
+    assert!(w.shield.left > full * 0.99, "refilled after a few quiet seconds: {} of {}", w.shield.left, full);
 }
 
 #[test]
@@ -1338,7 +1338,7 @@ fn a_magnet_reels_loot_in_from_beyond_the_pickup_radius() {
         press_confirm(&mut w, &mut seq);
         w.set_magnet(reach);
         let at = w.mechs[0].pos;
-        w.pickups.push(Pickup { pos: [at[0] + 60.0, 0.0, at[2]], drop: LootDrop::Tile(LootTile::new("Amplifier", 0)), age: 1.0 });
+        w.loot.pickups.push(Pickup { pos: [at[0] + 60.0, 0.0, at[2]], drop: LootDrop::Tile(LootTile::new("Amplifier", 0)), age: 1.0 });
         for m in w.mechs.iter_mut().skip(1) {
             m.dead = true;
         }
@@ -1346,7 +1346,7 @@ fn a_magnet_reels_loot_in_from_beyond_the_pickup_radius() {
             seq += 1;
             w.tick(&[PlayerCommand { player: 0, seq, ..Default::default() }]);
         }
-        w.pickups.len()
+        w.loot.pickups.len()
     };
     assert_eq!(run(0.0), 1, "out of reach without a magnet");
     assert_eq!(run(100.0), 0, "a magnet pulled it in and it was collected");
@@ -1391,7 +1391,7 @@ fn a_heavy_bolt_carries_on_past_the_cube_it_breaks() {
     let max = w.bodies[e].as_ref().unwrap().max_hp();
     let pos = w.mechs()[e].pos;
     w.shot_lands(0, WeaponKind::Kinetic, [pos[0], 8.0, pos[2]], Some((e, 0)), one * 3.0, 0);
-    let dealt: f32 = w.dealt.iter().map(|d| d.1).sum();
+    let dealt: f32 = w.events.dealt.iter().map(|d| d.1).sum();
     assert!(dealt > one * 2.0 && dealt <= one * 3.0 + 1.0, "{dealt} of {} into cubes of {one} (bot {max})", one * 3.0);
 }
 
@@ -1437,11 +1437,11 @@ fn a_boss_tells_then_fires_a_ring_and_charges() {
     w.set_fixed_enemies(Some(1));
     let mut seq = 0;
     press_confirm(&mut w, &mut seq);
-    assert_eq!(w.bosses.len(), 1, "the boss has a brain");
+    assert_eq!(w.bosses.active.len(), 1, "the boss has a brain");
     let mut told = None;
     let mut ring = false;
     let mut closest = f32::MAX;
-    let boss = w.bosses[0].0;
+    let boss = w.bosses.active[0].0;
     let start = (w.mechs()[boss].pos[0] - w.mechs()[0].pos[0]).dhypot(w.mechs()[boss].pos[2] - w.mechs()[0].pos[2]);
     for _ in 0..900 {
         w.tick(&[]);
@@ -1459,7 +1459,7 @@ fn a_boss_tells_then_fires_a_ring_and_charges() {
     // no boss, no brain: an ordinary wave has none
     let mut plain = game_world();
     press_confirm(&mut plain, &mut seq);
-    assert!(plain.bosses.is_empty() && plain.snapshot().game.boss_tell.is_none());
+    assert!(plain.bosses.active.is_empty() && plain.snapshot().game.boss_tell.is_none());
 }
 
 #[test]
@@ -1478,7 +1478,7 @@ fn a_taught_boss_leans_on_the_move_that_hurt_and_its_damage_is_credited_to_it() 
     }));
     let mut seq = 0;
     press_confirm(&mut w, &mut seq);
-    assert_eq!(w.bosses.len(), 1);
+    assert_eq!(w.bosses.active.len(), 1);
     let mut tells = Vec::new();
     for _ in 0..1500 {
         w.tick(&[]);
@@ -1492,9 +1492,9 @@ fn a_taught_boss_leans_on_the_move_that_hurt_and_its_damage_is_credited_to_it() 
         }
     }
     assert!(!tells.is_empty() && tells.iter().all(|m| *m == 1), "every tell is the charge: {tells:?}");
-    assert!(w.tel.boss_moves[1].1 >= 2, "two charges or more at the quick pace: {:?}", w.tel.boss_moves);
-    assert_eq!(w.tel.boss_moves[0].1, 0);
-    assert!(w.tel.boss_moves[0].0 == 0.0 && w.tel.boss_moves[2].0 == 0.0, "nothing credited to moves it never made");
+    assert!(w.waves.tel.boss_moves[1].1 >= 2, "two charges or more at the quick pace: {:?}", w.waves.tel.boss_moves);
+    assert_eq!(w.waves.tel.boss_moves[0].1, 0);
+    assert!(w.waves.tel.boss_moves[0].0 == 0.0 && w.waves.tel.boss_moves[2].0 == 0.0, "nothing credited to moves it never made");
 }
 
 #[test]
@@ -1558,10 +1558,10 @@ fn the_damage_cap_bites_only_past_the_enemies_ceiling_and_only_when_on() {
     w.set_power_scaling(Some(PowerScaling { factor: 1.0, ref_dps: 100.0, ref_ehp: 1.0, ceiling: 4.0 }));
     w.set_mounts(0, vec![gun(5_000.0)]); // two shots a second: 100 times the reference, where the enemies stop at 4
     w.power_multipliers();
-    assert_eq!(w.cap_scale, 1.0, "off");
+    assert_eq!(w.scaling.cap_scale, 1.0, "off");
     w.set_damage_cap(true);
     w.power_multipliers();
-    assert!((w.cap_scale - DAMAGE_CAP * 4.0 * 100.0 / 10_000.0).abs() < 1e-4, "{}", w.cap_scale);
+    assert!((w.scaling.cap_scale - DAMAGE_CAP * 4.0 * 100.0 / 10_000.0).abs() < 1e-4, "{}", w.scaling.cap_scale);
 }
 
 /// The first enemy's hit points in a fresh wave 1 with the player carrying `damage` shots.
@@ -1572,7 +1572,7 @@ fn first_enemy_hp(damage: f32, scaling: Option<PowerScaling>) -> f32 {
     w.set_fixed_enemies(Some(1));
     let mut seq = 0;
     press_confirm(&mut w, &mut seq);
-    w.tel.enemies[0].hp
+    w.waves.tel.enemies[0].hp
 }
 
 #[test]
@@ -1688,12 +1688,12 @@ fn a_starter_gun_never_overheats_and_a_huge_one_vents_and_falls_silent() {
     let (cool_off, _) = shots_fired(150.0, None, 600);
     let (cool_on, w) = shots_fired(150.0, spec.clone(), 600);
     assert_eq!(cool_on, cool_off, "a starter-sized gun fires exactly as it did");
-    assert!(w.heat_vent[0] == 0 && w.snapshot().game.venting == 0);
+    assert!(w.heat.vent[0] == 0 && w.snapshot().game.venting == 0);
     let (hot_off, _) = shots_fired(60_000.0, None, 600);
     let (hot_on, w2) = shots_fired(60_000.0, spec, 600);
     assert!(hot_on < hot_off, "a huge gun vents and loses shots ({hot_on} against {hot_off})");
     assert!(hot_on > 0, "but it does fire");
-    assert!(w2.heat_level.iter().all(|l| *l >= 0.0));
+    assert!(w2.heat.level.iter().all(|l| *l >= 0.0));
     // heat off leaves the hash alone
     let mut a = game_world();
     let mut b = game_world();
@@ -1783,7 +1783,7 @@ fn a_cloaked_enemy_is_seen_half_a_second_before_it_can_fire() {
         if shown.is_none() && w.mechs[j].stealth == 0.0 {
             shown = Some(t);
         }
-        if first_shot.is_none() && w.fired.iter().any(|f| f.owner as usize == j) {
+        if first_shot.is_none() && w.events.fired.iter().any(|f| f.owner as usize == j) {
             first_shot = Some(t);
         }
     }
@@ -1832,25 +1832,25 @@ fn a_cloak_hides_the_bot_until_it_is_hit_then_opens_an_ambush_window_and_recharg
         w.tick(&[PlayerCommand { player: 0, seq, buttons, ..Default::default() }]);
     };
     tick(&mut w, BTN_CLOAK);
-    assert!(w.cloaked && w.mechs[0].stealth == 1.0, "the press cloaked the bot");
+    assert!(w.cloak.on && w.mechs[0].stealth == 1.0, "the press cloaked the bot");
     tick(&mut w, 0);
     let plain = w.rule_mult(0);
-    assert!(w.cloak_charge < 4.0, "it drains while on");
+    assert!(w.cloak.charge < 4.0, "it drains while on");
     w.shot_lands(1, WeaponKind::Kinetic, [0.0, 8.0, 0.0], Some((0, 0)), 1.0, 0);
-    assert!(!w.cloaked && w.mechs[0].stealth == 0.0, "a hit breaks it");
+    assert!(!w.cloak.on && w.mechs[0].stealth == 0.0, "a hit breaks it");
     assert!((w.rule_mult(0) - plain * AMBUSH_MULT).abs() < 1e-4, "and the next shots hit 2.5x");
     for _ in 0..AMBUSH_TICKS + 1 {
         tick(&mut w, 0);
     }
     assert!((w.rule_mult(0) - plain).abs() < 1e-4, "the window closes");
-    let low = w.cloak_charge;
+    let low = w.cloak.charge;
     for m in w.mechs.iter_mut().skip(1) {
         m.dead = true;
     }
     for _ in 0..(60 * 6) {
         tick(&mut w, 0);
     }
-    assert!(w.cloak_charge > low, "it recharges after a pause");
+    assert!(w.cloak.charge > low, "it recharges after a pause");
 }
 
 #[test]
@@ -1878,8 +1878,8 @@ fn a_vent_eruption_hurts_whoever_stands_in_it_and_nothing_else_and_waves_one_to_
     w.set_status_enabled(true);
     let mut seq = 0;
     press_confirm(&mut w, &mut seq);
-    assert!(w.vent_state.is_empty(), "wave 1 has no vents");
-    w.vent_state.list.push(crate::vents::Vent { pos: [0.0, 0.0], kind: crate::vents::VentKind::Lava, phase: crate::vents::Phase::Telegraph, timer: 0.0 });
+    assert!(w.table.vents.is_empty(), "wave 1 has no vents");
+    w.table.vents.list.push(crate::vents::Vent { pos: [0.0, 0.0], kind: crate::vents::VentKind::Lava, phase: crate::vents::Phase::Telegraph, timer: 0.0 });
     w.mechs[0].pos = [5.0, 0.0, 5.0];
     let far = w.mechs.len() - 1;
     w.mechs[far].pos = [300.0, 0.0, 300.0];
@@ -1888,7 +1888,7 @@ fn a_vent_eruption_hurts_whoever_stands_in_it_and_nothing_else_and_waves_one_to_
     let (near_after, far_after) = (w.bodies[0].as_ref().unwrap().integrity(), w.bodies[far].as_ref().unwrap().integrity());
     assert!(near_after < near_before, "the bot in the circle was hurt");
     assert_eq!(far_after, far_before, "the one outside was not");
-    assert!(w.status[0].burning > 0.0, "and set alight");
+    assert!(w.statuses.of[0].burning > 0.0, "and set alight");
 }
 
 #[test]
@@ -1904,23 +1904,23 @@ fn a_fire_shot_lights_an_oil_slick_and_a_shell_goes_off_when_walked_beside() {
     }
     let p = w.mechs[0].pos;
     let hp = |w: &World| w.bodies[0].as_ref().unwrap().integrity();
-    w.ground.slicks = vec![Slick { pos: [p[0], p[2]], burning: 0.0, cooldown: 0.0, tick: 0.0 }];
+    w.table.ground.slicks = vec![Slick { pos: [p[0], p[2]], burning: 0.0, cooldown: 0.0, tick: 0.0 }];
     w.shot_lands(0, WeaponKind::Kinetic, [p[0] + 10.0, 8.0, p[2]], None, 50.0, crate::status::FIRE);
-    assert!(w.ground.slicks[0].burning > 0.0, "the fire shot lit it");
+    assert!(w.table.ground.slicks[0].burning > 0.0, "the fire shot lit it");
     let before = hp(&w);
     for _ in 0..90 {
         seq += 1;
         w.tick(&[PlayerCommand { player: 0, seq, ..Default::default() }]);
     }
     assert!(hp(&w) < before, "standing in the flames hurt");
-    w.ground.slicks.clear();
-    w.ground.ordnance = vec![Ordnance { pos: [p[0] + 10.0, p[2]], fuse: -1.0, exploded: false }];
+    w.table.ground.slicks.clear();
+    w.table.ground.ordnance = vec![Ordnance { pos: [p[0] + 10.0, p[2]], fuse: -1.0, exploded: false }];
     let before = hp(&w);
     for _ in 0..60 {
         seq += 1;
         w.tick(&[PlayerCommand { player: 0, seq, ..Default::default() }]);
     }
-    assert!(w.ground.ordnance[0].exploded, "it went off");
+    assert!(w.table.ground.ordnance[0].exploded, "it went off");
     assert!(hp(&w) < before, "and the blast hurt");
 }
 
@@ -1974,8 +1974,8 @@ fn a_seed_makes_the_whole_table_the_same_every_time_and_another_seed_a_different
         press_confirm(&mut w, &mut seq);
         (
             w.zone_state.zones.iter().map(|z| z.centre).collect::<Vec<_>>(),
-            w.vent_state.list.iter().map(|v| v.pos).collect::<Vec<_>>(),
-            w.ground.slicks.iter().map(|g| g.pos).collect::<Vec<_>>(),
+            w.table.vents.list.iter().map(|v| v.pos).collect::<Vec<_>>(),
+            w.table.ground.slicks.iter().map(|g| g.pos).collect::<Vec<_>>(),
             w.director.rule,
         )
     };
@@ -2429,7 +2429,7 @@ fn an_explosive_hurts_cubes_around_the_impact_and_a_nuke_kills_the_bot() {
 fn a_vortex_drags_the_bot_in_and_chews_at_it_then_fades() {
     let (mut w, e) = duel_world();
     let spot = [50.0, 6.0, -180.0];
-    w.fields.push(Field { pos: spot, radius: 48.0, ttl: tune().vortex_life, life: tune().vortex_life, owner: 0, dmg: 0.0 });
+    w.flying.fields.push(Field { pos: spot, radius: 48.0, ttl: tune().vortex_life, life: tune().vortex_life, owner: 0, dmg: 0.0 });
     let before = (w.mechs()[e].pos[0] - spot[0]).dhypot(w.mechs()[e].pos[2] - spot[2]);
     let mut seq = 0;
     run_ticks(&mut w, 90, &mut seq, || PlayerCommand { player: 0, ..Default::default() });
@@ -2482,14 +2482,14 @@ fn utility_tiles_answer_close_hits_hold_against_a_vortex_and_phase_through_piece
     // far away, nothing comes back
     w.mechs[e].pos = [me[0] + 300.0, 0.0, me[2]];
     w.note_damage(e, 0, 7, 100.0);
-    assert!(w.reactive_queue.is_empty());
+    assert!(w.tiles.reactive_queue.is_empty());
     // an Anchor holds against an enemy vortex
     let pull = |anchor: f32| {
         let (mut w, e) = duel_world();
         w.set_utility((1.0, 1.0, 1.0), anchor, None, false);
         let me = w.mechs()[0].pos;
         let spot = [me[0] + 30.0, 6.0, me[2]];
-        w.fields.push(Field { pos: spot, radius: 48.0, ttl: 2.0, life: 2.0, owner: e as u8, dmg: 0.0 });
+        w.flying.fields.push(Field { pos: spot, radius: 48.0, ttl: 2.0, life: 2.0, owner: e as u8, dmg: 0.0 });
         let mut seq = 0;
         run_ticks(&mut w, 30, &mut seq, || PlayerCommand { player: 0, ..Default::default() });
         (w.mechs()[0].pos[0] - me[0]).abs()
@@ -2499,12 +2499,12 @@ fn utility_tiles_answer_close_hits_hold_against_a_vortex_and_phase_through_piece
     let (mut w, _) = duel_world();
     w.set_utility((1.0, 1.0, 1.0), 0.0, None, true);
     let me = w.mechs()[0].pos;
-    w.solid.push(Pillar { center: [me[0], 10.0, me[2] - 6.0], half: [20.0, 10.0, 4.0] });
+    w.table.solid.push(Pillar { center: [me[0], 10.0, me[2] - 6.0], half: [20.0, 10.0, 4.0] });
     let mut seq = 0;
     run_ticks(&mut w, 40, &mut seq, || PlayerCommand { player: 0, throttle: 127, ..Default::default() });
     assert!(w.power_left() < 0.9, "inside a piece, the bot's power drains: {}", w.power_left());
     assert!(w.rule_mult(0) < 1.0 + 1e-6 && w.rule_mult(0) <= w.power_left() * 1.6, "its weapons weaken with it");
-    w.solid.clear();
+    w.table.solid.clear();
     run_ticks(&mut w, 60 * 3, &mut seq, || PlayerCommand { player: 0, ..Default::default() });
     assert!((w.power_left() - 1.0).abs() < 1e-4, "clear of it, the power comes back");
 }
@@ -2517,7 +2517,7 @@ fn the_new_tiles_ram_bank_decoy_shoot_down_pull_and_spot() {
     let (mut w, e) = duel_world();
     w.set_gadgets(Gadgets { point_defence: Some((60.0, 1.0)), ..Default::default() });
     let me = w.mechs()[0].pos;
-    w.shots.push(Shot {
+    w.flying.shots.push(Shot {
         pos: [me[0] + 20.0, me[1] + 10.0, me[2]],
         vel: [-1.0, 0.0, 0.0],
         ttl: 2.0,
@@ -2532,12 +2532,12 @@ fn the_new_tiles_ram_bank_decoy_shoot_down_pull_and_spot() {
         procs: 0,
     });
     tick(&mut w, 1);
-    assert!(w.shots.iter().all(|s| s.owner != e as u8), "shot down");
+    assert!(w.flying.shots.iter().all(|s| s.owner != e as u8), "shot down");
     // the decoy: enemies see the player where the decoy stands
     let (mut w, _) = duel_world();
     w.set_gadgets(Gadgets { decoy: Some((10.0, 3.0)), ..Default::default() });
     tick(&mut w, 1);
-    let at = w.decoy.expect("a decoy stands").0;
+    let at = w.gadgets.decoy.expect("a decoy stands").0;
     w.mechs[0].pos[0] += 50.0;
     assert_eq!(w.ai_view()[0].pos, at, "the enemies look at the decoy, not the bot");
     // decoy walks 180 deg opposite to player's leg_yaw
@@ -2558,13 +2558,13 @@ fn the_new_tiles_ram_bank_decoy_shoot_down_pull_and_spot() {
         ..Default::default()
     });
     w2.tick(&[]);
-    assert_eq!(w2.decoys.len(), 2, "two synced generators spawn two decoys together");
-    assert!((w2.decoys[0].1 - w2.decoys[1].1).abs() > 0.3, "synced decoys fan out rather than overlapping 100%");
-    let z0 = w2.decoys[0].0[2];
+    assert_eq!(w2.gadgets.decoys.len(), 2, "two synced generators spawn two decoys together");
+    assert!((w2.gadgets.decoys[0].1 - w2.gadgets.decoys[1].1).abs() > 0.3, "synced decoys fan out rather than overlapping 100%");
+    let z0 = w2.gadgets.decoys[0].0[2];
     for _ in 0..30 {
         w2.tick(&[]);
     }
-    assert!(w2.decoys[0].0[2] > z0 + 5.0, "decoys walk opposite to player (leg_yaw=0 faces -Z, so opposite walks +Z)");
+    assert!(w2.gadgets.decoys[0].0[2] > z0 + 5.0, "decoys walk opposite to player (leg_yaw=0 faces -Z, so opposite walks +Z)");
     // the tractor beam: an enemy straight ahead is drawn in
     let (mut w, e) = duel_world();
     w.set_gadgets(Gadgets { tractor: Some((400.0, 30.0)), ..Default::default() });
@@ -2581,7 +2581,7 @@ fn the_new_tiles_ram_bank_decoy_shoot_down_pull_and_spot() {
     let (mut w, _) = duel_world();
     w.set_gadgets(Gadgets { capacitor: Some(4.0), ..Default::default() });
     tick(&mut w, 1);
-    assert!(w.cap_ready || w.director.phase == Phase::Fighting);
+    assert!(w.gadgets.cap_ready || w.director.phase == Phase::Fighting);
     // a ram: running into an enemy hurts it
     let (mut w, e) = duel_world();
     w.set_gadgets(Gadgets { ram: Some(200.0), ..Default::default() });
@@ -2676,11 +2676,11 @@ fn bots_pick_a_stance_by_range_and_find_cover_behind_a_piece() {
     // a pillar between the enemy and the player: the spot is on the enemy's side of it, and hidden from the player
     let (me, en) = (w.mechs()[0].pos, w.mechs()[e].pos);
     let mid = [(me[0] + en[0]) * 0.5 + (en[0] - me[0]) * 0.3, 15.0, (me[2] + en[2]) * 0.5 + (en[2] - me[2]) * 0.3];
-    w.solid.push(Pillar { center: mid, half: [6.0, 15.0, 6.0] });
+    w.table.solid.push(Pillar { center: mid, half: [6.0, 15.0, 6.0] });
     let spot = w.find_cover(e, 0).expect("cover behind the pillar");
     let from = [spot[0], 10.0, spot[1]];
     let to = [me[0], 8.0, me[2]];
-    assert!(env_hit(from, to, &w.solid).is_some(), "the player cannot see the spot");
+    assert!(env_hit(from, to, &w.table.solid).is_some(), "the player cannot see the spot");
     let (ds, dp) = ((spot[0] - me[0]).dhypot(spot[1] - me[2]), (mid[0] - me[0]).dhypot(mid[2] - me[2]));
     assert!(ds > dp, "it is on the far side of the pillar from the player");
 }
@@ -2716,7 +2716,7 @@ fn a_chopped_mount_fires_several_small_shots_and_a_lance_leaves_a_burning_line()
     m.split = 4;
     w.set_mounts(0, vec![m]);
     w.tick(&[fire_cmd(1, true)]);
-    let shots: Vec<_> = w.shots.iter().filter(|s| s.owner == 0).collect();
+    let shots: Vec<_> = w.flying.shots.iter().filter(|s| s.owner == 0).collect();
     assert_eq!(shots.len(), 4, "four smaller shots");
     let total: f32 = shots.iter().map(|s| s.dmg).sum();
     assert!(shots.iter().all(|s| (s.dmg - total / 4.0).abs() < 1e-3), "the same damage in all, shared");
@@ -2738,9 +2738,9 @@ fn a_chopped_mount_fires_several_small_shots_and_a_lance_leaves_a_burning_line()
 fn a_squad_pins_with_its_first_bot_and_flanks_with_the_rest() {
     let (mut w, e) = duel_world();
     let f = w.add_bot(1, [-50.0, 0.0, -150.0], 0.0, &block_spec(), vec![], Mobility::default(), None, 1);
-    w.squad_of = vec![None; w.mechs.len()];
-    w.squad_of[e] = Some((0, 0));
-    w.squad_of[f] = Some((0, 1));
+    w.tactics.squad_of = vec![None; w.mechs.len()];
+    w.tactics.squad_of[e] = Some((0, 0));
+    w.tactics.squad_of[f] = Some((0, 1));
     assert_eq!(w.pinner_of(f), Some(e), "the first bot pins");
     assert_eq!(w.pinner_of(e), Some(e));
     // the flanker heads a quarter turn round the player from the pinner's line
@@ -2756,7 +2756,7 @@ fn a_squad_pins_with_its_first_bot_and_flanks_with_the_rest() {
 fn a_vortex_wrings_every_cube_at_once() {
     let (mut w, e) = duel_world();
     let m = w.mechs()[e];
-    w.fields.push(Field { pos: [m.pos[0], 6.0, m.pos[2] - 10.0], radius: 48.0, ttl: tune().vortex_life, life: tune().vortex_life, owner: 0, dmg: 0.0 });
+    w.flying.fields.push(Field { pos: [m.pos[0], 6.0, m.pos[2] - 10.0], radius: 48.0, ttl: tune().vortex_life, life: tune().vortex_life, owner: 0, dmg: 0.0 });
     let body = w.body(e).unwrap();
     let cubes = body.living();
     let before: Vec<f32> = cubes.iter().map(|&c| body.cube_hp(c)).collect();
@@ -2809,7 +2809,7 @@ fn lightning_branches_and_chains_across_many_enemies() {
     for &id in &ids[1..] {
         assert!(w.mechs()[id].integrity < 1.0, "chained enemy {id} took lightning damage");
     }
-    assert!(w.arcs.len() >= 7, "cross-enemy arcs were recorded: {}", w.arcs.len());
+    assert!(w.events.arcs.len() >= 7, "cross-enemy arcs were recorded: {}", w.events.arcs.len());
 }
 
 #[test]
@@ -2820,7 +2820,7 @@ fn a_vortex_wrings_the_vehicles_in_it_ships_too() {
         w.vehicles[v].wait = 0.0; // on the table now
         let hp = w.vehicles[v].hp;
         let at = w.vehicles[v].pos;
-        w.fields.push(Field { pos: at, radius: 48.0, ttl: tune().vortex_life, life: tune().vortex_life, owner: 0, dmg: 0.0 });
+        w.flying.fields.push(Field { pos: at, radius: 48.0, ttl: tune().vortex_life, life: tune().vortex_life, owner: 0, dmg: 0.0 });
         let mut seq = 0;
         run_ticks(&mut w, 20, &mut seq, || PlayerCommand { player: 0, ..Default::default() });
         assert!(w.vehicles[v].hp < hp, "{kind:?} is hurt by the pulses");
@@ -3014,12 +3014,12 @@ fn a_wave_plan_spawns_exactly_what_it_says_on_open_ground_and_is_used_once() {
         assert!(w.pending_plan().is_none(), "a plan is used once");
         for m in w.mechs().iter().skip(1) {
             assert!((m.pos[0] - w.mechs()[0].pos[0]).dhypot(m.pos[2] - w.mechs()[0].pos[2]) > 200.0, "spawned too close: {:?}", m.pos);
-            let (gx, gz) = w.nav.cell_of(m.pos[0], m.pos[2]);
-            assert!(!w.nav.is_solid(gx, gz));
+            let (gx, gz) = w.table.nav.cell_of(m.pos[0], m.pos[2]);
+            assert!(!w.table.nav.is_solid(gx, gz));
         }
-        let tactics: Vec<u8> = w.tel.enemies.iter().map(|e| e.tactic).collect();
+        let tactics: Vec<u8> = w.waves.tel.enemies.iter().map(|e| e.tactic).collect();
         assert_eq!(tactics, vec![0, 0, 0, 1, 1], "the telemetry knows each bot's squad tactic");
-        assert_eq!(w.tel.enemies.iter().map(|e| e.squad).collect::<Vec<_>>(), vec![0, 0, 0, 1, 1]);
+        assert_eq!(w.waves.tel.enemies.iter().map(|e| e.squad).collect::<Vec<_>>(), vec![0, 0, 0, 1, 1]);
         w.mechs().iter().skip(1).map(|m| m.pos).collect::<Vec<_>>()
     };
     assert_eq!(positions(5), positions(5), "the same plan and seed give the same wave");
@@ -3044,7 +3044,7 @@ fn a_pincer_comes_from_both_sides_and_a_strike_arrives_together() {
     let mut s = plan_world(9);
     s.set_wave_plan(Some(plan_of(vec![squad(5, Tactic::SyncStrike, 0.0)])));
     press_confirm(&mut s, &mut seq);
-    let holds: Vec<u32> = (1..s.mechs().len()).map(|j| s.hold.get(j).copied().unwrap_or(0)).collect();
+    let holds: Vec<u32> = (1..s.mechs().len()).map(|j| s.tactics.hold.get(j).copied().unwrap_or(0)).collect();
     assert!(holds.contains(&0), "the farthest bot starts at once: {holds:?}");
     assert!(holds.iter().all(|h| *h <= 480), "never more than 8 seconds: {holds:?}");
     // a held bot really stays put
@@ -3061,7 +3061,7 @@ fn a_pincer_comes_from_both_sides_and_a_strike_arrives_together() {
 #[test]
 fn telemetry_counts_damage_each_way_credits_kills_and_comes_out_once_per_wave() {
     let (w, _) = duel(25);
-    assert!(w.tel.taken > 0.0, "the enemy's shots on the player were counted: {}", w.tel.taken);
+    assert!(w.waves.tel.taken > 0.0, "the enemy's shots on the player were counted: {}", w.waves.tel.taken);
     // a whole wave: bots are recorded, alive time accrues, and the finished page is handed over once
     let mut w = plan_world(3);
     let mut seq = 0;
@@ -3130,11 +3130,11 @@ fn fired_damages(w: &mut World, seq: &mut u32, held: bool, ticks: u32) -> Vec<f3
     let mut out = Vec::new();
     for _ in 0..ticks {
         *seq += 1;
-        let before = w.shots.len();
+        let before = w.flying.shots.len();
         w.tick(&[fire_cmd(*seq, held)]);
         // a shot that left the barrel this tick has used one tick of its life
         let ttl = WeaponKind::Kinetic.stats().ttl;
-        out.extend(w.shots.iter().filter(|s| s.ttl > ttl - 1.5 * DT).map(|s| s.dmg));
+        out.extend(w.flying.shots.iter().filter(|s| s.ttl > ttl - 1.5 * DT).map(|s| s.dmg));
         let _ = before;
     }
     out
@@ -3156,36 +3156,36 @@ fn mythic_patterns_shotgun_radial_burst_beam_and_mortar_each_fire_their_own_way(
     let mut w = world_with(FirePattern::Normal);
     w.tick(&[fire_cmd(1, true)]);
     let normal_speed = {
-        let v = w.shots[0].vel;
+        let v = w.flying.shots[0].vel;
         (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt()
     };
-    assert_eq!(w.shots.len(), 1);
+    assert_eq!(w.flying.shots.len(), 1);
     // shotgun: five pellets across a fan, 40 % of the damage each
     let mut w = world_with(FirePattern::Shotgun);
     w.tick(&[fire_cmd(1, true)]);
-    assert_eq!(w.shots.len(), 5);
-    assert!(w.shots.iter().all(|s| (s.dmg - weak * 0.4).abs() < 1e-3));
-    let mut xs: Vec<i32> = w.shots.iter().map(|s| (s.vel[0] * 10.0) as i32).collect();
+    assert_eq!(w.flying.shots.len(), 5);
+    assert!(w.flying.shots.iter().all(|s| (s.dmg - weak * 0.4).abs() < 1e-3));
+    let mut xs: Vec<i32> = w.flying.shots.iter().map(|s| (s.vel[0] * 10.0) as i32).collect();
     xs.dedup();
     assert_eq!(xs.len(), 5, "five different directions: {xs:?}");
     // radial burst: eight shots all the way round, 50 % each
     let mut w = world_with(FirePattern::Radial);
     w.tick(&[fire_cmd(1, true)]);
-    assert_eq!(w.shots.len(), 8);
-    assert!(w.shots.iter().all(|s| (s.dmg - weak * 0.5).abs() < 1e-3));
-    let sum: [f32; 3] = w.shots.iter().fold([0.0; 3], |a, s| [a[0] + s.vel[0], a[1] + s.vel[1], a[2] + s.vel[2]]);
+    assert_eq!(w.flying.shots.len(), 8);
+    assert!(w.flying.shots.iter().all(|s| (s.dmg - weak * 0.5).abs() < 1e-3));
+    let sum: [f32; 3] = w.flying.shots.iter().fold([0.0; 3], |a, s| [a[0] + s.vel[0], a[1] + s.vel[1], a[2] + s.vel[2]]);
     assert!(sum[0].abs() < 1.0 && sum[2].abs() < 1.0, "all the way round: {sum:?}");
     // beam: one fast shot that can go through two bots
     let mut w = world_with(FirePattern::Beam);
     w.tick(&[fire_cmd(1, true)]);
-    assert_eq!(w.shots.len(), 1);
-    let v = w.shots[0].vel;
+    assert_eq!(w.flying.shots.len(), 1);
+    let v = w.flying.shots[0].vel;
     assert!(((v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt() / normal_speed - 3.0).abs() < 0.01, "three times as fast");
-    assert_eq!(w.shots[0].pierce, 2);
+    assert_eq!(w.flying.shots[0].pierce, 2);
     // mortar: no bolt; a shell is in the air with a ring, and it goes off where it lands
     let mut w = world_with(FirePattern::Mortar);
     w.tick(&[fire_cmd(1, true)]);
-    assert!(w.shots.is_empty());
+    assert!(w.flying.shots.is_empty());
     assert_eq!(w.snapshot().mortars.len(), 1);
     let mut boom = false;
     for s in 2..=60 * 4 {
@@ -3252,8 +3252,8 @@ fn seek_vs_strafer(speed: f32, dist: f32, scale: f32, lead: bool) -> (u32, u32) 
         w.mechs[e].pos[0] += dir * speed / 60.0;
         w.mechs[e].vel = [dir * speed, 0.0];
         w.tick(&[fire_cmd(s, true)]);
-        fired += w.fired.iter().filter(|f| f.owner == 0).count() as u32;
-        hits += w.hits.iter().filter(|h| h.mech as usize == e).count().min(1) as u32;
+        fired += w.events.fired.iter().filter(|f| f.owner == 0).count() as u32;
+        hits += w.events.hits.iter().filter(|h| h.mech as usize == e).count().min(1) as u32;
     }
     (fired, hits)
 }
@@ -3287,7 +3287,7 @@ fn a_shot_with_a_proc_leaves_that_elements_status_too() {
         m.procs = procs;
         w.set_mounts(0, vec![m]);
         volley(&mut w, 60);
-        w.status.get(ids[0]).copied().unwrap_or_default()
+        w.statuses.of.get(ids[0]).copied().unwrap_or_default()
     };
     assert_eq!(run(0).poisoned, 0.0, "kinetic alone: no poison");
     assert!(run(1 << crate::status::POISON).poisoned > 0.0, "a poison proc poisons");
@@ -3337,8 +3337,8 @@ fn a_vortex_proc_drags_every_bot_the_chain_reached_to_the_impact_once() {
         w.tick(&[]);
     }
     let gap = (w.mechs[ids[0]].pos[0] - w.mechs[ids[1]].pos[0]).dhypot(w.mechs[ids[0]].pos[2] - w.mechs[ids[1]].pos[2]);
-    assert!(gap < 12.0 && w.pulls.is_empty(), "both bots were pulled to the impact: {gap} m apart");
-    assert!(w.fields.is_empty(), "no standing vortex is left behind");
+    assert!(gap < 12.0 && w.flying.pulls.is_empty(), "both bots were pulled to the impact: {gap} m apart");
+    assert!(w.flying.fields.is_empty(), "no standing vortex is left behind");
     // without the pull they stay where they were
     let (mut w, ids) = pair_world(3, 0);
     let (gap, _) = first_hit(&mut w, &ids);
@@ -3357,7 +3357,7 @@ fn no_heavyweights_in_the_first_five_waves() {
             press_confirm(&mut w, &mut seq);
             let wave = w.director().wave;
             if wave <= 5 {
-                assert_ne!(w.next_rule, TableRule::Heavyweights, "seed {seed} wave {wave}: tough paint planned too early");
+                assert_ne!(w.waves.next_rule, TableRule::Heavyweights, "seed {seed} wave {wave}: tough paint planned too early");
                 assert_ne!(w.director().rule, TableRule::Heavyweights, "seed {seed} wave {wave}");
             } else {
                 heavy_late |= w.director().rule == TableRule::Heavyweights;
@@ -3438,7 +3438,7 @@ fn a_lance_beam_runs_through_every_bot_in_its_line_and_orbs_circle_and_strike() 
     let d = [o[0] - centre[0], o[1] - centre[1], o[2] - centre[2]];
     let l = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
     let u = [d[0] / l, d[1] / l, d[2] / l];
-    w.shots.push(Shot {
+    w.flying.shots.push(Shot {
         pos: [o[0] + u[0] * 30.0, o[1] + u[1] * 30.0, o[2] + u[2] * 30.0],
         vel: [-u[0] * 200.0, -u[1] * 200.0, -u[2] * 200.0],
         ttl: 2.0,
@@ -3454,7 +3454,7 @@ fn a_lance_beam_runs_through_every_bot_in_its_line_and_orbs_circle_and_strike() 
     });
     let hp = w.mechs()[0].integrity;
     run_ticks(&mut w, 20, &mut seq, || PlayerCommand { player: 0, ..Default::default() });
-    assert!(w.shots.iter().all(|s| s.owner != ids[0] as u8), "the shot is gone");
+    assert!(w.flying.shots.iter().all(|s| s.owner != ids[0] as u8), "the shot is gone");
     assert_eq!(w.mechs()[0].integrity, hp, "the bot was not hit");
     // an enemy that comes close takes the orbs it touches
     let e = ids[0];
@@ -3574,7 +3574,7 @@ fn a_seeking_missile_fired_backwards_climbs_over_the_bot_instead_of_passing_unde
     let run = || {
         let (mut w, ids) = flight_world((7, 255), 0.0, &[[0.0, 0.0, -150.0]]);
         // a missile leaving the bot's back from above the target's height (a shoulder rack), heading straight away from it
-        w.shots.push(Shot {
+        w.flying.shots.push(Shot {
             pos: [0.0, 25.0, 4.0],
             vel: [0.0, 0.0, 210.0],
             ttl: 3.0,
@@ -3591,7 +3591,7 @@ fn a_seeking_missile_fired_backwards_climbs_over_the_bot_instead_of_passing_unde
         let mut over = f32::MAX;
         for _ in 0..240 {
             w.tick(&[]);
-            for sh in w.shots.iter().filter(|sh| sh.owner == 0) {
+            for sh in w.flying.shots.iter().filter(|sh| sh.owner == 0) {
                 // while it is alongside the bot that fired it
                 if sh.pos[2].abs() < 14.0 && sh.vel[2] < 0.0 {
                     over = over.min(sh.pos[1]);
@@ -3610,7 +3610,7 @@ fn seekers_fired_back_or_sideways_with_a_downward_pitch_go_over_the_top_never_in
     // the user, 2026-11-26: racks at 180 degrees (and 90 and 270) dived into their own bot when the enemy was in front
     for (vel, enemy_z) in [([0.0f32, -45.0, 205.0], -150.0f32), ([0.0, -45.0, 205.0], -70.0), ([205.0, -45.0, 0.0], -150.0), ([-205.0, -45.0, 0.0], -90.0)] {
         let (mut w, ids) = flight_world((7, 255), 0.0, &[[0.0, 0.0, enemy_z]]);
-        w.shots.push(Shot {
+        w.flying.shots.push(Shot {
             pos: [vel[0].signum() * 6.0, 25.0, vel[2].signum() * 4.0],
             vel,
             ttl: 3.0,
@@ -3627,7 +3627,7 @@ fn seekers_fired_back_or_sideways_with_a_downward_pitch_go_over_the_top_never_in
         let mut low = f32::MAX;
         for _ in 0..240 {
             w.tick(&[]);
-            for sh in w.shots.iter().filter(|sh| sh.owner == 0) {
+            for sh in w.flying.shots.iter().filter(|sh| sh.owner == 0) {
                 // the lowest it gets anywhere near the bot that fired it
                 if sh.pos[0].dhypot(sh.pos[2]) < 30.0 {
                     low = low.min(sh.pos[1]);
@@ -3697,7 +3697,7 @@ fn a_nuclear_blast_is_a_bit_smaller_than_it_was() {
 fn a_bot_is_kept_clear_of_the_table_wall_so_shots_to_and_from_it_are_not_swallowed_by_it() {
     let edge = {
         let w = World::new(1, 1);
-        w.layout.half_extents()[0]
+        w.table.layout.half_extents()[0]
     };
     let run = |margin: f32| {
         let mut w = World::new(2, 1);
@@ -3735,7 +3735,7 @@ fn a_vortex_shot_in_flight_drags_a_bot_it_passes_toward_it_and_a_plain_shot_does
         // a shot flying down the table 30 m to the side of the bot, owned by the player, or by the enemy to drag the player
         let (owner, target) = if owner_team_one { (id, 0) } else { (0, id) };
         let at = w.mechs[target].pos;
-        w.shots.push(Shot {
+        w.flying.shots.push(Shot {
             pos: [at[0] - 30.0, 10.0, at[2] + 60.0],
             vel: [0.0, 0.0, -200.0],
             ttl: 3.0,
@@ -3815,7 +3815,7 @@ fn leaving_a_wave_by_the_exit_or_losing_a_match_stands_the_enemies_down_so_nothi
     clear_wave(&mut w, &mut seq);
     pass(&mut w, &mut seq, 330); // wave 6 is on
     assert!(w.snapshot().mechs.iter().skip(1).any(|m| !m.dead), "enemies are alive");
-    w.shots.push(Shot {
+    w.flying.shots.push(Shot {
         pos: [0.0, 10.0, -50.0],
         vel: [0.0, 0.0, 200.0],
         ttl: 3.0,
@@ -3940,18 +3940,18 @@ fn groups_world(masks: &[(u8, f32)]) -> World {
 
 /// Hold `buttons` for `ticks` ticks (a press then held) and return the distinct damages of the shots that came out, sorted.
 fn fired(w: &mut World, seq: &mut u32, buttons: u32, ticks: u32) -> Vec<i32> {
-    w.shots.clear();
+    w.flying.shots.clear();
     let mut seen: Vec<i32> = Vec::new();
     for _ in 0..ticks {
         *seq += 1;
         w.tick(&[PlayerCommand { player: 0, seq: *seq, buttons, ..Default::default() }]);
-        for s in &w.shots {
+        for s in &w.flying.shots {
             let d = (s.dmg / tune().player_shot).round() as i32;
             if !seen.contains(&d) {
                 seen.push(d);
             }
         }
-        w.shots.clear();
+        w.flying.shots.clear();
     }
     seen.sort();
     seen
@@ -3990,15 +3990,15 @@ fn chain_fire_fires_one_after_another_and_single_fire_one_per_press() {
     assert_eq!(w.fire_state(0).1, FireMode::Chain);
     fired(&mut w, &mut seq, 0, 2);
     // in chain fire, 8 ticks after the first shot only one weapon has fired; given time all three do, in order
-    w.shots.clear();
+    w.flying.shots.clear();
     let mut order: Vec<i32> = Vec::new();
     for _ in 0..90 {
         seq += 1;
         w.tick(&[PlayerCommand { player: 0, seq, buttons: BTN_FIRE_1, ..Default::default() }]);
-        for s in &w.shots {
+        for s in &w.flying.shots {
             order.push((s.dmg / tune().player_shot).round() as i32);
         }
-        w.shots.clear();
+        w.flying.shots.clear();
     }
     assert_eq!(order[..3], [100, 200, 300], "one after another: {order:?}");
     // single fire: each press fires one weapon, the next in the group, and holding fires no more
@@ -4062,7 +4062,7 @@ fn enemies_fire_weak_shots() {
     let mut seen = std::collections::BTreeSet::new();
     for s in 1..=60 * 6 {
         w.tick(&[PlayerCommand { player: 0, seq: s, ..Default::default() }]);
-        for sh in w.shots.iter().filter(|sh| sh.owner as usize == e) {
+        for sh in w.flying.shots.iter().filter(|sh| sh.owner as usize == e) {
             seen.insert((sh.dmg * 100.0).round() as i32);
         }
     }
@@ -4076,14 +4076,14 @@ fn a_packet_shot_deals_its_own_damage_to_the_cube_it_hits_and_is_counted_by_elem
         w.set_body(0, &block_spec());
         w.add_bot(1, [0.0, 0.0, -60.0], 0.0, &block_spec(), vec![[0.0f32, 10.0, -4.0].into()], Mobility::default(), None, 1);
         w.set_mounts(0, vec![mount(packet, WeaponKind::Kinetic, 3, 0.0)]); // a lightning bolt
-        w.tel.enemies.push(EnemyRecord::default());
+        w.waves.tel.enemies.push(EnemyRecord::default());
         let mut seq = 0;
         fired_damages(&mut w, &mut seq, true, 1);
         for _ in 0..90 {
             seq += 1;
             w.tick(&[fire_cmd(seq, false)]);
         }
-        (w.body(1).unwrap().integrity(), w.tel.dmg_by_weapon)
+        (w.body(1).unwrap().integrity(), w.waves.tel.dmg_by_weapon)
     };
     let (weak_hp, weak_tel) = hit_with(35.0 / tune().player_shot);
     let (full_hp, full_tel) = hit_with(100.0 / tune().player_shot);
@@ -4109,7 +4109,7 @@ fn the_packets_entry_face_turns_the_shot_and_shells_and_orbs_carry_their_energy(
         w.set_mounts(0, vec![mount(80.0, WeaponKind::Kinetic, 7, angle)]);
         let mut seq = 0;
         fired_damages(&mut w, &mut seq, true, 1);
-        w.shots[0].vel[0]
+        w.flying.shots[0].vel[0]
     };
     assert!(vx(0.0).abs() < 1e-3, "straight ahead has no sideways speed");
     assert!(vx(0.6) > 50.0 && vx(-0.6) < -50.0, "an entry face turns it to either side");
@@ -4118,14 +4118,14 @@ fn the_packets_entry_face_turns_the_shot_and_shells_and_orbs_carry_their_energy(
         let mut w = World::new(2, 1);
         w.set_body(0, &block_spec());
         w.explode(0, WeaponKind::Explosive, [200.0, 0.0, 200.0], dmg, 6);
-        w.blasts[0].radius
+        w.flying.blasts[0].radius
     };
     assert!(radius(400.0) > radius(55.0) && radius(55.0) > radius(8.0), "{} {} {}", radius(8.0), radius(55.0), radius(400.0));
     assert!((radius(0.0) - WeaponKind::Explosive.stats().radius).abs() < 1e-3, "no packet, the classic burst");
     // a vortex orb's pulses carry the packet's damage
     let mut w = World::new(2, 1);
     w.shot_lands(0, WeaponKind::Vortex, [50.0, 0.0, 50.0], None, 90.0, 4);
-    assert_eq!(w.fields[0].dmg, 90.0);
+    assert_eq!(w.flying.fields[0].dmg, 90.0);
 }
 
 /// Damage a lone, very tough cube takes from a blast `d` metres along x from it (nothing else on the table), by the telemetry.
@@ -4135,13 +4135,13 @@ fn blast_damage_at(kind: WeaponKind, dmg: f32, d: f32, pillar_between: bool) -> 
     w.set_body(0, &block_spec());
     let spec = BodySpec { cubes: vec![CubeSpec { cell: [0, 1, 0], group: GROUP_TORSO, hp: 100000.0, core: true, head: false }], rig: None, arms: None };
     let e = w.add_bot(1, [0.0, 0.0, 0.0], 0.0, &spec, vec![[0.0f32, 10.0, -4.0].into()], Mobility::default(), None, 1);
-    w.tel.enemies.resize_with(e, Default::default);
+    w.waves.tel.enemies.resize_with(e, Default::default);
     let y = cell_centre([0, 1, 0])[1];
     if pillar_between {
-        w.pillars.push(Pillar { center: [d * 0.5, 20.0, 0.0], half: [0.5, 40.0, 40.0] });
+        w.table.pillars.push(Pillar { center: [d * 0.5, 20.0, 0.0], half: [0.5, 40.0, 40.0] });
     }
     w.explode(0, kind, [d, y, 0.0], dmg, 6);
-    w.tel.dmg_by_weapon[6]
+    w.waves.tel.dmg_by_weapon[6]
 }
 
 #[test]
@@ -4172,7 +4172,7 @@ fn the_classic_weapon_is_untouched_when_no_mounts_are_set() {
     w.set_weapon(0, WeaponSpec::DEMO);
     let mut seq = 0;
     fired_damages(&mut w, &mut seq, true, 20);
-    assert!(w.shots.iter().all(|s| s.dmg == 0.0), "classic shots carry no damage of their own");
+    assert!(w.flying.shots.iter().all(|s| s.dmg == 0.0), "classic shots carry no damage of their own");
 }
 
 #[test]
@@ -4196,18 +4196,18 @@ fn hostile_cat_at(w: &mut World, at: [f32; 2]) {
     cat.phase = crate::cat::Phase::Hostile;
     cat.hostile_left = crate::cat::HOSTILE_SECONDS;
     cat.swat_t = crate::cat::SWAT_PERIOD - 0.05; // about to swat
-    w.cat = Some(cat);
+    w.cat.visit = Some(cat);
 }
 
 #[test]
 fn shooting_the_cat_never_hurts_him_but_enough_hits_make_him_hiss_and_turn_on_everyone() {
     let mut w = World::new(5, 1);
-    w.pillars.clear(); // a clear line of fire
+    w.table.pillars.clear(); // a clear line of fire
     w.set_body(0, &block_spec());
     w.mechs[0].pos = [0.0, 0.0, 0.0];
     let mut cat = crate::cat::Cat::arriving([0.0, -150.0]);
     cat.phase = crate::cat::Phase::Sitting;
-    w.cat = Some(cat);
+    w.cat.visit = Some(cat);
     w.set_weapon(0, WeaponSpec::DEMO);
     let (mut hissed, mut protested) = (false, false);
     for s in 1..=60 * 6 {
@@ -4217,17 +4217,17 @@ fn shooting_the_cat_never_hurts_him_but_enough_hits_make_him_hiss_and_turn_on_ev
     }
     assert!(protested, "the first hits earned an annoyed meow");
     assert!(hissed, "and enough of them a hiss");
-    assert_eq!(w.cat.map(|c| c.phase), Some(crate::cat::Phase::Hostile));
+    assert_eq!(w.cat.visit.map(|c| c.phase), Some(crate::cat::Phase::Hostile));
     assert_eq!(w.body(0).unwrap().integrity(), w.body(0).unwrap().integrity(), "he has no hit points to lose: the cat type has no health field");
     // a shot that stops at him does not reach what stands behind him
     let mut w = World::new(5, 1);
-    w.pillars.clear();
+    w.table.pillars.clear();
     w.set_body(0, &block_spec());
     let e = w.add_bot(1, [0.0, 0.0, -300.0], 0.0, &block_spec(), vec![[0.0f32, 10.0, -4.0].into()], Mobility::default(), None, 1);
     let mut cat = crate::cat::Cat::arriving([0.0, -150.0]);
     cat.phase = crate::cat::Phase::Sitting;
     cat.strikes = -1.0e9; // never provoked in this check
-    w.cat = Some(cat);
+    w.cat.visit = Some(cat);
     w.set_weapon(0, WeaponSpec::DEMO);
     for s in 1..=60 * 3 {
         w.tick(&[PlayerCommand { player: 0, seq: s, buttons: BTN_FIRE_1, ..Default::default() }]);
@@ -4292,14 +4292,14 @@ fn a_hostile_swat_throws_a_bot_across_the_field_and_hurts_it_badly_and_the_playe
             w.tick(&[PlayerCommand { player: 0, seq: s, ..Default::default() }]);
             saw_swat |= w.cat_events().iter().any(|e| matches!(e, crate::cat::CatEvent::Swat { .. }));
             peak_y = peak_y.max(w.mechs[j].pos[1]);
-            assert!(w.layout.contains(w.mechs[j].pos[0], w.mechs[j].pos[2]), "thrown onto the table, never off it: {:?}", w.mechs[j].pos);
+            assert!(w.table.layout.contains(w.mechs[j].pos[0], w.mechs[j].pos[2]), "thrown onto the table, never off it: {:?}", w.mechs[j].pos);
         }
         let moved = (w.mechs[j].pos[0] - start[0]).dhypot(w.mechs[j].pos[2] - start[2]);
         assert!(saw_swat, "target_is_player {target_is_player}");
         assert!(peak_y > 60.0, "it flew high: peak {peak_y}");
         assert!(moved > 250.0, "thrown most of the way across the table: {moved} m");
         assert!(w.body(j).unwrap().integrity() < 0.9, "and hurt substantially: {}", w.body(j).unwrap().integrity());
-        assert!(w.thrown.iter().all(|t| t.is_none()) || w.cat.is_none_or(|c| c.phase == crate::cat::Phase::Hostile), "it landed");
+        assert!(w.cat.thrown.iter().all(|t| t.is_none()) || w.cat.visit.is_none_or(|c| c.phase == crate::cat::Phase::Hostile), "it landed");
     }
 }
 
@@ -4314,7 +4314,7 @@ fn his_flailing_tail_hurts_and_throws_a_bystander_behind_him_but_a_sitting_cat_n
     cat.phase = crate::cat::Phase::Hostile;
     cat.hostile_left = crate::cat::HOSTILE_SECONDS;
     cat.grudge = prey as u8 + 1; // he is after the far one, so he faces +x and the other bot is behind him, in the tail's way
-    w.cat = Some(cat);
+    w.cat.visit = Some(cat);
     let start = w.mechs[behind].pos;
     let mut hits = Vec::new();
     for s in 1..=60 * 4 {
@@ -4336,7 +4336,7 @@ fn his_flailing_tail_hurts_and_throws_a_bystander_behind_him_but_a_sitting_cat_n
     let mut sit = crate::cat::Cat::arriving([0.0, 0.0]);
     sit.phase = crate::cat::Phase::Sitting;
     sit.t = 0.0;
-    calm.cat = Some(sit);
+    calm.cat.visit = Some(sit);
     for s in 1..=60 * 4 {
         calm.tick(&[PlayerCommand { player: 0, seq: s, ..Default::default() }]);
         assert!(!calm.cat_events().iter().any(|e| matches!(e, crate::cat::CatEvent::TailHit { .. })));
@@ -4363,7 +4363,7 @@ fn the_tail_is_the_same_shape_the_renderer_draws_and_stays_within_its_length() {
 #[test]
 fn an_unprovoked_cat_still_only_shoves_and_the_default_world_has_no_cat() {
     let w = World::new(6, 1);
-    assert!(w.cat.is_none() && w.cat_events().is_empty());
+    assert!(w.cat.visit.is_none() && w.cat_events().is_empty());
     // the visit's thump and swipes never damage (existing test covers it); a sitting cat has no swat
     let cat = crate::cat::Cat { phase: crate::cat::Phase::Sitting, ..crate::cat::Cat::arriving([0.0, 0.0]) };
     assert_eq!(cat.swat_windup(), 0.0);
@@ -4380,7 +4380,7 @@ fn a_pounce_lands_on_the_bot_that_hit_him_and_not_the_bystander_beside_him() {
     cat.phase = crate::cat::Phase::Hostile;
     cat.hostile_left = crate::cat::HOSTILE_SECONDS;
     cat.grudge = far as u8 + 1; // the far one shot him
-    w.cat = Some(cat);
+    w.cat.visit = Some(cat);
     let (mut slammed, mut near_dead, mut far_dead) = (false, true, false);
     for s in 1..=60 * 4 {
         w.tick(&[PlayerCommand { player: 0, seq: s, ..Default::default() }]);
@@ -4406,7 +4406,7 @@ fn the_landing_spot_is_fixed_when_he_crouches_so_a_bot_that_moves_away_is_not_hi
     cat.phase = crate::cat::Phase::Hostile;
     cat.hostile_left = crate::cat::HOSTILE_SECONDS;
     cat.grudge = far as u8 + 1;
-    w.cat = Some(cat);
+    w.cat.visit = Some(cat);
     let mut slam_pos = None;
     for s in 1..=60 * 3 {
         w.tick(&[PlayerCommand { player: 0, seq: s, ..Default::default() }]);
@@ -4436,7 +4436,7 @@ fn a_slam_kills_everything_under_him_outright_and_he_then_plays_with_one_wreck_f
     cat.phase = crate::cat::Phase::Hostile;
     cat.hostile_left = crate::cat::HOSTILE_SECONDS;
     cat.grudge = a as u8 + 1;
-    w.cat = Some(cat);
+    w.cat.visit = Some(cat);
     let (mut slam_tick, mut travelled, mut last, mut moves) = (None, 0.0f32, [0.0f32; 3], Vec::new());
     for s in 1..=60 * 20 {
         w.tick(&[PlayerCommand { player: 0, seq: s, ..Default::default() }]);
@@ -4455,7 +4455,7 @@ fn a_slam_kills_everything_under_him_outright_and_he_then_plays_with_one_wreck_f
             let toy = w.mechs[a].pos;
             travelled += (toy[0] - last[0]).dhypot(toy[2] - last[2]);
             last = toy;
-            assert!(w.layout.contains(toy[0], toy[2]) && toy[1] >= 0.0, "the wreck stays on the table: {toy:?}");
+            assert!(w.table.layout.contains(toy[0], toy[2]) && toy[1] >= 0.0, "the wreck stays on the table: {toy:?}");
         }
     }
     assert!(slam_tick.is_some(), "he pounced");
@@ -4494,7 +4494,7 @@ fn drones_shoot_the_nearest_enemy_a_chinook_mends_and_the_layer_changes_nothing_
     w.set_body(0, &tough_core_spec());
     w.set_drones(&[DroneKind::HoverOrb]);
     let at = w.drones()[0].pos;
-    w.shots.push(Shot {
+    w.flying.shots.push(Shot {
         pos: [at[0] - 40.0, at[1], at[2]],
         vel: [600.0, 0.0, 0.0],
         ttl: 2.0,
@@ -4510,7 +4510,7 @@ fn drones_shoot_the_nearest_enemy_a_chinook_mends_and_the_layer_changes_nothing_
     });
     let e = w.add_bot(1, [900.0, 0.0, 900.0], 0.0, &tough_core_spec(), vec![], Mobility::default(), None, 1);
     assert_eq!(e, 1);
-    w.shots[0].owner = e as u8;
+    w.flying.shots[0].owner = e as u8;
     for s in 1..=10 {
         w.tick(&[PlayerCommand { player: 0, seq: s, ..Default::default() }]);
     }
@@ -4548,7 +4548,7 @@ fn a_drone_armed_from_its_field_fires_that_shot_and_an_unarmed_one_holds_fire() 
         let mut seen = None;
         for s in 1..=60 * 6 {
             w.tick(&[PlayerCommand { player: 0, seq: s, ..Default::default() }]);
-            if let Some(sh) = w.shots.iter().find(|x| x.owner == 0 && x.dmg == damage) {
+            if let Some(sh) = w.flying.shots.iter().find(|x| x.owner == 0 && x.dmg == damage) {
                 seen = Some((sh.kind, sh.elem));
             }
         }

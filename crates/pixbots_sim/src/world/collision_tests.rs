@@ -37,8 +37,8 @@ fn a_bot_put_down_in_a_pocket_between_a_pillar_and_the_table_edge_is_never_left_
         w.tick(&[PlayerCommand { player: 0, seq: s, throttle: 127, ..Default::default() }]);
     }
     let m = w.mechs()[0];
-    assert!(!World::inside_pillar(&w.solid, &m), "not stuck in the pillar: {:?}", m.pos);
-    assert!(w.layout.contains(m.pos[0], m.pos[2]), "and still on the table: {:?}", m.pos);
+    assert!(!World::inside_pillar(&w.table.solid, &m), "not stuck in the pillar: {:?}", m.pos);
+    assert!(w.table.layout.contains(m.pos[0], m.pos[2]), "and still on the table: {:?}", m.pos);
     // and it is not held in place: it can be driven away
     let at = m.pos;
     for s in 121..=300 {
@@ -66,7 +66,7 @@ fn a_player_held_in_place_while_trying_to_move_is_lifted_out_after_three_seconds
     let (at, r) = rescued.expect("it was lifted out");
     assert!((60 * 3 - 2..=60 * 3 + 2).contains(&at), "after three seconds, not before: tick {at}");
     assert!((r.to[0] - r.from[0]).dhypot(r.to[2] - r.from[2]) >= 20.0, "to somewhere else: {:?}", r);
-    assert!(w.layout.contains(w.mechs()[0].pos[0], w.mechs()[0].pos[2]) && !World::inside_pillar(&w.solid, &w.mechs()[0]));
+    assert!(w.table.layout.contains(w.mechs()[0].pos[0], w.mechs()[0].pos[2]) && !World::inside_pillar(&w.table.solid, &w.mechs()[0]));
 }
 
 #[test]
