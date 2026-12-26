@@ -173,16 +173,16 @@ impl crate::App {
     /// Play the scenario: run its steps in order, as many as are ready this frame (at most one picture a frame).
     pub(crate) fn scenario_frame(&mut self) {
         use crate::scenario::{Step, Until};
-        let Some(mut run) = self.scenario.take() else { return };
-        if self.shot_fbo.is_none() || self.started.elapsed().as_secs_f32() < 0.6 {
-            self.scenario = Some(run); // the first frames come before the first picture can be taken
+        let Some(mut run) = self.shoot.scenario.take() else { return };
+        if self.shoot.fbo.is_none() || self.time.started.elapsed().as_secs_f32() < 0.6 {
+            self.shoot.scenario = Some(run); // the first frames come before the first picture can be taken
             return;
         }
-        let (game, real) = (self.sim_seconds(), self.started.elapsed().as_secs_f32());
-        let base = self.args.shot.clone().unwrap_or_default().trim_end_matches(".ppm").to_string();
+        let (game, real) = (self.sim_seconds(), self.time.started.elapsed().as_secs_f32());
+        let base = self.args.shots.shot.clone().unwrap_or_default().trim_end_matches(".ppm").to_string();
         loop {
             let Some(step) = run.steps.get(run.at).cloned() else {
-                self.scenario_finished = true;
+                self.shoot.scenario_finished = true;
                 break;
             };
             let since = *run.since.get_or_insert((game, real));
@@ -201,12 +201,12 @@ impl crate::App {
                 }
                 Step::Pause(s) => real - since.1 >= *s,
                 Step::Until(u) => {
-                    let g = self.last_snap.as_ref().map(|s| s.game);
+                    let g = self.link.last_snap.as_ref().map(|s| s.game);
                     let ok = match u {
                         Until::Phase(p) => g.is_some_and(|g| g.phase == *p),
                         Until::Wave(n) => g.is_some_and(|g| g.wave >= *n),
-                        Until::Cutscene(on) => self.cutscene.is_some() == *on,
-                        Until::Tournament => self.tournament.is_some(),
+                        Until::Cutscene(on) => self.story.cutscene.is_some() == *on,
+                        Until::Tournament => self.cup.run.is_some(),
                     };
                     if !ok && real - since.1 > 120.0 {
                         late(&format!("{u:?}"));
@@ -237,7 +237,7 @@ impl crate::App {
                     true
                 }
                 Step::Hud(on) => {
-                    self.hud_on = *on;
+                    self.hud.on = *on;
                     true
                 }
                 Step::Loot(rs) => {
@@ -250,8 +250,8 @@ impl crate::App {
                 Step::Photo(what, v) => {
                     match what.as_str() {
                         "on" if self.photo.is_none() => {
-                            let yaw = self.last_snap.as_ref().and_then(|s| s.mechs.first()).map_or(0.0, |m| m.leg_yaw);
-                            self.photo = Some(crate::photo::Photo::new(yaw, self.args.tilt));
+                            let yaw = self.link.last_snap.as_ref().and_then(|s| s.mechs.first()).map_or(0.0, |m| m.leg_yaw);
+                            self.photo = Some(crate::photo::Photo::new(yaw, self.args.gfx.tilt));
                         }
                         "off" if self.photo.is_some() => self.leave_photo(),
                         "save" => {
@@ -279,11 +279,11 @@ impl crate::App {
                     true
                 }
                 Step::Confirm => {
-                    self.confirm_pulse.set(4);
+                    self.input.confirm_pulse.set(4);
                     true
                 }
                 Step::Hold(a, on) => {
-                    self.held.set(*a, *on);
+                    self.input.held.set(*a, *on);
                     true
                 }
                 Step::Draft(k) => {
@@ -306,7 +306,7 @@ impl crate::App {
                     true
                 }
                 Step::DiyGrow(n) => {
-                    if let Some(b) = self.builder.as_mut() {
+                    if let Some(b) = self.studio.builder.as_mut() {
                         for _ in 0..*n {
                             // out of the front of the front-most block, then its mirror image
                             let (i, _) = b
@@ -340,14 +340,14 @@ impl crate::App {
                     true
                 }
                 Step::Skip => {
-                    self.cutscene = None;
+                    self.story.cutscene = None;
                     if let Some(n) = self.newgame.as_mut() {
                         n.intro_done();
                     }
                     true
                 }
                 Step::Shot(label) => {
-                    self.scenario_shot = Some((format!("{base}_{:02}_{label}.ppm", run.shots), run.shots > 0));
+                    self.shoot.scenario_shot = Some((format!("{base}_{:02}_{label}.ppm", run.shots), run.shots > 0));
                     run.shots += 1;
                     picture = true;
                     true
@@ -358,7 +358,7 @@ impl crate::App {
                         *n
                     });
                     if left > 0 && game >= run.burst_next {
-                        self.scenario_shot = Some((format!("{base}_{:02}_{label}.ppm", run.shots), run.shots > 0));
+                        self.shoot.scenario_shot = Some((format!("{base}_{:02}_{label}.ppm", run.shots), run.shots > 0));
                         run.shots += 1;
                         run.burst_next = game + every;
                         run.burst_left = Some(left - 1);
@@ -375,7 +375,7 @@ impl crate::App {
                     }
                 }
                 Step::Quit => {
-                    self.scenario_finished = true;
+                    self.shoot.scenario_finished = true;
                     break;
                 }
             };
@@ -387,8 +387,8 @@ impl crate::App {
                 break; // a step is waiting, or a picture is wanted this frame
             }
         }
-        if !self.scenario_finished {
-            self.scenario = Some(run);
+        if !self.shoot.scenario_finished {
+            self.shoot.scenario = Some(run);
         }
     }
 }

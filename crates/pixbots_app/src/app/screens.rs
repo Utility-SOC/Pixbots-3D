@@ -6,26 +6,26 @@ impl App {
     /// The gamepad, once a frame: what it holds is held (and let go when it lets go), its right stick moves the aim like the mouse, Back
     /// switches the garage.
     pub(crate) fn pad_frame(&mut self) {
-        let f = self.pad.poll();
-        for a in self.pad_held.iter().filter(|a| !f.held.contains(a)) {
-            self.held.set(*a, false);
+        let f = self.input.pad.poll();
+        for a in self.input.pad_held.iter().filter(|a| !f.held.contains(a)) {
+            self.input.held.set(*a, false);
         }
         for a in &f.held {
-            self.held.set(*a, true);
+            self.input.held.set(*a, true);
         }
-        self.pad_held = f.held;
+        self.input.pad_held = f.held;
         if f.look != (0.0, 0.0) {
-            self.mouse_dx += f.look.0;
-            self.mouse_dy += f.look.1;
-            if self.cursor_mode && !self.freecam && !self.in_garage() {
+            self.input.mouse_dx += f.look.0;
+            self.input.mouse_dy += f.look.1;
+            if self.input.cursor_mode && !self.camera.freecam && !self.in_garage() {
                 if let Some(g) = &self.gl {
                     let (hx, hy) = (g.size.0 as f32 * 0.42, g.size.1 as f32 * 0.38);
-                    self.cursor[0] = (self.cursor[0] + f.look.0).clamp(-hx, hx);
-                    self.cursor[1] = (self.cursor[1] + f.look.1).clamp(-hy, hy);
+                    self.input.cursor[0] = (self.input.cursor[0] + f.look.0).clamp(-hx, hx);
+                    self.input.cursor[1] = (self.input.cursor[1] + f.look.1).clamp(-hy, hy);
                 }
             }
         }
-        if f.garage && self.cutscene.is_none() && self.tournament.is_none() {
+        if f.garage && self.story.cutscene.is_none() && self.cup.run.is_none() {
             if self.garage {
                 self.close_garage();
             } else {
@@ -47,12 +47,12 @@ impl App {
     /// True whenever the player needs a free OS cursor (menus, flat garage, cutscenes, sculpting, paint shop, carrier command).
     pub(crate) fn needs_free_cursor(&self) -> bool {
         self.in_ui_menu()
-            || (self.in_garage() && self.flat2d)
-            || self.cutscene.is_some()
-            || self.builder.is_some()
-            || self.sculptor.is_some()
-            || self.paint_shop_open
-            || self.carrier_setup_open
+            || (self.in_garage() && self.flat.on)
+            || self.story.cutscene.is_some()
+            || self.studio.builder.is_some()
+            || self.studio.sculptor.is_some()
+            || self.studio.paint_shop_open
+            || self.bay.setup_open
             || self.carrier_command_cursor()
     }
 
@@ -60,22 +60,22 @@ impl App {
         match outcome {
             menu::Outcome::Resume => {
                 self.menu = None;
-                save_keys(&self.bindings, self.sens);
+                save_keys(&self.input.bindings, self.input.sens);
             }
             menu::Outcome::MainMenu => {
-                save_keys(&self.bindings, self.sens);
+                save_keys(&self.input.bindings, self.input.sens);
                 self.relaunch("--new-game", el);
             }
-            menu::Outcome::Quit if self.lesson.is_some() => {
-                save_keys(&self.bindings, self.sens);
+            menu::Outcome::Quit if self.school.lesson.is_some() => {
+                save_keys(&self.input.bindings, self.input.sens);
                 self.relaunch("--training", el);
             }
             menu::Outcome::Quit => {
-                save_keys(&self.bindings, self.sens);
+                save_keys(&self.input.bindings, self.input.sens);
                 self.finish(el);
             }
             menu::Outcome::Save => {
-                let cleared = self.last_snap.as_ref().is_some_and(|sn| sn.game.phase != pixbots_sim::Phase::Fighting);
+                let cleared = self.link.last_snap.as_ref().is_some_and(|sn| sn.game.phase != pixbots_sim::Phase::Fighting);
                 let msg = if !self.saves_runs() {
                     "THIS KIND OF RUN IS NOT SAVED (A DAILY, A PUZZLE, A TEST)".to_string()
                 } else {
@@ -84,7 +84,7 @@ impl App {
                         Err(e) => format!("COULD NOT SAVE: {e}"),
                     }
                 };
-                self.toasts.push((msg, 2, 0.0));
+                self.hud.toasts.push((msg, 2, 0.0));
                 self.menu = None;
             }
             menu::Outcome::SaveFeedback => {
@@ -116,7 +116,7 @@ impl App {
                     println!("[save] deleted {name}");
                 }
             }
-            menu::Outcome::KeysChanged => save_keys(&self.bindings, self.sens),
+            menu::Outcome::KeysChanged => save_keys(&self.input.bindings, self.input.sens),
             menu::Outcome::FeelChanged => {
                 if let Some(m) = self.menu.as_ref() {
                     self.feel = m.feel;
@@ -207,7 +207,7 @@ impl App {
                 }
             }
             newgame::Outcome::Lesson(i) => {
-                if let Some(id) = self.course.lessons.get(i).map(|l| l.id.clone()) {
+                if let Some(id) = self.school.course.lessons.get(i).map(|l| l.id.clone()) {
                     self.relaunch_with(&["--lesson", &id], el);
                 }
             }
@@ -220,9 +220,9 @@ impl App {
             }
             newgame::Outcome::QuickStart => {
                 if let Some(((m, b), d)) = self.newgame.as_ref().and_then(|n| n.last.map(|l| (l, n.difficulty))) {
-                    self.story_training = false;
-                    self.lesson = None;
-                    self.lesson_base = None;
+                    self.story.training = false;
+                    self.school.lesson = None;
+                    self.school.lesson_base = None;
                     self.set_difficulty(d);
                     self.apply_pick(m, b);
                 }
@@ -234,13 +234,13 @@ impl App {
                 if let Some(tr) = self.telemetry.as_mut() {
                     let maker = newgame::MAKERS.get(m).map_or("unknown", |mk| mk.name);
                     let diff = format!("{:?}", self.world.difficulty()).to_lowercase();
-                    tr.new_game_start(self.run_time, maker, &diff, !self.frank_welcomed);
+                    tr.new_game_start(self.time.run_time, maker, &diff, !self.frank.welcomed);
                 }
-                if self.story.is_some() {
-                    if let Some(first) = self.course.lessons.iter().find(|l| l.chapter == 1 && !self.train_progress.done.contains(&l.id)) {
-                        self.story_training = true;
-                        self.lesson = training::Run::new(&self.course, &first.id);
-                        self.lesson_base = None;
+                if self.story.book.is_some() {
+                    if let Some(first) = self.school.course.lessons.iter().find(|l| l.chapter == 1 && !self.school.progress.done.contains(&l.id)) {
+                        self.story.training = true;
+                        self.school.lesson = training::Run::new(&self.school.course, &first.id);
+                        self.school.lesson_base = None;
                     }
                 }
             }
@@ -250,10 +250,10 @@ impl App {
     /// Back from photo mode: the game's own tilt-shift again, and the game runs on.
     pub(crate) fn leave_photo(&mut self) {
         self.photo = None;
-        self.held = Default::default();
+        self.input.held = Default::default();
         if let Some(g) = &self.gl {
-            g.scene.set_samples(if self.feel[menu::SMOOTH] { self.args.samples } else { 1 });
-            g.scene.set_post(self.args.post && self.feel[4], self.args.tilt, self.args.bloom);
+            g.scene.set_samples(if self.feel[menu::SMOOTH] { self.args.gfx.samples } else { 1 });
+            g.scene.set_post(self.args.gfx.post && self.feel[4], self.args.gfx.tilt, self.args.gfx.bloom);
             g.scene.set_bases([self.feel[5], self.feel[6], self.feel[7]]);
         }
         println!("[photo] off");
@@ -261,20 +261,20 @@ impl App {
 
     /// Whether the outside drive cameras are on screen, which the wheel and the middle button zoom.
     pub(crate) fn zoomable(&self) -> bool {
-        !self.freecam && !self.in_garage() && !self.args.carrier_mode && self.photo.is_none() && !self.cam.is_first_person()
+        !self.camera.freecam && !self.in_garage() && !self.args.rules.carrier_mode && self.photo.is_none() && !self.camera.mode.is_first_person()
     }
 
     /// The middle button: held and slid it zooms the outside cameras, a quick tap fires everything once. With no camera to zoom it fires while held.
     pub(crate) fn middle_button(&mut self, down: bool) {
         if down && self.zoomable() {
-            self.drive_zoom.press(Instant::now());
+            self.camera.drive_zoom.press(Instant::now());
         } else if down {
-            self.held.set(Action::Fire2, true);
+            self.input.held.set(Action::Fire2, true);
         } else {
-            if self.drive_zoom.release(Instant::now()) {
-                self.tap_alpha = 2;
+            if self.camera.drive_zoom.release(Instant::now()) {
+                self.input.tap_alpha = 2;
             }
-            self.held.set(Action::Fire2, false);
+            self.input.held.set(Action::Fire2, false);
         }
     }
 }

@@ -9,7 +9,7 @@ impl App {
         let Some(win) = &g.window else { return };
         let on = win.fullscreen().is_none();
         win.set_fullscreen(on.then_some(winit::window::Fullscreen::Borderless(None)));
-        self.captured_at = Some(Instant::now()); // the switch can echo a focus loss: do not let it drop the mouse
+        self.input.captured_at = Some(Instant::now()); // the switch can echo a focus loss: do not let it drop the mouse
         if let Some(d) = warroom::data_dir() {
             let _ = std::fs::create_dir_all(&d);
             let _ = std::fs::write(d.join("fullscreen.txt"), if on { "1\n" } else { "0\n" });
@@ -24,13 +24,13 @@ impl App {
         if on {
             let res = win.set_cursor_grab(CursorGrabMode::Locked).or_else(|_| win.set_cursor_grab(CursorGrabMode::Confined));
             win.set_cursor_visible(false);
-            self.captured = res.is_ok();
-            self.captured_at = Some(Instant::now());
+            self.input.captured = res.is_ok();
+            self.input.captured_at = Some(Instant::now());
             println!("[mouse] captured: {}", if res.is_ok() { "yes" } else { "no (grab refused; cursor hidden only)" });
         } else {
             let _ = win.set_cursor_grab(CursorGrabMode::None);
             win.set_cursor_visible(true);
-            self.captured = false;
+            self.input.captured = false;
             println!("[mouse] released");
         }
     }
@@ -81,14 +81,14 @@ impl App {
             let mut scene = Renderer::new(&gl)?;
             let (theme, room) = self.look();
             scene.set_look(theme, room);
-            scene.set_samples(if self.feel[menu::SMOOTH] { self.args.samples } else { 1 });
-            scene.set_post(self.args.post && self.feel[4], self.args.tilt, self.args.bloom);
+            scene.set_samples(if self.feel[menu::SMOOTH] { self.args.gfx.samples } else { 1 });
+            scene.set_post(self.args.gfx.post && self.feel[4], self.args.gfx.tilt, self.args.gfx.bloom);
             scene.set_bases([self.feel[5], self.feel[6], self.feel[7]]);
             if let Some(b) = &self.build {
-                scene.eye_local = pixbots_build::bot_eye(b, &pixbots_build::Chassis::shaped(&self.args.shape, self.args.look));
+                scene.eye_local = pixbots_build::bot_eye(b, &pixbots_build::Chassis::shaped(&self.args.bot.shape, self.args.bot.look));
                 println!("[build] '{}' parts={} tiles={}", b.name, b.parts.len(), b.tile_count());
             }
-            let (w, h) = self.args.size;
+            let (w, h) = self.args.gfx.size;
             unsafe { gl.viewport(0, 0, w as i32, h as i32) };
             return Ok(GlState {
                 window: None,
@@ -104,13 +104,14 @@ impl App {
     }
 
     pub(crate) fn create_gl(&mut self, el: &ActiveEventLoop) -> Result<GlState, String> {
-        if self.args.headless_gl {
-            if self.args.shot.is_none() {
+        if self.args.gfx.headless_gl {
+            if self.args.shots.shot.is_none() {
                 return Err("--headless-gl draws only into the screenshot framebuffer: add --shot FILE.ppm (or use tools/capture.sh)".into());
             }
             return self.create_gl_headless();
         }
-        let attrs = Window::default_attributes().with_title("Pixbots").with_inner_size(winit::dpi::PhysicalSize::new(self.args.size.0, self.args.size.1));
+        let attrs =
+            Window::default_attributes().with_title("Pixbots").with_inner_size(winit::dpi::PhysicalSize::new(self.args.gfx.size.0, self.args.gfx.size.1));
         let template = ConfigTemplateBuilder::new().with_depth_size(24);
         let builder = DisplayBuilder::new().with_window_attributes(Some(attrs));
         let (window, config) =
@@ -127,7 +128,7 @@ impl App {
         let surface = unsafe { display.create_window_surface(&config, &surf_attrs) }.map_err(|e| format!("surface: {e}"))?;
         let ctx = not_current.make_current(&surface).map_err(|e| format!("make_current: {e}"))?;
         let gl = unsafe { glow::Context::from_loader_function_cstr(|s| display.get_proc_address(s)) };
-        let interval = if self.args.vsync { SwapInterval::Wait(NonZeroU32::new(1).unwrap()) } else { SwapInterval::DontWait };
+        let interval = if self.args.gfx.vsync { SwapInterval::Wait(NonZeroU32::new(1).unwrap()) } else { SwapInterval::DontWait };
         let _ = surface.set_swap_interval(&ctx, interval);
         let (renderer, version) = unsafe { (gl.get_parameter_string(glow::RENDERER), gl.get_parameter_string(glow::VERSION)) };
         let exts: Vec<&str> = ["GL_ARB_buffer_storage", "GL_ARB_timer_query", "GL_ARB_base_instance", "GL_ARB_multi_draw_indirect"]
@@ -138,11 +139,11 @@ impl App {
         let mut scene = Renderer::new(&gl)?;
         let (theme, room) = self.look();
         scene.set_look(theme, room);
-        scene.set_samples(if self.feel[menu::SMOOTH] { self.args.samples } else { 1 });
-        scene.set_post(self.args.post && self.feel[4], self.args.tilt, self.args.bloom);
+        scene.set_samples(if self.feel[menu::SMOOTH] { self.args.gfx.samples } else { 1 });
+        scene.set_post(self.args.gfx.post && self.feel[4], self.args.gfx.tilt, self.args.gfx.bloom);
         scene.set_bases([self.feel[5], self.feel[6], self.feel[7]]);
         if let Some(b) = &self.build {
-            scene.eye_local = pixbots_build::bot_eye(b, &pixbots_build::Chassis::shaped(&self.args.shape, self.args.look));
+            scene.eye_local = pixbots_build::bot_eye(b, &pixbots_build::Chassis::shaped(&self.args.bot.shape, self.args.bot.look));
         }
         if let Some(b) = &self.build {
             println!("[build] '{}' parts={} tiles={}", b.name, b.parts.len(), b.tile_count());

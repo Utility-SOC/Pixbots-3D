@@ -4,22 +4,22 @@
 impl crate::App {
     /// Game time since launch, in seconds (it stands still while the game is paused).
     pub(crate) fn sim_seconds(&self) -> f32 {
-        self.last_snap.as_ref().map_or(0.0, |s| s.tick as f32 / pixbots_sim::TICK_HZ as f32)
+        self.link.last_snap.as_ref().map_or(0.0, |s| s.tick as f32 / pixbots_sim::TICK_HZ as f32)
     }
 
     /// Is the screenshot due? About 0.6 s after launch, or with `--shot-at S` once S seconds of game time have run. If game time stands still
     /// (a pause, the garage, a cutscene) the shot is taken anyway after 3 S + 30 s of real time, and the stamp says so.
     pub(crate) fn shot_ready(&self) -> bool {
-        let real = self.started.elapsed().as_secs_f32();
+        let real = self.time.started.elapsed().as_secs_f32();
         if real <= 0.6 {
             return false;
         }
-        let Some(at) = self.args.shot_at else { return true };
+        let Some(at) = self.args.shots.shot_at else { return true };
         if self.sim_seconds() >= at {
             return true;
         }
         if real > at * 3.0 + 30.0 {
-            if !self.shot_late.replace(true) {
+            if !self.shoot.shot_late.replace(true) {
                 eprintln!("[shot] game time stood still at {:.1} s (asked for {at} s): taking the shot now", self.sim_seconds());
             }
             return true;
@@ -30,18 +30,18 @@ impl crate::App {
     /// One line saying what a screenshot shows: printed, and written to `stamp_file` (appended for the later frames of a burst), so a
     /// picture never has to be guessed at.
     pub(crate) fn stamp_shot(&self, file: &str, stamp_file: &str, append: bool) {
-        let g = self.last_snap.as_ref().map(|s| s.game);
+        let g = self.link.last_snap.as_ref().map(|s| s.game);
         let line = format!(
             "{file}: game {:.2} s, real {:.1} s, wave {}, {}, table {}{}{}{}{}",
             self.sim_seconds(),
-            self.started.elapsed().as_secs_f32(),
+            self.time.started.elapsed().as_secs_f32(),
             g.map_or(0, |g| g.wave),
             g.map_or("no game".to_string(), |g| format!("{:?}", g.phase).to_lowercase()),
             self.world.table_family().id(),
             if self.in_garage() { ", garage" } else { "" },
-            if self.cutscene.is_some() { ", cutscene" } else { "" },
-            if self.tournament.is_some() { ", tournament" } else { "" },
-            if self.shot_late.get() { ", LATE: game time stood still" } else { "" },
+            if self.story.cutscene.is_some() { ", cutscene" } else { "" },
+            if self.cup.run.is_some() { ", tournament" } else { "" },
+            if self.shoot.shot_late.get() { ", LATE: game time stood still" } else { "" },
         );
         println!("[shot] {line}");
         use std::io::Write;

@@ -5,9 +5,11 @@ use crate::*;
 impl App {
     /// Enter, or the test option `--wave` which starts wave 1 by itself.
     fn confirm_bits(&self) -> u32 {
-        let auto = (self.args.wave && self.last_snap.as_ref().map(|s| s.game.phase == pixbots_sim::Phase::Ready).unwrap_or(true))
-            || (self.args.auto_waves && self.last_snap.as_ref().map(|s| s.game.phase != pixbots_sim::Phase::Fighting).unwrap_or(true) && self.run_time > 1.0);
-        if self.held.held(Action::Confirm) || auto || self.confirm_pulse.get() > 0 {
+        let auto = (self.args.foes.wave && self.link.last_snap.as_ref().map(|s| s.game.phase == pixbots_sim::Phase::Ready).unwrap_or(true))
+            || (self.args.rules.auto_waves
+                && self.link.last_snap.as_ref().map(|s| s.game.phase != pixbots_sim::Phase::Fighting).unwrap_or(true)
+                && self.time.run_time > 1.0);
+        if self.input.held.held(Action::Confirm) || auto || self.input.confirm_pulse.get() > 0 {
             pixbots_sim::command::BTN_CONFIRM
         } else {
             0
@@ -67,7 +69,7 @@ impl App {
         }
         for h in &snap.hits {
             if h.mech != 0 && self.feel[0] {
-                self.hit_t = self.hit_t.max(0.2);
+                self.hud.hit_t = self.hud.hit_t.max(0.2);
             }
             let id = if h.destroyed.is_some() { Sfx::Clang } else { Sfx::MechHit };
             self.audio.sfx_from(id, if h.mech == 0 { 2.0 } else { 0.0 }, dist(h.pos), bearing(h.pos));
@@ -92,15 +94,15 @@ impl App {
             }
         }
         // deaths: a bot that was alive last tick (a new wave resizes the list: start again without sounds)
-        if self.snd_dead.len() != snap.mechs.len() {
-            self.snd_dead = snap.mechs.iter().map(|m| m.dead).collect();
+        if self.told.snd_dead.len() != snap.mechs.len() {
+            self.told.snd_dead = snap.mechs.iter().map(|m| m.dead).collect();
         } else {
             for (i, m) in snap.mechs.iter().enumerate() {
-                if m.dead && !self.snd_dead[i] {
+                if m.dead && !self.told.snd_dead[i] {
                     if i != 0 && m.team == 1 {
                         if self.feel[0] {
-                            self.hit_t = 0.45;
-                            self.hit_kill = true;
+                            self.hud.hit_t = 0.45;
+                            self.hud.hit_kill = true;
                         }
                         if self.feel[1] {
                             self.audio.sfx(Sfx::KillSting, 0.0, None); // a kill's own sound (the report, item 16)
@@ -112,7 +114,7 @@ impl App {
                         self.audio.sfx_from(Sfx::Death, 0.0, dist(m.pos), bearing(m.pos));
                     }
                 }
-                self.snd_dead[i] = m.dead;
+                self.told.snd_dead[i] = m.dead;
             }
         }
         if !snap.picked.is_empty() {
@@ -138,20 +140,20 @@ impl App {
         }
         // the table's stings: a wave begins, a wave is cleared (not on the very first frame)
         let phase = snap.game.phase;
-        if let Some(prev) = self.snd_phase.filter(|p| *p != phase) {
+        if let Some(prev) = self.told.snd_phase.filter(|p| *p != phase) {
             match (prev, phase) {
                 (_, pixbots_sim::Phase::Fighting) => self.audio.sfx(Sfx::WaveStart, 0.0, None),
                 (pixbots_sim::Phase::Fighting, pixbots_sim::Phase::Cleared) => {
                     self.audio.sfx(Sfx::WaveClear, 0.0, None);
                     // clear level n at the act door (wave 25) to unlock n + 1 for the maker you started with
-                    if self.args.masochism > 0 && snap.game.wave == 25 {
+                    if self.args.rules.masochism > 0 && snap.game.wave == 25 {
                         if let (Some(d), Some((maker, _))) = (warroom::data_dir(), load_pick()) {
-                            if masochism::record_clear(&d, maker, self.args.masochism) {
-                                self.toasts.push((
+                            if masochism::record_clear(&d, maker, self.args.rules.masochism) {
+                                self.hud.toasts.push((
                                     format!(
                                         "MASOCHISM {} CLEARED: LEVEL {} UNLOCKED",
-                                        self.args.masochism,
-                                        (self.args.masochism + 1).min(masochism::MAX_LEVEL)
+                                        self.args.rules.masochism,
+                                        (self.args.rules.masochism + 1).min(masochism::MAX_LEVEL)
                                     ),
                                     2,
                                     0.0,
@@ -160,10 +162,10 @@ impl App {
                         }
                     }
                 }
-                (_, pixbots_sim::Phase::GameOver) if self.args.daily => {
+                (_, pixbots_sim::Phase::GameOver) if self.args.run.daily => {
                     if let Some(d) = warroom::data_dir() {
                         let fresh = daily::record(&d, daily::today(), snap.game.wave, snap.game.score);
-                        self.toasts.push((
+                        self.hud.toasts.push((
                             format!("DAILY: WAVE {}, {} POINTS{}", snap.game.wave, snap.game.score, if fresh { " (YOUR BEST TODAY)" } else { "" }),
                             2,
                             0.0,
@@ -173,26 +175,26 @@ impl App {
                 _ => {}
             }
         }
-        self.snd_phase = Some(phase);
+        self.told.snd_phase = Some(phase);
         let tell = snap.game.boss_tell.map(|t| t.0);
-        if tell.is_some() && self.boss_told.is_none() {
+        if tell.is_some() && self.told.boss.is_none() {
             if let Some(m) = tell.and_then(pixbots_sim::boss::Move::from_index) {
-                self.toasts.push((format!("BOSS: {}", m.name()), 1, 0.0));
+                self.hud.toasts.push((format!("BOSS: {}", m.name()), 1, 0.0));
                 self.audio.sfx(pixbots_audio::sfx::Sfx::Charge, 3.0, None);
             }
         }
-        self.boss_told = tell;
+        self.told.boss = tell;
         let jammed = snap.game.jammed > 20;
-        if jammed && !self.jam_told {
-            self.toasts.push(("JAMMED: YOUR AIM IS FOULED".to_string(), 1, 0.0));
+        if jammed && !self.told.jam {
+            self.hud.toasts.push(("JAMMED: YOUR AIM IS FOULED".to_string(), 1, 0.0));
         }
-        self.jam_told = jammed;
+        self.told.jam = jammed;
         let vent = snap.game.venting;
-        if vent & !self.vent_told != 0 {
-            self.toasts.push(("OVERHEAT: GUNS VENTING".to_string(), 1, 0.0));
+        if vent & !self.told.vent != 0 {
+            self.hud.toasts.push(("OVERHEAT: GUNS VENTING".to_string(), 1, 0.0));
             self.audio.sfx(pixbots_audio::sfx::Sfx::Charge, 0.0, None);
         }
-        self.vent_told = vent;
+        self.told.vent = vent;
     }
 
     /// The music for the moment: the garage between waves, combat while fighting, keyed by the bot's main element (G: the element picks the key),
@@ -203,15 +205,15 @@ impl App {
             return;
         }
         let screen = telemetry::current_screen(telemetry::ScreenFlags {
-            cutscene: self.cutscene.is_some(),
+            cutscene: self.story.cutscene.is_some(),
             menu: self.menu.is_some(),
             newgame: self.newgame.is_some() && (self.newgame_open() || self.newgame.as_ref().is_some_and(|n| n.stage == newgame::Stage::Title)),
             warroom: self.warroom_open(),
             garage: self.in_garage(),
         });
-        let Some(snap) = self.last_snap.as_ref() else { return };
+        let Some(snap) = self.link.last_snap.as_ref() else { return };
         let frame = telemetry::Frame::from_snapshot(snap);
-        let t = self.started.elapsed().as_secs_f32();
+        let t = self.time.started.elapsed().as_secs_f32();
         if let Some(tr) = self.telemetry.as_mut() {
             tr.observe(t, screen, frame);
         }
@@ -221,7 +223,7 @@ impl App {
         if !self.audio.available() {
             return;
         }
-        let Some(sn) = self.last_snap.as_ref() else { return };
+        let Some(sn) = self.link.last_snap.as_ref() else { return };
         let fighting = sn.game.phase == pixbots_sim::Phase::Fighting && !self.garage;
         let ctx = if fighting && sn.game.boss_alive {
             pixbots_audio::music::Ctx::Boss
@@ -235,7 +237,7 @@ impl App {
             count[(m.elem as usize).min(10)] += 1;
         }
         let synergy = (0..10).max_by_key(|e| (count[*e], *e == 7)).filter(|e| count[*e] > 0).unwrap_or(7) as u8;
-        let voice = pixbots_audio::music::Voice::for_terrain(self.args.terrain.id());
+        let voice = pixbots_audio::music::Voice::for_terrain(self.args.table.terrain.id());
         self.audio.music(ctx, synergy, sn.game.wave.max(1), voice);
     }
 
@@ -285,16 +287,16 @@ impl App {
             if let Some(s) = sound {
                 self.audio.play(s);
             }
-            self.subtitle = Some((line.to_string(), 0.0));
+            self.hud.subtitle = Some((line.to_string(), 0.0));
             return;
         }
         if let Some(s) = sound {
             self.audio.play(s);
-            self.subtitle = Some((s.subtitle().to_string(), 0.0));
+            self.hud.subtitle = Some((s.subtitle().to_string(), 0.0));
         } else if matches!(e, CatEvent::TailHit { .. }) {
-            self.subtitle = Some(("[MAJOR TOM'S TAIL WHIPS IT AWAY]".to_string(), 0.0));
+            self.hud.subtitle = Some(("[MAJOR TOM'S TAIL WHIPS IT AWAY]".to_string(), 0.0));
         } else if matches!(e, CatEvent::Calmed { .. }) {
-            self.subtitle = Some(("[MAJOR TOM HAS HAD ENOUGH AND LEAVES]".to_string(), 0.0));
+            self.hud.subtitle = Some(("[MAJOR TOM HAS HAD ENOUGH AND LEAVES]".to_string(), 0.0));
         }
     }
 
@@ -307,20 +309,20 @@ impl App {
         if let Some(mut tel) = self.world.take_telemetry() {
             // a graded variant counts as its role for what the War Room learns
             for e in tel.enemies.iter_mut() {
-                if let Some(base) = self.roster.base_of.get(e.template as usize) {
+                if let Some(base) = self.foes.roster.base_of.get(e.template as usize) {
                     e.template = *base;
                 }
             }
             // (a Training lesson teaches the player, not the War Room: it learns nothing from it)
-            if let Some(wr) = self.warroom.as_mut().filter(|_| self.lesson.is_none()) {
+            if let Some(wr) = self.warroom.as_mut().filter(|_| self.school.lesson.is_none()) {
                 println!("{}", wr.after_wave(&tel));
-                self.toasts.push((wr.director.trainer_line(&tel).to_uppercase(), 2, 0.0));
+                self.hud.toasts.push((wr.director.trainer_line(&tel).to_uppercase(), 2, 0.0));
             }
             self.plan_armed = false;
         }
         // graded enemies are planned here even with no War Room (--no-learn): the plan is what says which bot has which components
-        let graded = self.wave_curve && !self.args.mythic_enemies; // full Mythic enemies are not graded up from Common
-        if self.tournament.is_some() {
+        let graded = self.wave_curve && !self.args.rules.mythic_enemies; // full Mythic enemies are not graded up from Common
+        if self.cup.run.is_some() {
             return; // the next wave is planned when the tournament is over, not during it
         }
         if self.warroom.is_none() && !graded {
@@ -331,56 +333,56 @@ impl App {
         if phase == pixbots_sim::Phase::Fighting {
             self.plan_armed = false;
             // the next wave is in a new stock band: route its roster now, on another thread, so the breather is not a freeze
-            let next_band = pixbots_build::enemygen::band_of((wave + 1).max(self.args.enemy_wave));
-            if self.args.packets && next_band != self.enemy_band && self.roster_job.as_ref().is_none_or(|(b, _)| *b != next_band) {
-                let (bonus, w, graded) = (self.args.enemy_bonus(), (wave + 1).max(self.args.enemy_wave), graded);
-                self.roster_job = Some((next_band, std::thread::spawn(move || enemies::Roster::load(bonus, true, w, graded))));
+            let next_band = pixbots_build::enemygen::band_of((wave + 1).max(self.args.foes.enemy_wave));
+            if self.args.rules.packets && next_band != self.foes.enemy_band && self.foes.roster_job.as_ref().is_none_or(|(b, _)| *b != next_band) {
+                let (bonus, w, graded) = (self.args.enemy_bonus(), (wave + 1).max(self.args.foes.enemy_wave), graded);
+                self.foes.roster_job = Some((next_band, std::thread::spawn(move || enemies::Roster::load(bonus, true, w, graded))));
             }
         } else if !self.plan_armed {
             let next = if phase == pixbots_sim::Phase::GameOver { 1 } else { wave + 1 };
-            let band = pixbots_build::enemygen::band_of(next.max(self.args.enemy_wave)); // --enemy-wave is a floor, for looking at late enemies
-            if self.args.packets && band != self.enemy_band {
+            let band = pixbots_build::enemygen::band_of(next.max(self.args.foes.enemy_wave)); // --enemy-wave is a floor, for looking at late enemies
+            if self.args.rules.packets && band != self.foes.enemy_band {
                 // a new band: the roster is routed again with this band's stock (between waves; it takes well under a second a bot)
                 let t0 = std::time::Instant::now();
-                let roster = match self.roster_job.take() {
+                let roster = match self.foes.roster_job.take() {
                     Some((b, job)) if b == band => {
-                        job.join().unwrap_or_else(|_| enemies::Roster::load(self.args.enemy_bonus(), true, next.max(self.args.enemy_wave), graded))
+                        job.join().unwrap_or_else(|_| enemies::Roster::load(self.args.enemy_bonus(), true, next.max(self.args.foes.enemy_wave), graded))
                     }
-                    _ => enemies::Roster::load(self.args.enemy_bonus(), true, next.max(self.args.enemy_wave), graded),
+                    _ => enemies::Roster::load(self.args.enemy_bonus(), true, next.max(self.args.foes.enemy_wave), graded),
                 };
                 if !roster.templates.is_empty() {
                     println!("[enemy] wave {next}: roster rebuilt for stock band {band} in {} ms", t0.elapsed().as_millis());
                     self.world.set_templates(roster.templates.clone());
-                    self.roster = roster;
-                    self.mesh_cache.clear();
+                    self.foes.roster = roster;
+                    self.wear.mesh_cache.clear();
                     for v in self.views.iter_mut().filter(|v| v.kind != 0) {
                         v.dirty = true;
                     }
                 }
-                self.enemy_band = band;
+                self.foes.enemy_band = band;
             }
             let base = if self.wave_curve {
-                ((self.args.difficulty.curve_in_wave(next) as f32 * masochism::level(self.args.masochism).enemy_count).round() as usize)
+                ((self.args.rules.difficulty.curve_in_wave(next) as f32 * masochism::level(self.args.rules.masochism).enemy_count).round() as usize)
                     .clamp(1, pixbots_sim::MAX_ENEMIES)
-            } else if self.args.enemies > 0 {
-                self.args.enemies
+            } else if self.args.foes.count > 0 {
+                self.args.foes.count
             } else {
-                self.args.difficulty.enemies_in_wave(next)
+                self.args.rules.difficulty.enemies_in_wave(next)
             };
-            let base_len = self.roster.base_len;
+            let base_len = self.foes.roster.base_len;
             let mut plan = match self.warroom.as_mut() {
                 Some(wr) => wr.plan_for(
                     next,
                     base,
                     pixbots_sim::MAX_ENEMIES,
-                    &self.roster.templates[..base_len],
-                    pixbots_director::exploit_for(enemies::lesson_tier(self.args.difficulty)),
+                    &self.foes.roster.templates[..base_len],
+                    pixbots_director::exploit_for(enemies::lesson_tier(self.args.rules.difficulty)),
                 ),
                 None => fallback_plan(next, base, base_len),
             };
             // a role that is not unlocked yet (docs/ACT1.md: one new role every second wave from 12) is played by the gunner
             for sq in plan.squads.iter_mut() {
-                if let Some(role) = self.roster.roles.get(sq.template as usize) {
+                if let Some(role) = self.foes.roster.roles.get(sq.template as usize) {
                     if !enemies::unlocked(role, next) {
                         sq.template = 1;
                     }
@@ -390,7 +392,7 @@ impl App {
                 "[warroom] wave {next}: {}",
                 plan.squads.iter().map(|s| format!("{}x type {} {}", s.count, s.template + 1, s.tactic.name().to_lowercase())).collect::<Vec<_>>().join(", ")
             );
-            if self.warroom.is_some() && self.tournament.is_none() {
+            if self.warroom.is_some() && self.cup.run.is_none() {
                 let tactics: Vec<pixbots_director::Tactic> = plan.squads.iter().map(|s| s.tactic).collect();
                 let top = self.warroom.as_ref().and_then(|w| w.director.model.top_style());
                 // a role sent because it has hurt you before is said first (the composition learning, out loud)
@@ -400,7 +402,8 @@ impl App {
                         .filter_map(|sq| wr.director.pool.get(sq.template, sq.tactic).map(|e| (sq.template, e.score, e.trials)))
                         .max_by(|a, b| a.1.total_cmp(&b.1))
                 });
-                let said = proven.and_then(|(t, score, trials)| self.roster.roles.get(t as usize).and_then(|r| self.chatter.proven_role(r, score, trials)));
+                let said =
+                    proven.and_then(|(t, score, trials)| self.foes.roster.roles.get(t as usize).and_then(|r| self.foes.chatter.proven_role(r, score, trials)));
                 // a squad on a genome that has proven itself against you says so (the evolution, out loud; every other wave at most)
                 let evolved = self.warroom.as_ref().filter(|_| next % 2 == 0).and_then(|wr| {
                     plan.squads
@@ -412,17 +415,17 @@ impl App {
                         .map(evolved_line)
                 });
                 if let Some(line) = said {
-                    self.subtitle = Some((line, -2.5));
+                    self.hud.subtitle = Some((line, -2.5));
                 } else if let Some(line) = evolved {
-                    self.subtitle = Some((line, -2.5));
-                } else if let Some(line) = self.chatter.wave_start(next, &tactics, top) {
-                    self.subtitle = Some((line, -2.5)); // a radio line stays up four and a half seconds
+                    self.hud.subtitle = Some((line, -2.5));
+                } else if let Some(line) = self.foes.chatter.wave_start(next, &tactics, top) {
+                    self.hud.subtitle = Some((line, -2.5)); // a radio line stays up four and a half seconds
                 }
             }
             if graded && !plan.squads.is_empty() {
                 // this wave's components: which bots carry upgraded parts, as templates of their own
                 let t0 = std::time::Instant::now();
-                let roster = self.roster.with_variants(next, &mut plan);
+                let roster = self.foes.roster.with_variants(next, &mut plan);
                 let variants = roster.templates.len() - roster.base_len;
                 println!(
                     "[enemy] wave {next}: {variants} graded variant(s) of grade {} in {} ms",
@@ -430,17 +433,17 @@ impl App {
                     t0.elapsed().as_millis()
                 );
                 self.world.set_templates(roster.templates.clone());
-                self.roster = roster;
-                self.mesh_cache.clear();
+                self.foes.roster = roster;
+                self.wear.mesh_cache.clear();
                 for v in self.views.iter_mut().filter(|v| v.kind != 0) {
                     v.dirty = true;
                 }
             }
-            if self.args.bosses && next % BOSS_EVERY == 0 && self.tournament.is_none() {
+            if self.args.rules.bosses && next % BOSS_EVERY == 0 && self.cup.run.is_none() {
                 self.add_boss(next, &mut plan);
             }
             // it comes on its wave, and again on a later one if it lived through it (the player extracted, or the wave ended another way)
-            if self.arch_enemy.as_ref().is_some_and(|n| n.due <= next && (n.on_table.is_none() || next > n.due)) && self.tournament.is_none() {
+            if self.foes.arch_enemy.as_ref().is_some_and(|n| n.due <= next && (n.on_table.is_none() || next > n.due)) && self.cup.run.is_none() {
                 self.add_arch_enemy(next, &mut plan);
             }
             self.field_lessons(next);
@@ -454,20 +457,20 @@ impl App {
     /// is used in a run, a toast says what it noticed and what they will do.
     fn field_lessons(&mut self, wave: u32) {
         let Some(wr) = self.warroom.as_mut() else { return };
-        if self.tournament.is_some() {
+        if self.cup.run.is_some() {
             return;
         }
-        let lessons = wr.director.profile.field(wave, enemies::lesson_tier(self.args.difficulty));
+        let lessons = wr.director.profile.field(wave, enemies::lesson_tier(self.args.rules.difficulty));
         if lessons.is_empty() {
             return;
         }
-        let mut templates = self.roster.templates.clone();
+        let mut templates = self.foes.roster.templates.clone();
         enemies::apply_lessons(&mut templates, &lessons);
         self.world.set_templates(templates);
         for l in &lessons {
             println!("[learn] wave {wave}: {} -> {} ({:.0}% sure)", l.noticed, l.answer, l.confidence * 100.0);
-            if self.lessons_told.insert(l.id) {
-                self.toasts.push((format!("THEY REMEMBER: {} - {}", l.noticed, l.answer), 2, 0.0));
+            if self.frank.lessons_told.insert(l.id) {
+                self.hud.toasts.push((format!("THEY REMEMBER: {} - {}", l.noticed, l.answer), 2, 0.0));
             }
         }
     }
@@ -480,7 +483,7 @@ impl App {
         let (solved, legal) = (v.solved, p.legal(&part).is_ok());
         if solved && legal && !*done {
             let msg = format!("SOLVED: {} TILE(S), PAR {par}{}", v.tiles_used, if v.tiles_used <= *par { " (PAR OR BETTER)" } else { "" });
-            self.toasts.push((msg, 2, 0.0));
+            self.hud.toasts.push((msg, 2, 0.0));
             if let Some(pz) = self.puzzle.as_mut() {
                 pz.2 = true;
             }
@@ -493,11 +496,11 @@ impl App {
 
     /// Training: count what the lesson asks for and check its goal; in a normal run, offer each new thing's lesson once (a toast).
     fn training_frame(&mut self) {
-        let Some(snap) = self.last_snap.as_ref() else { return };
+        let Some(snap) = self.link.last_snap.as_ref() else { return };
         let Some(me) = snap.mechs.first().copied() else { return };
-        if self.lesson.is_none() {
+        if self.school.lesson.is_none() {
             // first-time offers (never in the title, a tournament or a test of nothing)
-            if !self.game_enabled || self.newgame_open() || self.tournament.is_some() {
+            if !self.game_enabled || self.newgame_open() || self.cup.run.is_some() {
                 return;
             }
             let mut topics: Vec<&str> = Vec::new();
@@ -507,7 +510,7 @@ impl App {
             if !snap.statuses.is_empty() {
                 topics.push("status");
             }
-            if self.draft_offer.is_some() {
+            if self.draft.offer.is_some() {
                 topics.push("draft");
             }
             if !snap.clouds.is_empty() {
@@ -525,23 +528,23 @@ impl App {
             }
             // a DIY kit arrives (waves 100, 200 and 250): say so once, with where to find it
             if let Some(cap) = pixbots_build::diy::kit_for(snap.game.wave) {
-                if cap > self.diy_announced {
-                    self.diy_announced = cap;
-                    self.toasts.push((format!("{} UNLOCKED: BUILD IT YOURSELF (GARAGE, BUILD TOOLS)", pixbots_build::diy::kit_name(cap)), 1, 0.0));
+                if cap > self.studio.diy_announced {
+                    self.studio.diy_announced = cap;
+                    self.hud.toasts.push((format!("{} UNLOCKED: BUILD IT YOURSELF (GARAGE, BUILD TOOLS)", pixbots_build::diy::kit_name(cap)), 1, 0.0));
                 }
             }
             let mut changed = false;
             for t in topics {
-                if let Some(l) = self.course.lesson_for_topic(t) {
-                    if !self.train_progress.done.contains(&l.id) && self.train_progress.offer(t) {
-                        self.toasts.push((format!("NEW: {}. TRAINING HAS A LESSON ON IT (TITLE MENU)", l.title), 1, 0.0));
+                if let Some(l) = self.school.course.lesson_for_topic(t) {
+                    if !self.school.progress.done.contains(&l.id) && self.school.progress.offer(t) {
+                        self.hud.toasts.push((format!("NEW: {}. TRAINING HAS A LESSON ON IT (TITLE MENU)", l.title), 1, 0.0));
                         changed = true;
                     }
                 }
             }
             if changed {
                 if let Some(d) = warroom::data_dir() {
-                    self.train_progress.save(&d);
+                    self.school.progress.save(&d);
                 }
             }
             return;
@@ -550,18 +553,18 @@ impl App {
         let edits = self.session.as_ref().map_or(0, |s| s.editor.edits());
         // a quiet lesson (it asked for no enemies): stand them down and keep the wave open, so nothing interrupts it; the haul lesson
         // lays three tiles on the table ahead to walk over
-        if snap.game.phase == pixbots_sim::Phase::Fighting && !self.args.enemies_set && snap.game.enemies_left > 0 {
+        if snap.game.phase == pixbots_sim::Phase::Fighting && !self.args.foes.count_set && snap.game.enemies_left > 0 {
             self.world.quiet_lesson();
         }
-        if self.lesson_base.is_none() && self.lesson.as_ref().is_some_and(|l| l.lesson.goal.kind == "pickup") {
+        if self.school.lesson_base.is_none() && self.school.lesson.as_ref().is_some_and(|l| l.lesson.goal.kind == "pickup") {
             let (s, c) = me.torso_yaw.sin_cos();
             for (k, (kind, rarity)) in [("Amplifier", 1u8), ("Reflector", 2), ("Splitter", 1)].into_iter().enumerate() {
                 let d = 25.0 + 15.0 * k as f32;
                 self.world.place_pickup([me.pos[0] + s * d, 0.0, me.pos[2] - c * d], pixbots_sim::LootDrop::Tile(pixbots_sim::LootTile::new(kind, rarity)));
             }
         }
-        let snap = self.last_snap.as_ref().unwrap();
-        let base = self.lesson_base.get_or_insert_with(|| LessonBase {
+        let snap = self.link.last_snap.as_ref().unwrap();
+        let base = self.school.lesson_base.get_or_insert_with(|| LessonBase {
             kills: snap.game.kills,
             fire,
             edits,
@@ -571,7 +574,7 @@ impl App {
         if base.build.is_none() {
             base.build = self.session.as_ref().map(|s| s.editor.build.clone()); // the garage opened after the lesson began
         }
-        let mut sig = self.lesson.as_ref().map(|l| l.signals.clone()).unwrap_or_default();
+        let mut sig = self.school.lesson.as_ref().map(|l| l.signals.clone()).unwrap_or_default();
         let step = (me.pos[0] - base.last[0]).hypot(me.pos[2] - base.last[2]);
         if step < 30.0 {
             sig.walked += step;
@@ -598,35 +601,35 @@ impl App {
         sig.weak_hits += snap.crits.len() as u32;
         sig.smoked |= !snap.clouds.is_empty();
         sig.picked_up += snap.picked.len() as u32;
-        sig.drafted |= self.drafted;
+        sig.drafted |= self.draft.taken;
         sig.warroom |= self.warroom.as_ref().is_some_and(|w| w.open);
         sig.lanced |= !snap.lances.is_empty();
-        let Some(run) = self.lesson.as_mut() else { return };
+        let Some(run) = self.school.lesson.as_mut() else { return };
         run.signals = sig;
         if run.check() {
             let id = run.lesson.id.clone();
             println!("[training] lesson {id} done");
             self.audio.sfx(pixbots_audio::sfx::Sfx::WaveClear, 0.0, None);
             if let Some(d) = warroom::data_dir() {
-                if let Some((ch, reward)) = self.train_progress.finish(&self.course, &id) {
+                if let Some((ch, reward)) = self.school.progress.finish(&self.school.course, &id) {
                     self.paint.money = self.paint.money.saturating_add(reward);
                     save_paint(&self.paint);
-                    let name = self.course.chapters.iter().find(|c| c.n == ch).map_or(String::new(), |c| c.name.clone());
-                    self.toasts.push((format!("CHAPTER {ch} DONE: {name}. +{reward} PAINT MONEY"), 3, 0.0));
+                    let name = self.school.course.chapters.iter().find(|c| c.n == ch).map_or(String::new(), |c| c.name.clone());
+                    self.hud.toasts.push((format!("CHAPTER {ch} DONE: {name}. +{reward} PAINT MONEY"), 3, 0.0));
                 }
-                self.train_progress.save(&d);
+                self.school.progress.save(&d);
             }
         }
     }
 
     /// The lesson panel: who teaches, what to do, how far along, and what to press once it is done.
     fn lesson_hud(&self) -> Option<hud::LessonHud> {
-        let run = self.lesson.as_ref()?;
-        let key = |name: &str| scenario::action_named(name).and_then(|a| self.bindings.key_for(a)).map(menu::key_name);
+        let run = self.school.lesson.as_ref()?;
+        let key = |name: &str| scenario::action_named(name).and_then(|a| self.input.bindings.key_for(a)).map(menu::key_name);
         let lines: Vec<String> =
             if run.done { vec![training::with_keys(&run.lesson.done, &key)] } else { run.lesson.say.iter().map(|l| training::with_keys(l, &key)).collect() };
-        let last = self.course.next_after(&run.lesson.id).is_none();
-        let goal = if self.story_training && !run.done {
+        let last = self.school.course.next_after(&run.lesson.id).is_none();
+        let goal = if self.story.training && !run.done {
             format!("{}   (I: I KNOW THIS — SKIP)", training::goal_line(&run.lesson.goal, &run.signals))
         } else {
             training::goal_line(&run.lesson.goal, &run.signals)
@@ -650,42 +653,42 @@ impl App {
     /// Fire held two seconds in a fight and nothing of ours went out: log why (the sim's view and the app's), once until a shot goes out,
     /// and say it on screen. A bug report that cannot be reproduced gets its evidence here (2026-11-29).
     fn guns_silent_frame(&mut self, dt: f32) {
-        let Some(sn) = self.last_snap.as_ref() else { return };
+        let Some(sn) = self.link.last_snap.as_ref() else { return };
         let fighting = sn.game.phase == pixbots_sim::Phase::Fighting && !sn.mechs.first().is_some_and(|m| m.dead);
-        let held = self.held.held(Action::Fire1) || self.held.held(Action::Fire2);
+        let held = self.input.held.held(Action::Fire1) || self.input.held.held(Action::Fire2);
         if sn.fired.iter().any(|f| f.owner == 0) || !fighting || !held || self.menu.is_some() {
             if sn.fired.iter().any(|f| f.owner == 0) {
-                self.silent_told = false;
+                self.frank.silent_told = false;
             }
-            self.silent_for = 0.0;
+            self.frank.silent_for = 0.0;
             return;
         }
-        self.silent_for += dt.min(0.1);
-        if self.silent_for >= 2.0 && !self.silent_told {
-            self.silent_told = true;
+        self.frank.silent_for += dt.min(0.1);
+        if self.frank.silent_for >= 2.0 && !self.frank.silent_told {
+            self.frank.silent_told = true;
             let app = format!(
                 "in garage {}, cutscene {}, photo {}, freecam {}, cursor {}, lesson {}",
                 self.in_garage(),
-                self.cutscene.is_some(),
+                self.story.cutscene.is_some(),
                 self.photo.is_some(),
-                self.freecam,
-                self.cursor_mode,
-                self.lesson.is_some()
+                self.camera.freecam,
+                self.input.cursor_mode,
+                self.school.lesson.is_some()
             );
             let sim = self.world.guns_report();
             println!("[guns] fire held 2 s and nothing went out. sim: {sim}. app: {app}");
             let toast = self.world.guns_silent_hint().unwrap_or_else(|| "YOUR GUNS ARE NOT FIRING — PRESS TAB TO CHECK ENERGY ROUTING".to_string());
             if let Some(tr) = self.telemetry.as_mut() {
-                tr.log_event(self.run_time, "silent_gun_toast", &format!("\"msg\":\"{}\"", telemetry::Tracker::esc_str(&toast)));
+                tr.log_event(self.time.run_time, "silent_gun_toast", &format!("\"msg\":\"{}\"", telemetry::Tracker::esc_str(&toast)));
             }
-            self.toasts.push((toast, 1, 0.0));
+            self.hud.toasts.push((toast, 1, 0.0));
         }
     }
 
     fn window_sky(&self) -> scenery::WindowSky {
-        match &self.story {
+        match &self.story.book {
             Some((d, _)) => {
-                let l = d.window_at(self.story_wave.max(1));
+                let l = d.window_at(self.story.wave.max(1));
                 scenery::WindowSky { sky: l.sky, haze: l.haze, shutter: l.shutter, figure: l.figure, banner: l.banner }
             }
             None => scenery::WindowSky::DAY,
@@ -693,7 +696,7 @@ impl App {
     }
 
     fn sync_views(&mut self) {
-        let Some(snap) = self.last_snap.clone() else { return };
+        let Some(snap) = self.link.last_snap.clone() else { return };
         while self.views.len() < snap.mechs.len() {
             let m = &snap.mechs[self.views.len()];
             self.views.push(BotView { kind: m.kind, revision: m.revision, dead: HashSet::new(), gpu: None, dirty: true });
@@ -717,59 +720,63 @@ impl App {
                 v.dirty = true;
             }
         }
-        if self.mode_dirty {
-            self.mode_dirty = false;
+        if self.wear.mode_dirty {
+            self.wear.mode_dirty = false;
             for v in &mut self.views {
                 v.dirty = true;
             }
         }
-        let player_chassis = kitted(pixbots_build::Chassis::shaped(&self.args.shape, self.args.look), &self.kit_pick).with_palette(self.livery());
+        let player_chassis = kitted(pixbots_build::Chassis::shaped(&self.args.bot.shape, self.args.bot.look), &self.wear.kit_pick).with_palette(self.livery());
         let Some(g) = self.gl.as_ref() else { return };
         for v in self.views.iter_mut().filter(|v| v.dirty) {
             // an enemy wears the body kit of its role (a real run), or the --enemy-kit if one was given
             let chassis = if v.kind == 0 {
                 player_chassis.clone()
-            } else if let Some((kit, paint)) = self.lan_looks.get(&v.kind) {
+            } else if let Some((kit, paint)) = self.net.looks.get(&v.kind) {
                 // another LAN player: their own kit and paint
                 let c = kitted(pixbots_build::Chassis::standard(), kit);
                 match paint {
                     Some(p) => c.with_palette(*p),
                     None => c,
                 }
-            } else if let Some(l) = self.roster.look_of(v.kind as usize - 1) {
+            } else if let Some(l) = self.foes.roster.look_of(v.kind as usize - 1) {
                 // a named character: their own kit, its tier and their paint
                 let p = pixbots_build::Palette { primary: l.scheme[0], secondary: l.scheme[1], accent: l.scheme[2] };
                 kitted(pixbots_build::Chassis::standard(), &l.kit).with_palette(p)
             } else {
-                let role = self.roster.roles.get(v.kind as usize - 1).copied().unwrap_or("");
+                let role = self.foes.roster.roles.get(v.kind as usize - 1).copied().unwrap_or("");
                 kitted(
                     pixbots_build::Chassis::shaped(role_shape(role), pixbots_build::Look::Plain),
-                    &enemy_kit_for(self.args.enemy_kit.as_deref(), self.wave_curve, role),
+                    &enemy_kit_for(self.args.foes.enemy_kit.as_deref(), self.wave_curve, role),
                 )
             };
-            let build = if v.kind == 0 { self.build.as_ref() } else { self.roster.builds.get(v.kind as usize - 1) };
+            let build = if v.kind == 0 { self.build.as_ref() } else { self.foes.roster.builds.get(v.kind as usize - 1) };
             let Some(b) = build else {
                 v.dirty = false;
                 continue;
             };
-            let mut meshes = if v.dead.is_empty() || self.mode == pixbots_build::MeshMode::Slab {
+            let mut meshes = if v.dead.is_empty() || self.wear.mesh_mode == pixbots_build::MeshMode::Slab {
                 if v.kind != 0 {
-                    self.mesh_cache.entry((v.kind, self.mode as u8)).or_insert_with(|| pixbots_build::build_meshes(b, &chassis, self.mode)).clone()
+                    self.wear
+                        .mesh_cache
+                        .entry((v.kind, self.wear.mesh_mode as u8))
+                        .or_insert_with(|| pixbots_build::build_meshes(b, &chassis, self.wear.mesh_mode))
+                        .clone()
                 } else {
-                    pixbots_build::build_meshes(b, &chassis, self.mode)
+                    pixbots_build::build_meshes(b, &chassis, self.wear.mesh_mode)
                 }
             } else {
                 pixbots_build::build_meshes_masked(b, &chassis, &v.dead)
             };
             if v.kind == 0 {
-                self.sculpts.append_to_parts(&mut meshes);
+                self.studio.sculpts.append_to_parts(&mut meshes);
             }
             if let Ok(mut new_bot) = g.scene.upload_bot(&g.gl, &meshes) {
                 if v.kind == 0 {
                     // the player's bot rolls: its cubes and the flat plates they unroll into
                     let roll = pixbots_build::build_roll(b, &chassis);
                     let _ = g.scene.upload_roll(&g.gl, &mut new_bot, &roll);
-                    self.player_roll = Some(roll);
+                    self.flat.roll = Some(roll);
                 }
                 if let Some(old) = v.gpu.replace(new_bot) {
                     g.scene.free_bot(&g.gl, old);
@@ -781,50 +788,50 @@ impl App {
 
     /// The controls nobody finds by themselves, one after each wave won, each shown once ever.
     fn control_tips(&mut self) {
-        let Some(phase) = self.last_snap.as_ref().map(|s| s.game.phase) else { return };
-        if self.tip_phase.replace(phase) == Some(phase) || phase != pixbots_sim::Phase::Cleared || self.args.shot.is_some() {
+        let Some(phase) = self.link.last_snap.as_ref().map(|s| s.game.phase) else { return };
+        if self.frank.tip_phase.replace(phase) == Some(phase) || phase != pixbots_sim::Phase::Cleared || self.args.shots.shot.is_some() {
             return;
         }
         let Some(dir) = warroom::data_dir() else { return };
         let path = dir.join("tips.txt");
         let seen = std::fs::read_to_string(&path).unwrap_or_default();
-        let key = |a: Action| self.bindings.key_for(a).map(menu::key_name);
+        let key = |a: Action| self.input.bindings.key_for(a).map(menu::key_name);
         let next = CONTROL_TIPS.iter().filter(|t| !seen.lines().any(|l| l == t.0)).find_map(|t| match t.1 {
             None => Some((t.0, t.2.to_string())),
             Some(a) => key(a).map(|k| (t.0, format!("{k}: {}", t.2))),
         });
         let Some((id, text)) = next else { return };
-        self.toasts.push((text, 0, 0.0));
+        self.hud.toasts.push((text, 0, 0.0));
         let _ = std::fs::create_dir_all(&dir);
         let _ = std::fs::write(&path, format!("{seen}{id}\n"));
     }
 
     fn make_command(&mut self) -> PlayerCommand {
-        self.seq += 1;
+        self.link.seq += 1;
         if self.in_garage() {
             // Garage view: the bot stands still and the mouse orbits the camera.
-            if self.confirm_pulse.get() > 0 {
-                self.confirm_pulse.set(self.confirm_pulse.get() - 1);
+            if self.input.confirm_pulse.get() > 0 {
+                self.input.confirm_pulse.set(self.input.confirm_pulse.get() - 1);
             }
             // (the mouse in the garage is read every frame, in `garage_input`: the game is paused there and does not tick)
-            return PlayerCommand { player: 0, seq: self.seq, buttons: self.confirm_bits(), ..Default::default() };
+            return PlayerCommand { player: 0, seq: self.link.seq, buttons: self.confirm_bits(), ..Default::default() };
         }
-        let h = self.held;
-        if self.freecam {
+        let h = self.input.held;
+        if self.camera.freecam {
             // Mouse swings the camera; the torso keeps its heading. Movement keys still drive the bot.
-            self.cam_yaw += self.mouse_dx * 0.005;
-            self.cam_pitch = (self.cam_pitch - self.mouse_dy * 0.004).clamp(-0.2, 1.45);
-            self.mouse_dx = 0.0;
-            self.mouse_dy = 0.0;
+            self.camera.yaw += self.input.mouse_dx * 0.005;
+            self.camera.pitch = (self.camera.pitch - self.input.mouse_dy * 0.004).clamp(-0.2, 1.45);
+            self.input.mouse_dx = 0.0;
+            self.input.mouse_dy = 0.0;
         }
         let mut buttons = 0;
         if h.held(Action::Fire1) {
             buttons |= BTN_FIRE_1;
         }
-        if h.held(Action::Fire2) || self.tap_alpha > 0 {
+        if h.held(Action::Fire2) || self.input.tap_alpha > 0 {
             buttons |= BTN_FIRE_2;
         }
-        self.tap_alpha = self.tap_alpha.saturating_sub(1);
+        self.input.tap_alpha = self.input.tap_alpha.saturating_sub(1);
         if h.held(Action::GroupPrev) {
             buttons |= BTN_GROUP_PREV;
         }
@@ -855,29 +862,31 @@ impl App {
         if h.held(Action::UsePower) {
             buttons |= pixbots_sim::command::BTN_POWER;
         }
-        buttons |= std::mem::take(&mut self.shop_keys);
+        buttons |= std::mem::take(&mut self.input.shop_keys);
         if h.held(Action::NextPower) {
             buttons |= pixbots_sim::command::BTN_POWER_NEXT;
         }
-        if self.cruise {
+        if self.input.cruise {
             buttons |= pixbots_sim::command::BTN_CRUISE;
         }
         buttons |= self.confirm_bits();
-        let locked = self.torso_lock;
+        let locked = self.input.torso_lock;
         if locked {
             buttons |= pixbots_sim::command::BTN_TORSO_LOCK;
         }
-        let sens = self.sens * (1.0 - ZOOM_SENS_DROP * self.zoom);
-        let (mut torso, mut pitch) =
-            (if self.freecam || locked { 0 } else { mouse_to_torso(self.mouse_dx, sens) }, if self.freecam { 0 } else { mouse_to_torso(-self.mouse_dy, sens) });
-        if self.pending_pitch != 0 {
-            pitch = pitch.saturating_add(self.pending_pitch);
-            self.pending_pitch = 0;
+        let sens = self.input.sens * (1.0 - ZOOM_SENS_DROP * self.camera.zoom);
+        let (mut torso, mut pitch) = (
+            if self.camera.freecam || locked { 0 } else { mouse_to_torso(self.input.mouse_dx, sens) },
+            if self.camera.freecam { 0 } else { mouse_to_torso(-self.input.mouse_dy, sens) },
+        );
+        if self.input.pending_pitch != 0 {
+            pitch = pitch.saturating_add(self.input.pending_pitch);
+            self.input.pending_pitch = 0;
         }
-        if self.cursor_mode && !self.freecam && !self.in_garage() {
+        if self.input.cursor_mode && !self.camera.freecam && !self.in_garage() {
             // Free cursor: the world ray under the cursor gives the aim. Yaw is sent as an offset from the torso heading, pitch absolute.
-            if let (Some(g), Some(snap)) = (self.gl.as_ref(), self.last_snap.as_ref()) {
-                let c = [g.size.0 as f32 * 0.5 + self.cursor[0], g.size.1 as f32 * 0.5 + self.cursor[1]];
+            if let (Some(g), Some(snap)) = (self.gl.as_ref(), self.link.last_snap.as_ref()) {
+                let c = [g.size.0 as f32 * 0.5 + self.input.cursor[0], g.size.1 as f32 * 0.5 + self.input.cursor[1]];
                 let d = g.scene.cursor_dir(c, g.size);
                 if d != glam_zero() {
                     let torso_yaw = snap.mechs.first().map(|m| m.torso_yaw).unwrap_or(0.0);
@@ -895,19 +904,19 @@ impl App {
             }
         }
         // The camera's position relative to the bot (cm): aim rays start there, so the on-screen reticle and the shots agree.
-        let eye = match (self.gl.as_ref(), self.last_snap.as_ref().and_then(|s| s.mechs.first())) {
-            (Some(g), Some(m)) if !self.freecam && !self.in_garage() => {
+        let eye = match (self.gl.as_ref(), self.link.last_snap.as_ref().and_then(|s| s.mechs.first())) {
+            (Some(g), Some(m)) if !self.camera.freecam && !self.in_garage() => {
                 let e = g.scene.eye();
                 let cm = |v: f32| (v * 100.0).clamp(-32_000.0, 32_000.0) as i16;
                 [cm(e.x - m.pos[0]), cm(e.y - m.pos[1]), cm(e.z - m.pos[2])]
             }
             _ => [0; 3],
         };
-        self.mouse_dx = 0.0;
-        self.mouse_dy = 0.0;
+        self.input.mouse_dx = 0.0;
+        self.input.mouse_dy = 0.0;
         PlayerCommand {
             player: 0,
-            seq: self.seq,
+            seq: self.link.seq,
             throttle: h.axis(Action::Back, Action::Forward),
             // Torso lock swaps the pairs: A/D turn the whole bot and Q/E strafe (tank layout).
             strafe: if locked { h.axis(Action::TurnLegsLeft, Action::TurnLegsRight) } else { h.axis(Action::StrafeLeft, Action::StrafeRight) },
@@ -915,20 +924,20 @@ impl App {
             torso_turn: torso,
             torso_pitch: pitch,
             buttons,
-            weapon: std::mem::take(&mut self.weapon_req),
+            weapon: std::mem::take(&mut self.input.weapon_req),
             eye,
         }
     }
 
     pub(crate) fn finish(&mut self, el: &ActiveEventLoop) {
-        let secs = self.started.elapsed().as_secs_f32();
+        let secs = self.time.started.elapsed().as_secs_f32();
         if let Some(t) = self.telemetry.as_mut() {
             t.session_end(secs);
         }
         let renderer = self.gl.as_ref().map(|g| g.renderer.clone()).unwrap_or_default();
-        let json = self.stats.summary_json(&renderer, secs);
+        let json = self.time.stats.summary_json(&renderer, secs);
         println!("ROOM_SUMMARY {json}");
-        if let Some(path) = &self.args.report {
+        if let Some(path) = &self.args.bench.report {
             if let Err(e) = std::fs::write(path, &json) {
                 eprintln!("could not write report {path}: {e}");
             }
@@ -938,12 +947,12 @@ impl App {
     }
 
     pub(crate) fn frame(&mut self, el: &ActiveEventLoop) {
-        if self.needs_free_cursor() && self.captured {
+        if self.needs_free_cursor() && self.input.captured {
             self.set_capture(false);
         }
         self.first_garage_welcome();
         self.scenario_frame();
-        if let Some(keys) = self.args.new_game_keys.take() {
+        if let Some(keys) = self.args.screens.new_game_keys.take() {
             for tok in keys.split(',').map(str::trim) {
                 use winit::keyboard::KeyCode;
                 let code = match tok {
@@ -953,7 +962,7 @@ impl App {
                     "down" => KeyCode::ArrowDown,
                     "tab" => KeyCode::Tab,
                     "skip" => {
-                        self.cutscene = None;
+                        self.story.cutscene = None;
                         if let Some(n) = self.newgame.as_mut() {
                             n.intro_done();
                         }
@@ -968,15 +977,15 @@ impl App {
             }
         }
         let now = Instant::now();
-        let dt = now.duration_since(self.last);
+        let dt = now.duration_since(self.time.last);
         // footage: every frame is the same slice of game time, however long it took to draw (a slow renderer still makes smooth video)
-        let dt = self.args.fixed_fps.map_or(dt, |f| std::time::Duration::from_secs_f64(1.0 / f as f64));
-        self.clock += dt.as_secs_f32();
-        self.last = now;
-        self.stats.push_frame(dt.as_secs_f32() * 1000.0);
+        let dt = self.args.gfx.fixed_fps.map_or(dt, |f| std::time::Duration::from_secs_f64(1.0 / f as f64));
+        self.time.clock += dt.as_secs_f32();
+        self.time.last = now;
+        self.time.stats.push_frame(dt.as_secs_f32() * 1000.0);
         self.effects.update(dt.as_secs_f32().min(0.1));
         // masochism's ON A BUDGET: the garage keeps the bot within the coming wave's point budget
-        if masochism::level(self.args.masochism).budget {
+        if masochism::level(self.args.rules.masochism).budget {
             let next = self.world.director().wave + 1;
             if let Some(s) = self.session.as_mut() {
                 s.editor.budget = Some(pixbots_build::budget::budget(next));
@@ -984,44 +993,44 @@ impl App {
         }
         // The garage roll: plates roll up into the mech when the garage closes, and unroll when it opens (about 1.6 s).
         let (open, step) = (self.in_garage(), dt.as_secs_f32().min(0.1) / GARAGE_ROLL_SECONDS);
-        self.garage_u = match self.args.garage_u {
+        self.flat.unroll = match self.args.shots.garage_u {
             Some(u) => u,
-            None if self.flat2d => {
+            None if self.flat.on => {
                 if open {
                     1.0
                 } else {
                     0.0
                 }
             } // the flat screen needs no roll: it is up at once
-            None if open => (self.garage_u + step).min(1.0),
-            None => (self.garage_u - step).max(0.0),
+            None if open => (self.flat.unroll + step).min(1.0),
+            None => (self.flat.unroll - step).max(0.0),
         };
         // Frank: a tip when the situation changes (garage, wave cleared, death, losing the legs, the first nuke), and on request.
-        self.run_time += dt.as_secs_f32().min(0.1);
-        if let Some(n) = self.frank_note.as_mut() {
+        self.time.run_time += dt.as_secs_f32().min(0.1);
+        if let Some(n) = self.frank.note.as_mut() {
             n.1 += dt.as_secs_f32().min(0.1);
         }
-        if self.frank_note.as_ref().is_some_and(|n| n.1 > FRANK_NOTE_SECONDS) {
-            self.frank_note = None;
+        if self.frank.note.as_ref().is_some_and(|n| n.1 > FRANK_NOTE_SECONDS) {
+            self.frank.note = None;
         }
         // each time a wave ends: queue its story beat and pay the paint money (whether or not Frank is talking)
-        if let Some((phase, wave, auto)) = self.last_snap.as_ref().map(|sn| (sn.game.phase, sn.game.wave, sn.game.auto_next.is_some())) {
-            if self.frank_phase != Some(phase) {
+        if let Some((phase, wave, auto)) = self.link.last_snap.as_ref().map(|sn| (sn.game.phase, sn.game.wave, sn.game.auto_next.is_some())) {
+            if self.frank.phase != Some(phase) {
                 if phase == pixbots_sim::Phase::Cleared {
                     // the draft: three tiles to choose from (an unpicked one waits for this breather instead of being replaced)
-                    if self.args.draft && self.game_enabled && self.tournament.is_none() && self.draft_offer.is_none() && wave > 0 {
-                        self.draft_offer = Some((wave, draft::offer(self.draft_salt, wave)));
+                    if self.args.rules.draft && self.game_enabled && self.cup.run.is_none() && self.draft.offer.is_none() && wave > 0 {
+                        self.draft.offer = Some((wave, draft::offer(self.draft.salt, wave)));
                         if let Some(tr) = self.telemetry.as_mut() {
-                            tr.log_event(self.run_time, "draft_offer", &format!("\"wave\":{wave}"));
+                            tr.log_event(self.time.run_time, "draft_offer", &format!("\"wave\":{wave}"));
                         }
                         self.world.set_wave_hold(true);
                     }
-                    if let Some((data, state)) = self.story.as_mut() {
+                    if let Some((data, state)) = self.story.book.as_mut() {
                         state.on_wave_cleared(data, wave);
-                        self.story_wave = self.story_wave.max(wave);
+                        self.story.wave = self.story.wave.max(wave);
                     }
                     // (a Training lesson's waves pay nothing: the lessons pay by chapter)
-                    let (was_open, earned) = (self.paint.open, if self.lesson.is_none() { self.paint.on_wave_cleared(wave) } else { 0 });
+                    let (was_open, earned) = (self.paint.open, if self.school.lesson.is_none() { self.paint.on_wave_cleared(wave) } else { 0 });
                     save_paint(&self.paint);
                     println!(
                         "[paint] wave {} cleared: +{earned} money ({} in the wallet){}",
@@ -1030,69 +1039,75 @@ impl App {
                         if self.paint.open && !was_open { ", the paint shop is open" } else { "" }
                     );
                     // the run is saved at every wave cleared (not during a tournament: its matches are not waves of the run)
-                    if self.saves_runs() && self.tournament.is_none() {
+                    if self.saves_runs() && self.cup.run.is_none() {
                         match self.save_run(true, Some(runsave::AUTO)) {
                             Ok(w) => println!("[save] autosaved: LOAD picks up at wave {w}"),
                             Err(e) => eprintln!("[save] could not save the run: {e}"),
                         }
                     }
                 }
-                self.frank_phase_tag = Some(match phase {
+                self.frank.phase_tag = Some(match phase {
                     pixbots_sim::Phase::Ready => "first_garage",
                     pixbots_sim::Phase::Cleared if !auto => "garage_return",
                     pixbots_sim::Phase::GameOver => "after_death_core",
                     _ => "",
                 });
-                self.frank_phase = Some(phase);
+                self.frank.phase = Some(phase);
             }
         }
         // continuous waves: the story beat that would have played as the garage was left plays in the breather instead (a note, or a short scene that
         // holds the next wave back until it is over or skipped with Esc)
-        if let Some((wave, true)) = self.last_snap.as_ref().map(|s| (s.game.wave, s.game.phase == pixbots_sim::Phase::Cleared && s.game.auto_next.is_some())) {
-            if self.story_gate_wave != wave && self.cutscene.is_none() {
-                self.story_gate_wave = wave;
+        if let Some((wave, true)) =
+            self.link.last_snap.as_ref().map(|s| (s.game.wave, s.game.phase == pixbots_sim::Phase::Cleared && s.game.auto_next.is_some()))
+        {
+            if self.story.gate_wave != wave && self.story.cutscene.is_none() {
+                self.story.gate_wave = wave;
                 self.story_gate();
             }
         }
-        if let (Some(frank), Some(sn)) = (self.frank.as_mut(), self.last_snap.as_ref()) {
-            let mut tag: Option<&str> = self.frank_phase_tag.take().filter(|t| !t.is_empty());
+        if let (Some(frank), Some(sn)) = (self.frank.tips.as_mut(), self.link.last_snap.as_ref()) {
+            let mut tag: Option<&str> = self.frank.phase_tag.take().filter(|t| !t.is_empty());
             let m = &sn.mechs[0];
-            if m.toppled && !self.frank_toppled {
+            if m.toppled && !self.frank.toppled {
                 tag = Some("after_topple");
             }
-            self.frank_toppled = m.toppled;
-            if m.weapon == 3 && !self.frank_nuke_seen {
-                self.frank_nuke_seen = true;
+            self.frank.toppled = m.toppled;
+            if m.weapon == 3 && !self.frank.nuke_seen {
+                self.frank.nuke_seen = true;
                 tag = Some("first_nuke");
             }
             if let Some(tag) = tag {
-                if let Some(line) = frank.say(tag, self.run_time) {
-                    self.frank_note = Some((line.text, 0.0, line.topic));
+                if let Some(line) = frank.say(tag, self.time.run_time) {
+                    self.frank.note = Some((line.text, 0.0, line.topic));
                 }
             }
         }
         self.control_tips();
-        if let Some(z) = self.drive_zoom.step(dt.as_secs_f32()) {
+        if let Some(z) = self.camera.drive_zoom.step(dt.as_secs_f32()) {
             save_zoom(z);
         }
-        for t in self.toasts.iter_mut() {
+        for t in self.hud.toasts.iter_mut() {
             t.2 += dt.as_secs_f32();
         }
-        self.toasts.retain(|t| t.2 < 4.5);
+        self.hud.toasts.retain(|t| t.2 < 4.5);
         // the table wall's scrolling ad boards come on in the later waves of the story
         // (a tournament always has them, led by its league and sponsor)
-        let tour = self.tournament.as_ref().map(|r| r.info.number);
+        let tour = self.cup.run.as_ref().map(|r| r.info.number);
         let table = self.world.table_family();
         // (the wave on the table counts too: a run started at a later wave has its boards before its first clear)
-        let ad_wave = self.story_wave.max(self.last_snap.as_ref().map_or(0, |s| s.game.wave));
-        if ad_wave != self.ticker_wave || self.ticker_wave == u32::MAX || tour != self.ticker_tournament || Some(table) != self.ticker_table {
-            self.ticker_wave = ad_wave;
-            self.ticker_tournament = tour;
-            self.ticker_table = Some(table);
+        let ad_wave = self.story.wave.max(self.link.last_snap.as_ref().map_or(0, |s| s.game.wave));
+        if ad_wave != self.market.ticker_wave
+            || self.market.ticker_wave == u32::MAX
+            || tour != self.market.ticker_tournament
+            || Some(table) != self.market.ticker_table
+        {
+            self.market.ticker_wave = ad_wave;
+            self.market.ticker_tournament = tour;
+            self.market.ticker_table = Some(table);
             let stages = pixbots_build::tables::stages();
             let table_ads = stages.look(table).and_then(|l| l.ads.clone()).unwrap_or_default();
-            let mut lines = self.story.as_ref().and_then(|(d, _)| d.ticker_lines_with(ad_wave, &table_ads));
-            if let Some(run) = &self.tournament {
+            let mut lines = self.story.book.as_ref().and_then(|(d, _)| d.ticker_lines_with(ad_wave, &table_ads));
+            if let Some(run) = &self.cup.run {
                 // a tournament's boards are its sponsor's alone: the league, then the sponsor's name between each of its slogans
                 lines = Some(sponsor_boards(&pixbots_tournament::schedule::league_name(&run.info), run.info.sponsor, stages.sponsor_ads(run.info.sponsor)));
             }
@@ -1102,19 +1117,19 @@ impl App {
             }
         }
         if let Some(g) = self.gl.as_ref() {
-            let (tiles, parts) = self.last_snap.as_ref().map_or((0, 0), |s| s.haul);
+            let (tiles, parts) = self.link.last_snap.as_ref().map_or((0, 0), |s| s.haul);
             let mut debug = Vec::new();
-            if self.debug_open {
+            if self.debug.open {
                 use pixbots_sim::loot::{RARITY_NAMES, TILE_TYPES};
-                debug.push((format!("DEBUG LOOT   RARITY: {}", RARITY_NAMES[self.debug_sel.1 as usize].to_uppercase()), false));
+                debug.push((format!("DEBUG LOOT   RARITY: {}", RARITY_NAMES[self.debug.sel.1 as usize].to_uppercase()), false));
                 debug.push(("UP DOWN TILE   LEFT RIGHT RARITY".to_string(), false));
                 debug.push(("INSERT GRANT TILE   BACKSPACE GRANT PART".to_string(), false));
-                let maker = self.debug_part.0.map_or("ANY", |m| pixbots_build::partgen::MAKER_NAMES[m]).to_uppercase();
-                let slot = self.debug_part.1.map_or("ANY", |s| pixbots_sim::loot::slot_name(DEBUG_SLOTS[s % DEBUG_SLOTS.len()])).to_uppercase();
+                let maker = self.debug.part.0.map_or("ANY", |m| pixbots_build::partgen::MAKER_NAMES[m]).to_uppercase();
+                let slot = self.debug.part.1.map_or("ANY", |s| pixbots_sim::loot::slot_name(DEBUG_SLOTS[s % DEBUG_SLOTS.len()])).to_uppercase();
                 debug.push((format!("PAGE UP DOWN MAKER: {maker}   HOME END SLOT: {slot}"), false));
                 let n = TILE_TYPES.len();
                 for k in 0..9usize {
-                    let i = (self.debug_sel.0 + n + k - 4) % n;
+                    let i = (self.debug.sel.0 + n + k - 4) % n;
                     debug.push((TILE_TYPES[i].to_string(), k == 4));
                 }
             }
@@ -1128,7 +1143,7 @@ impl App {
                     let (active, mode) = self.world.fire_state(0);
                     let modes = self.world.group_modes(0);
                     let counts = self.world.group_counts(0);
-                    let key = |a: Action| self.bindings.key_for(a).map_or("-".to_string(), menu::key_name);
+                    let key = |a: Action| self.input.bindings.key_for(a).map_or("-".to_string(), menu::key_name);
                     let mut v = vec![
                         (format!("GROUP {}  {}", active + 1, mode.name()), true),
                         (format!("{} {} GROUP   {} MODE", key(Action::GroupPrev), key(Action::GroupNext), key(Action::FireMode)), false),
@@ -1155,11 +1170,11 @@ impl App {
                 }
             };
             g.scene.set_fire_groups(groups);
-            self.hit_t = (self.hit_t - dt.as_secs_f32()).max(0.0);
-            if self.hit_t <= 0.0 {
-                self.hit_kill = false;
+            self.hud.hit_t = (self.hud.hit_t - dt.as_secs_f32()).max(0.0);
+            if self.hud.hit_t <= 0.0 {
+                self.hud.hit_kill = false;
             }
-            g.scene.set_hit_marker(if self.hit_kill { (self.hit_t / 0.45).min(1.0) } else { (self.hit_t / 0.2).min(1.0) }, self.hit_kill);
+            g.scene.set_hit_marker(if self.hud.hit_kill { (self.hud.hit_t / 0.45).min(1.0) } else { (self.hud.hit_t / 0.2).min(1.0) }, self.hud.hit_kill);
             self.juice.frame(dt.as_secs_f32().min(0.1));
             // the crate reveal: each card's sound as it turns over, one per rarity tier
             for r in std::mem::take(&mut self.juice.reveal_sounds) {
@@ -1183,7 +1198,13 @@ impl App {
                 tally: self.juice.tally.as_ref().map(|t| ("HOW IT WENT".to_string(), t.lines())),
                 reveal: self.juice.tally.as_ref().map_or(Vec::new(), |t| t.shown_cards()),
                 bob: self.juice.bob(),
-                down: self.last_snap.as_ref().filter(|s| s.mechs.first().is_some_and(|m| m.dead)).map(|_| self.juice.hurt_report()).filter(|r| !r.is_empty()),
+                down: self
+                    .link
+                    .last_snap
+                    .as_ref()
+                    .filter(|s| s.mechs.first().is_some_and(|m| m.dead))
+                    .map(|_| self.juice.hurt_report())
+                    .filter(|r| !r.is_empty()),
                 boss: self.juice.boss.as_ref().map(|b| {
                     let card = if b.age < 0.3 {
                         b.age / 0.3
@@ -1196,27 +1217,27 @@ impl App {
                 }),
             });
             let controls_card = {
-                let fighting_w1 = self.last_snap.as_ref().is_some_and(|s| s.game.phase == pixbots_sim::Phase::Fighting && s.game.wave == 1);
+                let fighting_w1 = self.link.last_snap.as_ref().is_some_and(|s| s.game.phase == pixbots_sim::Phase::Fighting && s.game.wave == 1);
                 if fighting_w1 {
-                    if self.held.held(Action::Forward)
-                        || self.held.held(Action::Back)
-                        || self.held.held(Action::StrafeLeft)
-                        || self.held.held(Action::StrafeRight)
+                    if self.input.held.held(Action::Forward)
+                        || self.input.held.held(Action::Back)
+                        || self.input.held.held(Action::StrafeLeft)
+                        || self.input.held.held(Action::StrafeRight)
                     {
-                        self.controls_used[0] = true;
+                        self.school.controls_used[0] = true;
                     }
-                    if self.captured && (self.mouse_dx.abs() > 0.5 || self.mouse_dy.abs() > 0.5) {
-                        self.controls_used[1] = true;
+                    if self.input.captured && (self.input.mouse_dx.abs() > 0.5 || self.input.mouse_dy.abs() > 0.5) {
+                        self.school.controls_used[1] = true;
                     }
-                    if self.held.held(Action::Fire1) || self.held.held(Action::Fire2) {
-                        self.controls_used[2] = true;
+                    if self.input.held.held(Action::Fire1) || self.input.held.held(Action::Fire2) {
+                        self.school.controls_used[2] = true;
                     }
                     if self.in_garage() {
-                        self.controls_used[3] = true;
+                        self.school.controls_used[3] = true;
                     }
                 }
-                if fighting_w1 && !self.controls_card_hidden && !self.controls_used.iter().all(|&u| u) {
-                    let k = |a| self.bindings.key_for(a).map(menu::key_name).unwrap_or_else(|| "?".to_string());
+                if fighting_w1 && !self.school.controls_card_hidden && !self.school.controls_used.iter().all(|&u| u) {
+                    let k = |a| self.input.bindings.key_for(a).map(menu::key_name).unwrap_or_else(|| "?".to_string());
                     vec![
                         format!("MOVE: {}/{}  STRAFE: {}/{}", k(Action::Forward), k(Action::Back), k(Action::StrafeLeft), k(Action::StrafeRight)),
                         format!("TURN: {}/{}  AIM: MOUSE", k(Action::TurnLegsLeft), k(Action::TurnLegsRight)),
@@ -1229,105 +1250,107 @@ impl App {
             };
             g.scene.set_loot_ui(hud::LootHud {
                 haul: if tiles + parts > 0 || self.game_enabled { Some((tiles, parts)) } else { None },
-                toasts: self.toasts.clone(),
+                toasts: self.hud.toasts.clone(),
                 debug,
                 lesson: self.lesson_hud(),
-                draft: if self.draft_open() { self.draft_offer.as_ref().map(|d| draft::lines(&d.1)).unwrap_or_default() } else { Vec::new() },
+                draft: if self.draft_open() { self.draft.offer.as_ref().map(|d| draft::lines(&d.1)).unwrap_or_default() } else { Vec::new() },
                 controls_card,
             });
-            let alpha = self.frank_note.as_ref().map(|n| (((FRANK_NOTE_SECONDS - n.1) / 1.5).clamp(0.0, 1.0), n.0.clone()));
+            let alpha = self.frank.note.as_ref().map(|n| (((FRANK_NOTE_SECONDS - n.1) / 1.5).clamp(0.0, 1.0), n.0.clone()));
             g.scene.set_note(alpha.map(|(a, t)| (t, a)));
         }
         // A cutscene runs on its own clock; a click advances it, and it ends back in the garage.
-        let click = std::mem::take(&mut self.cutscene_click);
-        if let Some(cs) = self.cutscene.as_mut() {
+        let click = std::mem::take(&mut self.story.cutscene_click);
+        if let Some(cs) = self.story.cutscene.as_mut() {
             cs.update(dt.as_secs_f32().min(0.1), click);
             if cs.done {
-                self.cutscene = None;
+                self.story.cutscene = None;
                 if let Some(n) = self.newgame.as_mut() {
                     n.intro_done(); // Frank has had his say: on to the pick
                 }
             }
         }
         // Smooth zoom toward the target (about 0.1 s).
-        let target = if self.zoom_held { 1.0 } else { 0.0 };
-        self.zoom += (target - self.zoom) * (dt.as_secs_f32() * 14.0).min(1.0);
-        self.stats.maybe_canary();
+        let target = if self.camera.zoom_held { 1.0 } else { 0.0 };
+        self.camera.zoom += (target - self.camera.zoom) * (dt.as_secs_f32() * 14.0).min(1.0);
+        self.time.stats.maybe_canary();
 
         // Fixed-step sim, driven through the local transport (same path a network host would use).
         // the garage open (Tab) stops the game: in the middle of a wave nothing shoots at you while you look at the build, and in the 5 s breather the countdown to
         // the next wave waits, so a wave never starts under an open garage
-        let story_pause = self.last_snap.as_ref().is_some_and(|s| sim_paused(self.garage, self.cutscene.is_some(), s.game.phase, s.game.auto_next.is_some()));
+        let story_pause =
+            self.link.last_snap.as_ref().is_some_and(|s| sim_paused(self.garage, self.story.cutscene.is_some(), s.game.phase, s.game.auto_next.is_some()));
         self.pad_frame();
         // any garage stops the game, the one between waves too (the user, 2026-11-27: "if the simulation could just pause while I'm in the garage"):
         // only a press of Start (Enter, or the garage's button) runs it, so that press reaches the table and the next wave begins
-        let starting = self.held.held(Action::Confirm) || self.confirm_pulse.get() > 0;
-        let garage_pause = self.in_garage() && self.tournament.is_none() && !starting;
-        if (self.menu.is_none() && !self.newgame_open() && !story_pause && !garage_pause && self.photo.is_none()) || self.last_snap.is_none() {
-            self.acc += dt.as_secs_f64().min(0.25);
+        let starting = self.input.held.held(Action::Confirm) || self.input.confirm_pulse.get() > 0;
+        let garage_pause = self.in_garage() && self.cup.run.is_none() && !starting;
+        if (self.menu.is_none() && !self.newgame_open() && !story_pause && !garage_pause && self.photo.is_none()) || self.link.last_snap.is_none() {
+            self.time.acc += dt.as_secs_f64().min(0.25);
         } else {
-            self.acc = 0.0; // the pause menu: the game stands still
+            self.time.acc = 0.0; // the pause menu: the game stands still
         }
         // debug grants (F4 panel) land at once, paused or not: they used to wait for a sim tick, and the garage now stops the sim, so a tile or
         // part granted in the garage never arrived (2026-11-28)
-        for d in std::mem::take(&mut self.debug_grants) {
+        for d in std::mem::take(&mut self.debug.grants) {
             self.world.debug_grant(d);
         }
         let step = 1.0 / TICK_HZ as f64;
-        if self.game_mode.is_none() && self.args.mode.is_some() && !self.args.host && self.args.connect.is_none() {
+        if self.net.game_mode.is_none() && self.args.run.mode.is_some() && !self.args.lan.host && self.args.lan.connect.is_none() {
             if let Some(build) = self.build.clone() {
-                let slug = self.args.mode.clone().unwrap_or_default();
-                let seed = self.args.seed.unwrap_or_else(|| std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.as_secs()));
+                let slug = self.args.run.mode.clone().unwrap_or_default();
+                let seed = self.args.run.seed.unwrap_or_else(|| std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.as_secs()));
                 match modes::ModePlay::new(&slug, build, seed) {
-                    Some(m) => self.game_mode = Some(m),
+                    Some(m) => self.net.game_mode = Some(m),
                     None => {
-                        self.toasts.push((format!("THERE IS NO GAME MODE CALLED {}", slug.to_uppercase()), 3, 0.0));
-                        self.args.mode = None;
+                        self.hud.toasts.push((format!("THERE IS NO GAME MODE CALLED {}", slug.to_uppercase()), 3, 0.0));
+                        self.args.run.mode = None;
                     }
                 }
-                self.roster.builds.truncate(self.roster.base_len);
+                self.foes.roster.builds.truncate(self.foes.roster.base_len);
                 self.close_garage();
             }
         }
         // a LAN match: the server keeps time, so every tick that has arrived runs now (no pause, garage or hit-stop: the world is shared)
         self.lan_frame();
-        let lan_you = self.lan.as_ref().and_then(|l| l.you);
+        let lan_you = self.net.lan.as_ref().and_then(|l| l.you);
         if lan_you.is_some() {
-            self.acc = self.lan.as_ref().map_or(0, |l| l.waiting_ticks()) as f64 * step + step * 0.5;
+            self.time.acc = self.net.lan.as_ref().map_or(0, |l| l.waiting_ticks()) as f64 * step + step * 0.5;
         }
-        while self.acc >= step {
+        while self.time.acc >= step {
             // hit-stop (feel.rs): the world holds still for a few frames after a kill; it runs on after, nothing is lost
-            if self.juice.hitstop > 0 && lan_you.is_none() && self.game_mode.is_none() {
+            if self.juice.hitstop > 0 && lan_you.is_none() && self.net.game_mode.is_none() {
                 self.juice.hitstop -= 1;
-                self.acc -= step;
+                self.time.acc -= step;
                 continue;
             }
             let c = self.make_command();
-            self.client.send_command(c);
-            self.cmd_buf.clear();
-            self.server.drain_commands(&mut self.cmd_buf);
+            self.link.client.send_command(c);
+            self.link.cmd_buf.clear();
+            self.link.server.drain_commands(&mut self.link.cmd_buf);
             if self.autopilot {
                 // the AI flies the player's bot (scripted footage): its commands must not be overridden by an idle keyboard's
-                self.cmd_buf.retain(|c| c.player != 0 || c.buttons & pixbots_sim::command::BTN_CONFIRM != 0);
+                self.link.cmd_buf.retain(|c| c.player != 0 || c.buttons & pixbots_sim::command::BTN_CONFIRM != 0);
             }
             let t0 = Instant::now();
             // a LAN match runs its own world (lan.rs); the game's own stands still meanwhile
-            let lan_snap = if lan_you.is_some() { self.lan.as_mut().and_then(|l| l.run_tick(c, &mut self.lan_kinds, &mut self.roster.builds)) } else { None };
+            let lan_snap =
+                if lan_you.is_some() { self.net.lan.as_mut().and_then(|l| l.run_tick(c, &mut self.net.kinds, &mut self.foes.roster.builds)) } else { None };
             if lan_you.is_some() && lan_snap.is_none() {
-                self.acc -= step;
+                self.time.acc -= step;
                 continue;
             }
-            let lan_snap = match self.game_mode.as_mut() {
+            let lan_snap = match self.net.game_mode.as_mut() {
                 Some(m) => {
-                    let told = m.step(c, &mut self.roster.builds);
-                    self.toasts.extend(told.toasts.into_iter().map(|t| (t, 2, 0.0)));
+                    let told = m.step(c, &mut self.foes.roster.builds);
+                    self.hud.toasts.extend(told.toasts.into_iter().map(|t| (t, 2, 0.0)));
                     if let Some(g) = self.gl.as_ref() {
                         *g.scene.banner.borrow_mut() = told.banner;
                     }
                     Some(told.snap)
                 }
                 None => {
-                    if let (Some(l), Some(g)) = (self.lan.as_ref(), self.gl.as_ref()) {
+                    if let (Some(l), Some(g)) = (self.net.lan.as_ref(), self.gl.as_ref()) {
                         *g.scene.banner.borrow_mut() = l.banner();
                     }
                     lan_snap
@@ -1335,7 +1358,7 @@ impl App {
             };
             if lan_snap.is_none() {
                 self.world.set_damage_cap(self.feel[menu::DAMAGE_CAP]);
-                self.world.tick(&self.cmd_buf);
+                self.world.tick(&self.link.cmd_buf);
             }
             for e in self.world.cat_events().to_vec() {
                 self.on_cat_event(e);
@@ -1343,43 +1366,47 @@ impl App {
             if let Some(r) = self.world.take_rescue() {
                 // the safety net lifted a pinned player out: say so, and log what the bot and its surroundings were (so the cause can be found)
                 println!("[stuck] held {:.0} s trying to move at ({:.0}, {:.0}); lifted to ({:.0}, {:.0}). toppled={} frozen={} legs={:.2}/{:.2} enemies within 20 m={} pillar within 12 m={}", pixbots_sim::world::STUCK_SECONDS, r.from[0], r.from[2], r.to[0], r.to[2], r.toppled, r.frozen, r.regions[4], r.regions[5], r.enemies_within_20, r.pillar_within_12);
-                self.toasts.push(("STUCK: LIFTED OUT".to_string(), 2, 0.0));
+                self.hud.toasts.push(("STUCK: LIFTED OUT".to_string(), 2, 0.0));
             }
-            self.stats.push_tick(t0.elapsed().as_secs_f32() * 1000.0);
-            if self.args.cat_now && !self.cat_shown && self.world.mechs().len() > 1 {
-                self.cat_shown = true;
+            self.time.stats.push_tick(t0.elapsed().as_secs_f32() * 1000.0);
+            if self.args.cat.now && !self.frank.cat_shown && self.world.mechs().len() > 1 {
+                self.frank.cat_shown = true;
                 let p = self.world.mechs()[0].pos;
-                self.world.debug_cat_visit([p[0] + 60.0, p[2] - 80.0], self.args.cat_skip);
-                if self.args.cat_angry {
+                self.world.debug_cat_visit([p[0] + 60.0, p[2] - 80.0], self.args.cat.skip);
+                if self.args.cat.angry {
                     self.world.debug_cat_hostile();
                 }
-                if let Some(secs) = self.args.cat_play {
+                if let Some(secs) = self.args.cat.play {
                     self.world.debug_cat_play(1, secs);
                 }
             }
-            if self.args.loot_demo && !self.topple_done && self.world.mechs().len() > 3 {
+            if self.args.bot.loot_demo && !self.shoot.topple_done && self.world.mechs().len() > 3 {
                 // debug: destroy the wave at once to show the drops, and open the grant panel with a few items already granted
                 self.world.debug_kill_enemies();
-                self.debug_open = true;
+                self.debug.open = true;
                 for (t, r) in [("Amplifier", 3u8), ("Splitter", 1), ("Shield Generator", 4)] {
                     self.world.debug_grant(pixbots_sim::LootDrop::Tile(pixbots_sim::LootTile::new(t, r)));
                 }
-                self.topple_done = true;
+                self.shoot.topple_done = true;
             }
-            if self.args.topple && !self.topple_done && self.world.mechs().len() > 3 {
+            if self.args.shots.topple && !self.shoot.topple_done && self.world.mechs().len() > 3 {
                 // debug: cut the spine of every enemy once the wave has spawned
                 for j in 1..self.world.mechs().len() {
                     self.world.debug_cut_spine(j);
                 }
-                self.topple_done = true;
+                self.shoot.topple_done = true;
             }
             let snap = lan_snap.unwrap_or_else(|| self.world.snapshot());
             for d in &snap.picked {
                 match d {
                     pixbots_sim::LootDrop::Tile(t) if pixbots_sim::loot::is_plumbing(&t.tile_type) => {
-                        self.toasts.push((format!("+{} SCRAP ({})", pixbots_sim::world::scrap_value(t.rarity), t.tile_type.to_uppercase()), d.rarity(), 0.0));
+                        self.hud.toasts.push((
+                            format!("+{} SCRAP ({})", pixbots_sim::world::scrap_value(t.rarity), t.tile_type.to_uppercase()),
+                            d.rarity(),
+                            0.0,
+                        ));
                     }
-                    _ => self.toasts.push((d.label(), d.rarity(), 0.0)),
+                    _ => self.hud.toasts.push((d.label(), d.rarity(), 0.0)),
                 }
             }
             for e in &snap.powers.events {
@@ -1390,23 +1417,23 @@ impl App {
                     P::Full(k) => (format!("POWER-UP SLOTS FULL: USE ONE (G) TO TAKE THE {}", k.name()), 1),
                     P::Expired(n) => (format!("{n} POWER-UP{} UNUSED: GONE WITH THE BLOCK", if *n == 1 { "" } else { "S" }), 1),
                 };
-                self.toasts.push((text, tier, 0.0));
+                self.hud.toasts.push((text, tier, 0.0));
             }
-            if self.toasts.len() > 6 {
-                let n = self.toasts.len() - 6;
-                self.toasts.drain(..n);
+            if self.hud.toasts.len() > 6 {
+                let n = self.hud.toasts.len() - 6;
+                self.hud.toasts.drain(..n);
             }
-            if snap.cat.is_some() && !self.cat_seen {
-                self.toasts.push(("MAJOR TOM IS ON THE TABLE".to_string(), 3, 0.0));
+            if snap.cat.is_some() && !self.frank.cat_seen {
+                self.hud.toasts.push(("MAJOR TOM IS ON THE TABLE".to_string(), 3, 0.0));
             }
             if let Some(c) = &snap.cat {
                 if std::env::var("CATDBG").is_ok() && snap.tick % 30 == 0 {
                     println!("[cat] tick {} phase {:?} t {:.2}", snap.tick, c.phase, c.t);
                 }
             }
-            self.cat_seen = snap.cat.is_some();
+            self.frank.cat_seen = snap.cat.is_some();
             if snap.cat_events.iter().any(|e| matches!(e, pixbots_sim::cat::CatEvent::Petted)) {
-                self.toasts.push(("MAJOR TOM APPROVES. LUCKY FIND.".to_string(), 3, 0.0));
+                self.hud.toasts.push(("MAJOR TOM APPROVES. LUCKY FIND.".to_string(), 3, 0.0));
             }
             self.effects.ingest(&snap);
             let bosses: Vec<bool> =
@@ -1425,12 +1452,12 @@ impl App {
                     v.dirty = true;
                 }
             }
-            self.server.send_snapshot(snap);
-            self.acc -= step;
+            self.link.server.send_snapshot(snap);
+            self.time.acc -= step;
         }
         // Keep the newest snapshot: frames that run between sim ticks must still draw the scene.
-        if let Some(n) = self.client.latest_snapshot() {
-            self.last_snap = Some(n);
+        if let Some(n) = self.link.client.latest_snapshot() {
+            self.link.last_snap = Some(n);
         }
         self.telemetry_frame();
         self.arch_enemy_frame();
@@ -1438,86 +1465,86 @@ impl App {
         self.puzzle_frame();
         self.training_frame();
         if let Some(g) = &self.gl {
-            let px = [g.size.0 as f32 * 0.5 + self.garage_cursor[0], g.size.1 as f32 * 0.5 + self.garage_cursor[1]];
-            if let Some(b) = self.builder.as_mut() {
+            let px = [g.size.0 as f32 * 0.5 + self.flat.cursor[0], g.size.1 as f32 * 0.5 + self.flat.cursor[1]];
+            if let Some(b) = self.studio.builder.as_mut() {
                 b.pick(px, g.size);
                 g.scene.set_builder(Some(b.frame()));
             }
-            let (ctrl_down, shift_down) = (self.ctrl_down, self.shift_down);
-            if let Some(sc) = self.sculptor.as_mut() {
-                if self.sculpt_dragging {
-                    sc.stroke(self.mouse_px, g.size, ctrl_down, shift_down);
+            let (ctrl_down, shift_down) = (self.input.ctrl_down, self.input.shift_down);
+            if let Some(sc) = self.studio.sculptor.as_mut() {
+                if self.studio.dragging {
+                    sc.stroke(self.input.mouse_px, g.size, ctrl_down, shift_down);
                 } else {
-                    sc.pick(self.mouse_px, g.size);
+                    sc.pick(self.input.mouse_px, g.size);
                 }
                 g.scene.set_sculpt(Some(sc.frame()));
             }
-            g.scene.set_paint_bench(self.paint_shop_open.then(|| self.paint_shop_lines()));
+            g.scene.set_paint_bench(self.studio.paint_shop_open.then(|| self.paint_shop_lines()));
         }
         self.guns_silent_frame(dt.as_secs_f32());
         self.music_frame();
 
-        let snap = self.last_snap.clone();
+        let snap = self.link.last_snap.clone();
 
         self.learn_frame(dt.as_secs_f32());
         // the enemy radio is planned with the wave, while you are still in the garage: it keys up when the fight starts, not over the toolbar
         let fighting = snap.as_ref().is_some_and(|s| s.game.phase == pixbots_sim::Phase::Fighting);
-        let radio_waits = !fighting && self.subtitle.as_ref().is_some_and(|(t, _)| t.starts_with("ENEMY RADIO"));
-        if let Some((_, age)) = self.subtitle.as_mut().filter(|_| !radio_waits) {
+        let radio_waits = !fighting && self.hud.subtitle.as_ref().is_some_and(|(t, _)| t.starts_with("ENEMY RADIO"));
+        if let Some((_, age)) = self.hud.subtitle.as_mut().filter(|_| !radio_waits) {
             *age += dt.as_secs_f32();
         }
-        self.chatter.frame(dt.as_secs_f32());
+        self.foes.chatter.frame(dt.as_secs_f32());
         if self.in_garage() && self.photo.is_none() {
             self.garage_input((dt.as_secs_f32() * 60.0).min(6.0));
         }
         if let Some(p) = self.photo.as_mut() {
             // only a captured mouse swings it (raw motion arrives even when the window is not in front); A D Q E work either way
-            if self.captured {
-                p.mouse(self.mouse_dx, self.mouse_dy);
+            if self.input.captured {
+                p.mouse(self.input.mouse_dx, self.input.mouse_dy);
             }
             p.frame(dt.as_secs_f32());
-            self.mouse_dx = 0.0;
-            self.mouse_dy = 0.0;
+            self.input.mouse_dx = 0.0;
+            self.input.mouse_dy = 0.0;
         }
-        if self.args.carrier_mode && self.world.rts_pilot().is_none() {
-            let spd = self.rts_zoom * 0.75 * dt.as_secs_f32();
-            if self.rts_pan_keys[0] {
-                self.rts_pan[1] -= spd;
+        if self.args.rules.carrier_mode && self.world.rts_pilot().is_none() {
+            let spd = self.command.zoom * 0.75 * dt.as_secs_f32();
+            if self.command.pan_keys[0] {
+                self.command.pan[1] -= spd;
             }
-            if self.rts_pan_keys[1] {
-                self.rts_pan[1] += spd;
+            if self.command.pan_keys[1] {
+                self.command.pan[1] += spd;
             }
-            if self.rts_pan_keys[2] {
-                self.rts_pan[0] -= spd;
+            if self.command.pan_keys[2] {
+                self.command.pan[0] -= spd;
             }
-            if self.rts_pan_keys[3] {
-                self.rts_pan[0] += spd;
+            if self.command.pan_keys[3] {
+                self.command.pan[0] += spd;
             }
             if let Some(size) =
-                self.gl.as_ref().map(|g| g.size).filter(|_| self.cursor_inside && !self.in_garage() && self.menu.is_none() && !self.carrier_setup_open)
+                self.gl.as_ref().map(|g| g.size).filter(|_| self.input.cursor_inside && !self.in_garage() && self.menu.is_none() && !self.bay.setup_open)
             {
-                let [x, y] = edge_scroll(self.mouse_px, size);
-                self.rts_pan = [self.rts_pan[0] + x * spd, self.rts_pan[1] + y * spd];
+                let [x, y] = edge_scroll(self.input.mouse_px, size);
+                self.command.pan = [self.command.pan[0] + x * spd, self.command.pan[1] + y * spd];
             }
-            if let Some(half) = self.last_snap.as_ref().map(|s| s.extents) {
-                self.rts_pan = [self.rts_pan[0].clamp(-half[0], half[0]), self.rts_pan[1].clamp(-half[1], half[1])];
+            if let Some(half) = self.link.last_snap.as_ref().map(|s| s.extents) {
+                self.command.pan = [self.command.pan[0].clamp(-half[0], half[0]), self.command.pan[1].clamp(-half[1], half[1])];
             }
         }
-        if self.subtitle.as_ref().is_some_and(|(_, a)| *a > 2.0) {
-            self.subtitle = None;
+        if self.hud.subtitle.as_ref().is_some_and(|(_, a)| *a > 2.0) {
+            self.hud.subtitle = None;
         }
         if let Some(g) = &self.gl {
-            g.scene.set_packet_mode(self.args.packets);
+            g.scene.set_packet_mode(self.args.rules.packets);
             g.scene.set_hint_keys(
                 [Action::UsePower, Action::NextPower, Action::DroneOrders, Action::Cloak, Action::Smoke, Action::HealPulse]
-                    .map(|a| self.bindings.key_for(a).map_or("-".to_string(), menu::key_name)),
+                    .map(|a| self.input.bindings.key_for(a).map_or("-".to_string(), menu::key_name)),
             );
             let (theme, room) = self.look();
             g.scene.set_look(theme, room); // the table changes with the waves and for tournaments
             g.scene.set_shelves(self.shop_levels());
-            g.scene.set_lineup(self.args.lineup, self.args.orbit);
-            let hostile = self.last_snap.as_ref().and_then(|s| s.cat).is_some_and(|c| c.phase == pixbots_sim::cat::Phase::Hostile);
-            g.scene.set_subtitle(match (&self.subtitle, hostile) {
+            g.scene.set_lineup(self.args.shots.lineup, self.args.shots.orbit);
+            let hostile = self.link.last_snap.as_ref().and_then(|s| s.cat).is_some_and(|c| c.phase == pixbots_sim::cat::Phase::Hostile);
+            g.scene.set_subtitle(match (&self.hud.subtitle, hostile) {
                 _ if self.photo.is_some() => self.photo.as_ref().filter(|p| !p.want).map(|p| p.hint()),
                 (Some(_), _) if radio_waits => None,
                 (Some((t, _)), _) => Some(t.clone()),
@@ -1529,8 +1556,8 @@ impl App {
         self.garage_editor_frame(dt.as_secs_f32());
         self.sync_views();
         // The flat garage screen: laid out for this window and cursor, the hex under the cursor described.
-        self.flat_layout = None;
-        if let (true, Some(g), Some(s)) = (self.flat2d && self.editing(), self.gl.as_ref(), self.session.as_ref()) {
+        self.flat.layout = None;
+        if let (true, Some(g), Some(s)) = (self.flat.on && self.editing(), self.gl.as_ref(), self.session.as_ref()) {
             // laid out where the HUD draws it: in the scaled-down HUD space (hud::logical_size), the cursor too
             let (lw, lh, _) = hud::logical_size(g.size.0 as f32, g.size.1 as f32);
             let size = (lw, lh);
@@ -1558,9 +1585,9 @@ impl App {
                 Some((pixbots_sim::Phase::Ready, wv)) => format!("START WAVE {}", wv + 1),
                 _ => "START WAVE 1".to_string(),
             };
-            let start = if self.carrier_editing_slot.is_some() { "SAVE & BACK".to_string() } else { start };
+            let start = if self.bay.editing_slot.is_some() { "SAVE & BACK".to_string() } else { start };
             let weapon_list: Vec<(String, u8)> = Self::weapon_rows(s);
-            let drag = match self.flat_drag {
+            let drag = match self.flat.drag {
                 Some(FlatDrag::Row(_)) => s.selected(self.world.haul()).map(|t| t.tile_type.to_uppercase()),
                 Some(FlatDrag::Hex(t)) => s.tile_at(t).map(|t| t.tile_type.to_uppercase()),
                 Some(FlatDrag::Weapon(i)) => weapon_list.get(i).map(|w| w.0.clone()),
@@ -1568,7 +1595,7 @@ impl App {
                 None => s.held_link.as_ref().map(|(_, _, t)| t.tile_type.to_uppercase()),
             };
             let mut parts_sell: Vec<Option<String>> = Vec::new();
-            let parts = self.flat_parts.as_ref().map(|lib| {
+            let parts = self.flat.parts.as_ref().map(|lib| {
                 let fits: Vec<&PartChoice> = lib.iter().filter(|c| c.part.slot == s.tab).collect();
                 let title = format!("PARTS FOR {}   WALLET {} MONEY", flat::slot_label(s.tab), self.paint.money);
                 let rows: Vec<String> = fits.iter().take(11).map(|c| c.label.clone()).collect();
@@ -1581,7 +1608,7 @@ impl App {
                         let wearing = worn.as_ref().is_some_and(|w| same_part(w, &c.part));
                         match (&c.found, &c.shop) {
                             (Some(d), _) => Some(if wearing { "WEARING IT".to_string() } else { format!("SELL {}", d.sell_value()) }),
-                            (None, Some(b)) if b.owned || self.owned_shop.contains(b.id) => {
+                            (None, Some(b)) if b.owned || self.market.owned_shop.contains(b.id) => {
                                 Some(if wearing { "WEARING IT".to_string() } else { format!("SELL BACK {}", b.cost / 2) })
                             }
                             _ => None,
@@ -1597,9 +1624,9 @@ impl App {
                 };
                 (title, rows, note)
             });
-            let groups = if self.flat_groups { Some(weapon_list.clone()) } else { None };
-            let weapons = self.flat_weapons.map(|tab| {
-                let dial = self.weapons_dial.and_then(|t| {
+            let groups = if self.flat.groups { Some(weapon_list.clone()) } else { None };
+            let weapons = self.flat.weapons.map(|tab| {
+                let dial = self.flat.dial.and_then(|t| {
                     let (idxs, title) = match t {
                         flat::DialTarget::Weapon(i) => (vec![i], weapon_list.get(i).map(|w| w.0.clone()).unwrap_or_default()),
                         flat::DialTarget::Group => (garage::group_members(s, tab), format!("GROUP {tab}")),
@@ -1609,45 +1636,45 @@ impl App {
                 flat::WeaponsUi { rows: Self::weapon_infos(s), tab, dial }
             });
             let ui = flat::Ui {
-                popup: self.flat_popup,
-                element_pick: self.flat_element_pick && self.flat_popup.is_some(),
+                popup: self.flat.popup,
+                element_pick: self.flat.element_pick && self.flat.popup.is_some(),
                 drag,
-                codex: self.flat_codex,
-                manual_page: self.flat_manual_page,
+                codex: self.flat.codex,
+                manual_page: self.flat.manual_page,
                 parts,
                 parts_sell,
                 groups,
                 weapons,
-                drawer: self.flat_drawer,
-                locked_below: (!self.feel[menu::ALL_BUTTONS] && self.lesson.is_none()).then(|| self.world.director().wave),
+                drawer: self.flat.drawer,
+                locked_below: (!self.feel[menu::ALL_BUTTONS] && self.school.lesson.is_none()).then(|| self.world.director().wave),
             };
-            self.flat_layout = Some(flat::build(s, self.world.haul(), size, cursor, &start, &ui));
+            self.flat.layout = Some(flat::build(s, self.world.haul(), size, cursor, &start, &ui));
         }
-        if self.flat_drag == Some(FlatDrag::Dial) {
+        if self.flat.drag == Some(FlatDrag::Dial) {
             self.dial_apply(Some(true)); // the heading follows the cursor while the button is held
         }
         // Garage inspector: with the plates laid flat, whatever the crosshair is over is raised and described.
-        self.roll_pick = None;
-        if let (Some(g), Some(roll), Some(sn)) = (self.gl.as_ref(), self.player_roll.as_ref(), snap.as_ref()) {
+        self.flat.roll_pick = None;
+        if let (Some(g), Some(roll), Some(sn)) = (self.gl.as_ref(), self.flat.roll.as_ref(), snap.as_ref()) {
             let mut text = None;
-            if self.garage_u >= 0.98 && self.cutscene.is_none() && !self.flat2d {
+            if self.flat.unroll >= 0.98 && self.story.cutscene.is_none() && !self.flat.on {
                 let (eye, dir) =
-                    (g.scene.eye(), g.scene.cursor_dir([g.size.0 as f32 * 0.5 + self.garage_cursor[0], g.size.1 as f32 * 0.5 + self.garage_cursor[1]], g.size));
+                    (g.scene.eye(), g.scene.cursor_dir([g.size.0 as f32 * 0.5 + self.flat.cursor[0], g.size.1 as f32 * 0.5 + self.flat.cursor[1]], g.size));
                 let p = sn.mechs[0].pos;
-                self.roll_pick = pixbots_build::pick_plate(roll, [eye.x - p[0], eye.y, eye.z - p[2]], [dir.x, dir.y, dir.z]);
-                if let Some(info) = self.roll_pick.and_then(|i| roll.cells[i].info.as_ref()) {
+                self.flat.roll_pick = pixbots_build::pick_plate(roll, [eye.x - p[0], eye.y, eye.z - p[2]], [dir.x, dir.y, dir.z]);
+                if let Some(info) = self.flat.roll_pick.and_then(|i| roll.cells[i].info.as_ref()) {
                     text = self.session.as_ref().and_then(|s| s.describe((info.slot, info.hex), self.world.haul())).or_else(|| Some(plate_text(info)));
                 }
             }
-            let flat = self.garage_u >= 0.98 && self.cutscene.is_none();
-            if self.flat2d && flat {
-                if let (Some(Some(flat::Hit::Hex(t))), Some(s)) = (self.flat_layout.as_ref().map(|l| l.at(self.garage_point())), self.session.as_ref()) {
+            let flat = self.flat.unroll >= 0.98 && self.story.cutscene.is_none();
+            if self.flat.on && flat {
+                if let (Some(Some(flat::Hit::Hex(t))), Some(s)) = (self.flat.layout.as_ref().map(|l| l.at(self.garage_point())), self.session.as_ref()) {
                     text = s.describe(t, self.world.haul());
                 }
             }
-            g.scene.set_flat(self.flat_layout.as_ref().map(|l| l.flat.clone()));
-            g.scene.set_run_label(self.run_label.clone());
-            let mut mv = self.menu.as_ref().map(|m| m.view(&self.bindings, self.sens)).or_else(|| self.newgame.as_ref().and_then(|n| n.view()));
+            g.scene.set_flat(self.flat.layout.as_ref().map(|l| l.flat.clone()));
+            g.scene.set_run_label(self.hud.run_label.clone());
+            let mut mv = self.menu.as_ref().map(|m| m.view(&self.input.bindings, self.input.sens)).or_else(|| self.newgame.as_ref().and_then(|n| n.view()));
             match mv.as_mut() {
                 Some(v) => self.menu_anim.stamp(v, dt.as_secs_f32()),
                 None => self.menu_anim.reset(),
@@ -1661,8 +1688,8 @@ impl App {
             }
             g.scene.set_inspector(
                 text,
-                if self.garage_u >= 0.98 && self.cutscene.is_none() {
-                    Some([g.size.0 as f32 * 0.5 + self.garage_cursor[0], g.size.1 as f32 * 0.5 + self.garage_cursor[1]])
+                if self.flat.unroll >= 0.98 && self.story.cutscene.is_none() {
+                    Some([g.size.0 as f32 * 0.5 + self.flat.cursor[0], g.size.1 as f32 * 0.5 + self.flat.cursor[1]])
                 } else {
                     None
                 },
@@ -1672,45 +1699,46 @@ impl App {
         if let Some(g) = &self.gl {
             let (x, z) = match &snap {
                 Some(sn) => {
-                    if let Some(cs) = &self.cutscene {
+                    if let Some(cs) = &self.story.cutscene {
                         g.scene.set_cutscene(Some(cutscene_frame(cs, self.window_sky())));
                     }
                     let title = self.newgame.as_ref().is_some_and(|n| n.stage == newgame::Stage::Title) && self.menu.is_none();
                     if !title {
                         g.scene.set_night([0.0, 0.0], 1.0, 0.0);
                     }
-                    g.scene.set_photo(self.photo.is_some() || !self.hud_on); // a clean screen: photo mode, or the HUD switched off (H)
+                    g.scene.set_photo(self.photo.is_some() || !self.hud.on); // a clean screen: photo mode, or the HUD switched off (H)
                     if let Some(p) = &self.photo {
-                        g.scene.set_samples(if self.feel[menu::SMOOTH] { self.args.samples } else { 1 });
-                        g.scene.set_post(self.args.post && self.feel[4], p.tilt_strength(), self.args.bloom);
+                        g.scene.set_samples(if self.feel[menu::SMOOTH] { self.args.gfx.samples } else { 1 });
+                        g.scene.set_post(self.args.gfx.post && self.feel[4], p.tilt_strength(), self.args.gfx.bloom);
                     }
-                    let view = if self.cutscene.is_some() {
+                    let view = if self.story.cutscene.is_some() {
                         View::Cutscene
                     } else if let Some(p) = &self.photo {
                         View::Free { yaw: p.yaw, pitch: p.pitch, dist: p.dist, focus: None }
                     } else if title {
                         // the title screen: a low camera swaying slowly round the bot's front three-quarter view, with the bot held in the right
                         // third so the menu has the left of the screen
-                        let t = self.clock;
+                        let t = self.time.clock;
                         let m0 = sn.mechs[0];
                         let yaw = m0.leg_yaw + 0.55 + 0.45 * (t * 0.11).sin();
                         let (right, dist) = ([yaw.cos(), yaw.sin()], 19.0);
                         let side = 6.0;
                         g.scene.set_night([m0.pos[0], m0.pos[2]], 45.0, 1.0);
                         View::Free { yaw, pitch: 0.06, dist, focus: Some([m0.pos[0] - right[0] * side, m0.pos[1], m0.pos[2] - right[1] * side]) }
-                    } else if self.in_garage() || self.garage_u > 0.001 {
+                    } else if self.in_garage() || self.flat.unroll > 0.001 {
                         View::Garage {
-                            orbit: self.orbit,
-                            unroll: if self.flat2d { 0.0 } else { self.garage_u },
+                            orbit: self.camera.orbit,
+                            unroll: if self.flat.on { 0.0 } else { self.flat.unroll },
                             fit: self.views.first().and_then(|v| v.gpu.as_ref()).map_or(0.0, Renderer::roll_radius),
-                            flat: self.flat2d,
+                            flat: self.flat.on,
                         }
                     } else if let Some(c) = sn.cat.filter(|c| c.toy > 0) {
                         // a murder scene: the camera swings round Major Tom and his toy (and gives the view back when he is bored)
                         let mid = [(c.pos[0] + c.toy_p[0]) * 0.5, 0.0, (c.pos[1] + c.toy_p[2]) * 0.5];
                         View::Free { yaw: 0.6 + sn.tick as f32 * 0.011, pitch: 0.38, dist: 115.0, focus: Some(mid) }
-                    } else if self.args.carrier_mode
+                    } else if self.args.rules.carrier_mode
                         || self
+                            .net
                             .lan
                             .as_ref()
                             .is_some_and(|l| l.playing() && l.settings.as_ref().is_some_and(|s| s.game_type == pixbots_net::msg::GameType::Carrier))
@@ -1718,7 +1746,7 @@ impl App {
                         match self.world.rts_pilot() {
                             Some(pixbots_sim::RtsPilot::Vehicle(vid)) => {
                                 if self.is_piloting_carrier() {
-                                    g.scene.set_rts_selected(&self.rts_selected);
+                                    g.scene.set_rts_selected(&self.command.selected);
                                 }
                                 let focus = sn.vehicles.iter().find(|v| v.id == vid).map(|v| v.pos).unwrap_or(sn.mechs[0].pos);
                                 // a battleship is seen from further off and higher, so the fall of shot is in view
@@ -1740,22 +1768,22 @@ impl App {
                                 }
                             }
                             None => {
-                                g.scene.set_rts_selected(&self.rts_selected);
-                                View::Strategic { pan: self.rts_pan, zoom: self.rts_zoom }
+                                g.scene.set_rts_selected(&self.command.selected);
+                                View::Strategic { pan: self.command.pan, zoom: self.command.zoom }
                             }
                         }
-                    } else if self.freecam {
+                    } else if self.camera.freecam {
                         View::Free {
-                            yaw: self.cam_yaw,
-                            pitch: self.cam_pitch,
-                            dist: self.cam_dist,
-                            focus: if self.args.look_enemy { sn.mechs.get(1).map(|m| m.pos) } else { None },
+                            yaw: self.camera.yaw,
+                            pitch: self.camera.pitch,
+                            dist: self.camera.dist,
+                            focus: if self.args.shots.look_enemy { sn.mechs.get(1).map(|m| m.pos) } else { None },
                         }
                     } else {
-                        View::Drive { cam: self.cam, zoom: self.drive_zoom.now }
+                        View::Drive { cam: self.camera.mode, zoom: self.camera.drive_zoom.now }
                     };
-                    if self.args.shot.is_some() {
-                        if self.shot_fbo.is_none() || self.shot_fbo_size != g.size {
+                    if self.args.shots.shot.is_some() {
+                        if self.shoot.fbo.is_none() || self.shoot.fbo_size != g.size {
                             // Offscreen target so screenshots do not depend on the window being visible or uncovered.
                             unsafe {
                                 let (w, h) = (g.size.0 as i32, g.size.1 as i32);
@@ -1780,15 +1808,16 @@ impl App {
                                 g.gl.bind_framebuffer(glow::FRAMEBUFFER, fbo);
                                 g.gl.framebuffer_texture_2d(glow::FRAMEBUFFER, glow::COLOR_ATTACHMENT0, glow::TEXTURE_2D, tex, 0);
                                 g.gl.framebuffer_renderbuffer(glow::FRAMEBUFFER, glow::DEPTH_ATTACHMENT, glow::RENDERBUFFER, depth);
-                                self.shot_fbo = fbo;
-                                self.shot_fbo_size = g.size;
+                                self.shoot.fbo = fbo;
+                                self.shoot.fbo_size = g.size;
                             }
                         }
-                        unsafe { g.gl.bind_framebuffer(glow::FRAMEBUFFER, self.shot_fbo) };
+                        unsafe { g.gl.bind_framebuffer(glow::FRAMEBUFFER, self.shoot.fbo) };
                     }
                     // in the carrier game your own bot only marks where the camera is (on the carrier, or inside what you pilot): never drawn
-                    let carrier_view = self.args.carrier_mode
+                    let carrier_view = self.args.rules.carrier_mode
                         || self
+                            .net
                             .lan
                             .as_ref()
                             .is_some_and(|l| l.playing() && l.settings.as_ref().is_some_and(|s| s.game_type == pixbots_net::msg::GameType::Carrier));
@@ -1796,7 +1825,7 @@ impl App {
                         .mechs
                         .iter()
                         .enumerate()
-                        .filter(|(i, _)| !(*i == 0 && (self.args.lineup.is_some() || carrier_view)))
+                        .filter(|(i, _)| !(*i == 0 && (self.args.shots.lineup.is_some() || carrier_view)))
                         .filter_map(|(i, m)| {
                             self.views.get(i).and_then(|v| {
                                 v.gpu.as_ref().map(|gpu| BotDraw {
@@ -1807,8 +1836,8 @@ impl App {
                                     dead: m.dead,
                                     drop: m.drop,
                                     is_player: i == 0,
-                                    roll: if i == 0 && !self.flat2d { self.garage_u } else { 0.0 },
-                                    roll_pick: if i == 0 && !self.flat2d { self.roll_pick } else { None },
+                                    roll: if i == 0 && !self.flat.on { self.flat.unroll } else { 0.0 },
+                                    roll_pick: if i == 0 && !self.flat.on { self.flat.roll_pick } else { None },
                                     gait: (m.gait_phase, m.gait_amp),
                                     toppled: m.toppled,
                                     scale: m.s(),
@@ -1850,7 +1879,7 @@ impl App {
                         }
                     }
                     g.scene.set_carrier_bar(carrier_bar);
-                    g.scene.set_carrier_setup(if self.carrier_setup_open && self.carrier_editing_slot.is_none() && self.menu.is_none() {
+                    g.scene.set_carrier_setup(if self.bay.setup_open && self.bay.editing_slot.is_none() && self.menu.is_none() {
                         Some(self.carrier_setup_view())
                     } else {
                         None
@@ -1861,14 +1890,14 @@ impl App {
                         sn,
                         &bots,
                         view,
-                        self.hud_on && !self.newgame_open() && self.photo.is_none(),
-                        self.zoom,
-                        self.optics.magnification(),
-                        self.hud_theme,
-                        self.cruise,
+                        self.hud.on && !self.newgame_open() && self.photo.is_none(),
+                        self.camera.zoom,
+                        self.camera.optics.magnification(),
+                        self.hud.theme,
+                        self.input.cruise,
                         &self.effects,
-                        if self.cursor_mode && !self.freecam && !self.in_garage() {
-                            Some([g.size.0 as f32 * 0.5 + self.cursor[0], g.size.1 as f32 * 0.5 + self.cursor[1]])
+                        if self.input.cursor_mode && !self.camera.freecam && !self.in_garage() {
+                            Some([g.size.0 as f32 * 0.5 + self.input.cursor[0], g.size.1 as f32 * 0.5 + self.input.cursor[1]])
                         } else {
                             None
                         },
@@ -1877,35 +1906,35 @@ impl App {
                 }
                 None => (0.0, 0.0),
             };
-            if let Some(path) = self.args.shot.clone() {
+            if let Some(path) = self.args.shots.shot.clone() {
                 // Wait until the scene has really been drawn into the offscreen buffer (the first frames can precede the first sim snapshot).
                 // Burst mode: capture `burst` frames spread across `span` consecutive frames, as PPM files PATH_0.. (then exit).
-                if self.scenario.is_some() || self.scenario_finished {
-                    if let (Some((file, append)), Some(fbo)) = (self.scenario_shot.take(), self.shot_fbo) {
+                if self.shoot.scenario.is_some() || self.shoot.scenario_finished {
+                    if let (Some((file, append)), Some(fbo)) = (self.shoot.scenario_shot.take(), self.shoot.fbo) {
                         let _ = std::fs::write(&file, shots::read_ppm(&g.gl, Some(fbo), g.size));
                         self.stamp_shot(&file, &format!("{}.txt", path.trim_end_matches(".ppm")), append);
                     }
-                    if self.scenario_finished && self.scenario_shot.is_none() {
+                    if self.shoot.scenario_finished && self.shoot.scenario_shot.is_none() {
                         println!("[scenario] done");
                         self.done = true;
                         el.exit();
                         return;
                     }
                 }
-                let ready = self.scenario.is_none() && !self.scenario_finished && self.shot_fbo.is_some() && self.shot_ready();
-                let burst_active = self.args.burst > 0 && ready;
+                let ready = self.shoot.scenario.is_none() && !self.shoot.scenario_finished && self.shoot.fbo.is_some() && self.shot_ready();
+                let burst_active = self.args.shots.burst > 0 && ready;
                 if burst_active {
-                    let step = (self.args.span / self.args.burst.max(1)).max(1);
-                    let due = match self.args.burst_every {
-                        Some(_) => self.sim_seconds() >= *self.burst_next.get_or_insert(self.sim_seconds()),
-                        None => self.burst_frame.is_multiple_of(step),
+                    let step = (self.args.shots.span / self.args.shots.burst.max(1)).max(1);
+                    let due = match self.args.shots.burst_every {
+                        Some(_) => self.sim_seconds() >= *self.shoot.burst_next.get_or_insert(self.sim_seconds()),
+                        None => self.shoot.burst_frame.is_multiple_of(step),
                     };
-                    if due && self.burst_done < self.args.burst {
+                    if due && self.shoot.burst_done < self.args.shots.burst {
                         let (w, h) = (g.size.0 as usize, g.size.1 as usize);
                         let mut px = vec![0u8; w * h * 4];
                         unsafe {
                             g.gl.pixel_store_i32(glow::PACK_ALIGNMENT, 1);
-                            g.gl.bind_framebuffer(glow::READ_FRAMEBUFFER, self.shot_fbo);
+                            g.gl.bind_framebuffer(glow::READ_FRAMEBUFFER, self.shoot.fbo);
                             g.gl.read_buffer(glow::COLOR_ATTACHMENT0);
                             g.gl.read_pixels(0, 0, w as i32, h as i32, glow::RGBA, glow::UNSIGNED_BYTE, glow::PixelPackData::Slice(Some(&mut px)));
                         }
@@ -1917,33 +1946,37 @@ impl App {
                             }
                         }
                         if std::env::var_os("PB_DEBUG_FX").is_some() {
-                            println!("[fx] frame {}: flashes {:?}", self.burst_done, self.effects.flashes.iter().map(|f| (f.pos, f.size)).collect::<Vec<_>>());
-                            if let Some(sn) = &self.last_snap {
+                            println!(
+                                "[fx] frame {}: flashes {:?}",
+                                self.shoot.burst_done,
+                                self.effects.flashes.iter().map(|f| (f.pos, f.size)).collect::<Vec<_>>()
+                            );
+                            if let Some(sn) = &self.link.last_snap {
                                 println!("[fx]   shots {:?}", sn.shots.iter().map(|s| (s.pos, s.vel)).take(6).collect::<Vec<_>>());
                             }
                         }
                         let base = path.trim_end_matches(".ppm");
-                        let file = format!("{base}_{}.ppm", self.burst_done);
+                        let file = format!("{base}_{}.ppm", self.shoot.burst_done);
                         let _ = std::fs::write(&file, out);
-                        self.stamp_shot(&file, &format!("{base}.txt"), self.burst_done > 0);
-                        if let Some(e) = self.args.burst_every {
-                            self.burst_next = Some(self.sim_seconds() + e.max(0.0));
+                        self.stamp_shot(&file, &format!("{base}.txt"), self.shoot.burst_done > 0);
+                        if let Some(e) = self.args.shots.burst_every {
+                            self.shoot.burst_next = Some(self.sim_seconds() + e.max(0.0));
                         }
-                        self.burst_done += 1;
+                        self.shoot.burst_done += 1;
                     }
-                    self.burst_frame += 1;
-                    if self.burst_done >= self.args.burst {
+                    self.shoot.burst_frame += 1;
+                    if self.shoot.burst_done >= self.args.shots.burst {
                         self.done = true;
                         el.exit();
                         return;
                     }
-                } else if self.args.burst == 0 && ready {
+                } else if self.args.shots.burst == 0 && ready {
                     // Save the back buffer as a binary PPM (convert with ImageMagick), then exit. Used for visual checks.
                     let (w, h) = (g.size.0 as usize, g.size.1 as usize);
                     let mut px = vec![0u8; w * h * 4];
                     unsafe {
                         g.gl.pixel_store_i32(glow::PACK_ALIGNMENT, 1);
-                        g.gl.bind_framebuffer(glow::READ_FRAMEBUFFER, self.shot_fbo);
+                        g.gl.bind_framebuffer(glow::READ_FRAMEBUFFER, self.shoot.fbo);
                         g.gl.read_buffer(glow::COLOR_ATTACHMENT0);
                         g.gl.finish();
                     }
@@ -1951,7 +1984,7 @@ impl App {
                     println!(
                         "[shot] fbo_status=0x{:x} fbo_size={:?} win={:?}",
                         unsafe { g.gl.check_framebuffer_status(glow::READ_FRAMEBUFFER) },
-                        self.shot_fbo_size,
+                        self.shoot.fbo_size,
                         g.size
                     );
                     println!("[shot] {}x{} sum={} err={}", w, h, px.iter().map(|b| *b as u64).sum::<u64>(), unsafe { g.gl.get_error() });
@@ -1971,7 +2004,7 @@ impl App {
             }
             unsafe { g.gl.bind_framebuffer(glow::FRAMEBUFFER, None) };
             if self.photo.as_ref().is_some_and(|p| p.want) {
-                let fbo = if self.args.shot.is_some() { self.shot_fbo } else { None };
+                let fbo = if self.args.shots.shot.is_some() { self.shoot.fbo } else { None };
                 let rgba = shots::read_rgba(&g.gl, fbo, g.size);
                 let unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
                 let note = match photo::photo_dir()
@@ -1995,11 +2028,11 @@ impl App {
             if let Some(surface) = &g.surface {
                 let _ = surface.swap_buffers(&g.ctx);
             }
-            if self.show_stats && self.last_title.elapsed() > Duration::from_millis(500) {
-                let ms = self.stats.frame_ms.last().copied().unwrap_or(0.0);
+            if self.hud.show_stats && self.time.last_title.elapsed() > Duration::from_millis(500) {
+                let ms = self.time.stats.frame_ms.last().copied().unwrap_or(0.0);
                 let (px, pz) = (x, z);
                 let fps = 1000.0 / ms.max(0.001);
-                let msg = match self.last_snap.as_ref().map(|s| s.game).filter(|_| self.game_enabled) {
+                let msg = match self.link.last_snap.as_ref().map(|s| s.game).filter(|_| self.game_enabled) {
                     Some(gv) => match gv.phase {
                         pixbots_sim::Phase::Ready => "GARAGE - press Enter to start wave 1 (Tab views, mouse orbits)".to_string(),
                         pixbots_sim::Phase::Fighting => format!("WAVE {} | enemies {} | score {}", gv.wave, gv.enemies_left, gv.score),
@@ -2011,12 +2044,12 @@ impl App {
                 if let Some(win) = &g.window {
                     win.set_title(&format!("Pixbots-3D | {msg} | {:.0} fps | pos {:.0},{:.0}", fps, px, pz));
                 }
-                self.last_title = Instant::now();
+                self.time.last_title = Instant::now();
             }
         }
 
-        if let Some(limit) = self.args.seconds {
-            if self.started.elapsed().as_secs_f32() >= limit {
+        if let Some(limit) = self.args.bench.seconds {
+            if self.time.started.elapsed().as_secs_f32() >= limit {
                 self.finish(el);
             }
         }

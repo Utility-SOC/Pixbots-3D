@@ -6,7 +6,7 @@ impl App {
     /// The paint the player's bot is drawn in: the scheme worn, or the house livery when there is neither paint nor a kit.
     pub(crate) fn livery(&self) -> pixbots_build::Palette {
         let p = self.paint.palette();
-        if p == pixbots_build::Palette::STEEL && self.kit_pick.is_bare() {
+        if p == pixbots_build::Palette::STEEL && self.wear.kit_pick.is_bare() {
             HOUSE_LIVERY
         } else {
             p
@@ -17,19 +17,20 @@ impl App {
     /// stage's specialist room (the skyline, the farm or the crypt).
     pub(crate) fn look(&self) -> (scenery::Theme, scenery::Room) {
         let st = stage::of(self.world.table_family());
-        let in_tournament = self.args.tournament || self.tournament.is_some();
-        (self.args.theme.unwrap_or(st.theme), self.args.room.unwrap_or(if in_tournament { st.tournament } else { st.room }))
+        let in_tournament = self.args.table.tournament_look || self.cup.run.is_some();
+        (self.args.gfx.theme.unwrap_or(st.theme), self.args.gfx.room.unwrap_or(if in_tournament { st.tournament } else { st.room }))
     }
 
     pub(crate) fn new(args: Args) -> Self {
         let feel0 = load_feel();
-        load_prefs(feel0[menu::COLOUR_BLIND], args.lang.as_deref(), args.lang_collect);
-        let (juice_shake, juice_numbers) = (if feel0[2] { args.shake } else { 0.0 }, args.numbers && feel0[3]);
+        load_prefs(feel0[menu::COLOUR_BLIND], args.gfx.lang.as_deref(), args.bench.lang_collect);
+        let (juice_shake, juice_numbers) = (if feel0[2] { args.gfx.shake } else { 0.0 }, args.gfx.numbers && feel0[3]);
         let (server, client) = local_pair();
-        let warmup = args.warmup;
-        let mut build = resolve_build(args.build.as_deref());
+        let warmup = args.bench.warmup;
+        let mut build = resolve_build(args.bot.build.as_deref());
         // each --graft is a part code or a .parts.txt file holding several (the garage's save writes one)
         let codes: Vec<String> = args
+            .bot
             .graft
             .iter()
             .flat_map(|g| {
@@ -47,13 +48,13 @@ impl App {
                 (_, None) => eprintln!("[share] nothing to graft onto"),
             }
         }
-        if args.range {
+        if args.rules.range {
             if let Some(b) = &build {
-                let chassis = pixbots_build::Chassis::shaped(&args.shape, args.look);
-                println!("[range] {}", range::run(b, &chassis, args.packets, 10.0).say());
+                let chassis = pixbots_build::Chassis::shaped(&args.bot.shape, args.bot.look);
+                println!("[range] {}", range::run(b, &chassis, args.rules.packets, 10.0).say());
             }
         }
-        if args.share {
+        if args.screens.share {
             if let Some(b) = &build {
                 println!("[share] {}", pixbots_build::share::encode(b));
                 for p in &b.parts {
@@ -62,52 +63,52 @@ impl App {
             }
         }
         // the story is on in a normal run (not in screenshots, timed runs and benches, which look at one thing); --no-story turns it off
-        let interactive = args.shot.is_none() && args.seconds.is_none() && args.report.is_none() && !args.sim_bench;
-        let (story_enabled, story_at) = (args.story || (interactive && !args.no_story), args.story_at);
+        let interactive = args.shots.shot.is_none() && args.bench.seconds.is_none() && args.bench.report.is_none() && !args.bench.sim_bench;
+        let (story_enabled, story_at) = (args.tale.on || (interactive && !args.tale.off), args.tale.at);
         let stock = {
             let mut st = pixbots_build::stock::Stock::new(1);
-            if let Some(spec) = &args.stock {
+            if let Some(spec) = &args.bot.stock {
                 if let Err(e) = st.force_from(spec) {
                     eprintln!("[stock] {e}");
                 }
             }
             st
         };
-        let start_garage = args.start_garage;
+        let start_garage = args.screens.start_garage;
         let mut start_paint = load_paint();
-        if let Some(n) = args.money {
+        if let Some(n) = args.bot.money {
             start_paint.money = n;
         }
-        if args.paint_shop {
+        if args.screens.paint_shop {
             start_paint.open = true;
         }
-        if let Some(spec) = args.paint.as_deref() {
+        if let Some(spec) = args.bot.paint.as_deref() {
             start_paint.force(spec);
         }
-        let start_kit = args.kit.as_deref().map(pixbots_build::kit::KitSet::parse).unwrap_or_else(load_kit);
-        let packets = args.packets;
-        let script = match &args.garage_script {
+        let start_kit = args.bot.kit.as_deref().map(pixbots_build::kit::KitSet::parse).unwrap_or_else(load_kit);
+        let packets = args.rules.packets;
+        let script = match &args.screens.garage_script {
             Some(t) => garage::parse_script(t).unwrap_or_else(|e| {
                 eprintln!("[garage] bad --garage-script: {e}");
                 std::process::exit(2)
             }),
             None => Vec::new(),
         };
-        let audio = audio::Audio::new(args.mute || args.shot.is_some() || args.report.is_some() || args.seconds.is_some());
+        let audio = audio::Audio::new(args.gfx.mute || args.shots.shot.is_some() || args.bench.report.is_some() || args.bench.seconds.is_some());
         let mut start_volumes = load_volumes();
         if let Some(v) = std::env::var("PIXBOTS3D_VOLUME").ok().and_then(|v| v.parse::<f32>().ok()) {
             start_volumes[0] = v.clamp(0.0, 1.0); // the old stopgap stays as an override
         }
         audio.set_volumes(start_volumes[0], start_volumes[1], start_volumes[2]); // what the player set on the settings page
-        let warroom = if args.learn {
+        let warroom = if args.rules.learn {
             let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.as_nanos() as u64);
             let w = warroom::WarRoom::new(pixbots_director::Director::default_path(), seed);
             if let Some(n) = &w.load_note {
                 eprintln!("[warroom] {n}");
             }
             let mut w = w;
-            w.evolve = args.evolve;
-            if let Some(t) = args.warroom_tab {
+            w.evolve = args.rules.evolve;
+            if let Some(t) = args.screens.warroom_tab {
                 w.open = true;
                 w.tab = t;
             }
@@ -117,7 +118,7 @@ impl App {
             None
         };
         // a routing puzzle (P3.3): its start part is the build, its stock goes in the haul, its lesson is the garage's first message
-        let puzzle = args.puzzle.and_then(|n| {
+        let puzzle = args.screens.puzzle.and_then(|n| {
             let mut files = pixbots_build::modfs::list("config/puzzles");
             files.retain(|f| f.extension().is_some_and(|e| e == "json"));
             files.sort();
@@ -138,15 +139,15 @@ impl App {
             Some((p, _, _)) => Some(pixbots_build::Build { name: p.name.clone(), parts: vec![p.start.clone()] }),
             None => build,
         };
-        let session = if args.editor {
+        let session = if args.screens.editor {
             build.clone().map(|b| {
                 let mut s = garage::Session::new(b);
                 s.show_flow = load_show_flow();
-                s.show_shots = args.packets;
+                s.show_shots = args.rules.packets;
                 if let Some((p, par, _)) = &puzzle {
                     s.message = Some((format!("{}: {} Par {par}.", p.name.to_uppercase(), p.lesson), 0.0));
                 }
-                if let Some(t) = &args.search {
+                if let Some(t) = &args.screens.search {
                     s.search = t.clone();
                 }
                 s
@@ -154,55 +155,56 @@ impl App {
         } else {
             None
         };
-        let start_orbit = args.orbit;
-        let start_sens = args.sens;
-        let start_zoom = args.cam_zoom.or(args.shot.is_some().then_some(1.0)); // pictures never depend on the player's own setting
-        let start_cam = args.cam;
-        let start_zoomed = args.zoomed;
-        let start_theme = args.hud_theme;
-        let start_fire = args.fire;
-        let start_scenario = args.scenario.as_deref().and_then(|t| scenario::parse(t).ok()).map(scenario::Run::new);
-        let start_jet = args.jet;
-        let start_optics = args.optics;
-        let (start_tables, map_l, enemies) = (args.tables, args.map_l, args.enemies);
-        let (start_shape, start_look) = (args.shape.clone(), args.look);
-        let (start_terrain, start_nests) = (args.terrain, args.nests);
-        let (start_diff, start_hp_cap) = (args.difficulty, args.hp_cap);
-        let cat_enabled = args.cat || args.story;
-        let no_zones = args.no_zones;
-        let start_wave = args.start_wave;
-        let start_cursor = args.garage_cursor.unwrap_or([0.0, 0.0]);
-        let args_garage_3d = args.garage_3d;
-        let args_popup = args.popup;
-        let args_codex = args.codex;
-        let args_manual_page = args.manual_page;
-        let args_parts = args.parts;
-        let args_groups = args.groups;
-        let args_weapons = args.weapons;
-        let wave_curve =
-            args.championship.is_some() || !args.enemies_set && args.shot.is_none() && args.seconds.is_none() && args.report.is_none() && !args.sim_bench;
-        let args_continuous = !args.garage_between;
-        let args_dial = args.dial;
-        let args_new_game = args.new_game;
-        let args_no_telemetry = args.shot.is_some() || args.seconds.is_some() || args.report.is_some() || args.sim_bench;
-        let args_build_name = args.build.clone().unwrap_or_else(|| "default".to_string());
-        let (args_diff, args_terrain) = (format!("{:?}", args.difficulty), args.terrain.id());
-        let args_new_game_at = if args.training { Some("training".to_string()) } else { args.new_game_at.clone() };
-        let args_lesson = args.lesson.clone();
+        let start_orbit = args.shots.orbit;
+        let start_sens = args.shots.sens;
+        let start_zoom = args.shots.cam_zoom.or(args.shots.shot.is_some().then_some(1.0)); // pictures never depend on the player's own setting
+        let start_cam = args.shots.cam;
+        let start_zoomed = args.shots.zoomed;
+        let start_theme = args.gfx.hud_theme;
+        let start_fire = args.shots.fire;
+        let start_scenario = args.shots.scenario.as_deref().and_then(|t| scenario::parse(t).ok()).map(scenario::Run::new);
+        let start_jet = args.shots.jet;
+        let start_optics = args.bot.optics;
+        let (start_tables, map_l, enemies) = (args.table.tables, args.table.map_l, args.foes.count);
+        let (start_shape, start_look) = (args.bot.shape.clone(), args.bot.look);
+        let (start_terrain, start_nests) = (args.table.terrain, args.table.nests);
+        let (start_diff, start_hp_cap) = (args.rules.difficulty, args.rules.hp_cap);
+        let cat_enabled = args.cat.on || args.tale.on;
+        let no_zones = args.rules.no_zones;
+        let start_wave = args.foes.start_wave;
+        let start_cursor = args.screens.garage_cursor.unwrap_or([0.0, 0.0]);
+        let args_garage_3d = args.screens.garage_3d;
+        let args_popup = args.screens.popup;
+        let args_codex = args.screens.codex;
+        let args_manual_page = args.screens.manual_page;
+        let args_parts = args.screens.parts;
+        let args_groups = args.screens.groups;
+        let args_weapons = args.screens.weapons;
+        let wave_curve = args.run.championship.is_some()
+            || !args.foes.count_set && args.shots.shot.is_none() && args.bench.seconds.is_none() && args.bench.report.is_none() && !args.bench.sim_bench;
+        let args_continuous = !args.run.garage_between;
+        let args_dial = args.screens.dial;
+        let args_new_game = args.screens.new_game;
+        let args_no_telemetry = args.shots.shot.is_some() || args.bench.seconds.is_some() || args.bench.report.is_some() || args.bench.sim_bench;
+        let args_build_name = args.bot.build.clone().unwrap_or_else(|| "default".to_string());
+        let (args_diff, args_terrain) = (format!("{:?}", args.rules.difficulty), args.table.terrain.id());
+        let args_new_game_at = if args.run.training { Some("training".to_string()) } else { args.screens.new_game_at.clone() };
+        let args_lesson = args.run.lesson.clone();
         let day = daily::today();
-        let run_seed = if args.daily { daily::seed_for(day) } else { args.seed.unwrap_or(1) };
+        let run_seed = if args.run.daily { daily::seed_for(day) } else { args.run.seed.unwrap_or(1) };
         // the draft's offers: the daily run's are everyone's; any other run gets its own
-        let draft_salt = if args.daily {
+        let draft_salt = if args.run.daily {
             run_seed
         } else {
             run_seed ^ std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos() as u64)
         };
-        let run_label = if args.daily { Some(format!("DAILY {}", daily::date_label(day))) } else { args.seed.filter(|s| *s != 1).map(|s| format!("SEED {s}")) };
+        let run_label =
+            if args.run.daily { Some(format!("DAILY {}", daily::date_label(day))) } else { args.run.seed.filter(|s| *s != 1).map(|s| format!("SEED {s}")) };
         if let Some(l) = &run_label {
             println!("[run] {l} (seed {run_seed})");
         }
-        let args_menu = args.menu.clone();
-        let start_frank = args.frank.as_ref().and_then(|v| {
+        let args_menu = args.screens.menu.clone();
+        let start_frank = args.screens.frank.as_ref().and_then(|v| {
             let path = format!("config/frank_lines_{}.json", v.to_lowercase());
             match pixbots_build::modfs::read_to_string(&path).map_err(|e| e.to_string()).and_then(|t| pixbots_build::frank::parse_lines(&t)) {
                 Ok(lines) => Some(pixbots_build::frank::Frank::new(lines, 0x5eed)),
@@ -212,21 +214,20 @@ impl App {
                 }
             }
         });
-        let intro_path = if args.intro { args.frank.as_ref().map(|v| format!("config/cutscenes/frank_garage_{}.json", v.to_lowercase())) } else { None };
-        let beat_scene = if args.story_beat > 0 {
+        let intro_path =
+            if args.screens.intro { args.screens.frank.as_ref().map(|v| format!("config/cutscenes/frank_garage_{}.json", v.to_lowercase())) } else { None };
+        let beat_scene = if args.tale.beat > 0 {
             pixbots_build::modfs::read_to_string("config/story/beats.json").ok().and_then(|t| pixbots_build::story::parse(&t).ok()).and_then(|d| {
                 let mut st = pixbots_build::story::StoryState::new();
-                st.on_wave_cleared(&d, args.story_beat);
+                st.on_wave_cleared(&d, args.tale.beat);
                 let mut stock = pixbots_build::stock::Stock::new(1);
-                if let Some(spec) = &args.stock {
+                if let Some(spec) = &args.bot.stock {
                     let _ = stock.force_from(spec);
                 }
                 std::iter::from_fn(|| pixbots_build::story::deliver(&mut st, &d)).find_map(|x| match x {
-                    pixbots_build::story::Delivery::Cinematic(b, json) if b.wave == args.story_beat => Some(json),
+                    pixbots_build::story::Delivery::Cinematic(b, json) if b.wave == args.tale.beat => Some(json),
                     // a review shot shows every scene, whatever features the game has yet
-                    pixbots_build::story::Delivery::Scene(b) if b.wave == args.story_beat => {
-                        resolve_scene(&b, &mut stock, &StoryFeatures::all()).ok().flatten()
-                    }
+                    pixbots_build::story::Delivery::Scene(b) if b.wave == args.tale.beat => resolve_scene(&b, &mut stock, &StoryFeatures::all()).ok().flatten(),
                     _ => None,
                 })
             })
@@ -239,19 +240,19 @@ impl App {
             .map(|scene| {
                 let mut p = pixbots_build::cutscene::Player::new(scene).with_clips(load_clips());
                 let mut t = 0.0;
-                while t < args.cutscene_at && !p.done {
+                while t < args.shots.cutscene_at && !p.done {
                     p.update(1.0 / 60.0, false);
                     t += 1.0 / 60.0;
                 }
                 p
             })
             .or_else(|| {
-                args.cutscene.as_ref().or(intro_path.as_ref()).and_then(|path| {
+                args.shots.cutscene.as_ref().or(intro_path.as_ref()).and_then(|path| {
                     match std::fs::read_to_string(path).map_err(|e| e.to_string()).and_then(|t| pixbots_build::cutscene::parse_scene(&t)) {
                         Ok(scene) => {
                             let mut p = pixbots_build::cutscene::Player::new(scene).with_clips(load_clips());
                             let mut t = 0.0;
-                            while t < args.cutscene_at && !p.done {
+                            while t < args.shots.cutscene_at && !p.done {
                                 p.update(1.0 / 60.0, false); // skip ahead (for screenshots)
                                 t += 1.0 / 60.0;
                             }
@@ -264,22 +265,22 @@ impl App {
                     }
                 })
             });
-        let start_aim_pitch = args.aim_pitch;
-        let start_free = args.free;
-        let start_enemy_wave = args.enemy_wave;
+        let start_aim_pitch = args.shots.aim_pitch;
+        let start_free = args.shots.free;
+        let start_enemy_wave = args.foes.enemy_wave;
         // a real run's enemies start as plain Common bots and are graded wave by wave; screenshots and timed runs keep the designs as authored
         let roster = enemies::Roster::load(
             args.enemy_bonus(),
-            args.packets,
-            if args.mythic_enemies { args.enemy_wave.max(100) } else { args.enemy_wave },
-            wave_curve && !args.mythic_enemies,
+            args.rules.packets,
+            if args.rules.mythic_enemies { args.foes.enemy_wave.max(100) } else { args.foes.enemy_wave },
+            wave_curve && !args.rules.mythic_enemies,
         );
         let templates = roster.templates.clone();
         // Mesh every enemy kind now, while the garage is open, so the first wave never stalls on it.
         let mut warm_cache = std::collections::HashMap::new();
         for (i, b) in roster.builds.iter().enumerate() {
             let role = roster.roles.get(i).copied().unwrap_or("");
-            let kit = enemy_kit_for(args.enemy_kit.as_deref(), wave_curve, role);
+            let kit = enemy_kit_for(args.foes.enemy_kit.as_deref(), wave_curve, role);
             warm_cache.insert(
                 (i as u16 + 1, pixbots_build::MeshMode::Fold as u8),
                 pixbots_build::build_meshes(
@@ -291,38 +292,40 @@ impl App {
         }
         let game_enabled = !templates.is_empty();
         let world = {
-            let tables = if (args.carrier_mode || args.carrier_duel) && start_tables == (1, 1) { (2, 3) } else { start_tables };
+            let tables = if (args.rules.carrier_mode || args.rules.carrier_duel) && start_tables == (1, 1) { (2, 3) } else { start_tables };
             let layout = if map_l { pixbots_sim::MapLayout::l_shape() } else { pixbots_sim::MapLayout::grid(tables.0, tables.1) };
             let mut w = World::with_layout(run_seed, 1, layout.clone());
             w.enable_game_systems(pixbots_sim::GameSystems { zones: !no_zones, continuous: args_continuous }); // the same systems the benches run with
             w.set_difficulty(start_diff, start_hp_cap);
             w.set_cat_enabled(cat_enabled);
-            if let Some(s) = args.vent_in {
+            if let Some(s) = args.rules.vent_in {
                 w.set_vent_delay(s);
             }
-            if let Some(s) = args.extract_in {
+            if let Some(s) = args.rules.extract_in {
                 w.set_extraction_countdown(s);
             }
             if start_wave > 1 {
                 w.set_start_wave(start_wave);
             }
             if start_terrain != pixbots_sim::recipes::Family::Mat {
-                w.set_terrain_budget(args.terrain_budget);
-                w.set_terrain(pixbots_sim::recipes::build_with(start_terrain, &layout, 1, start_nests, &args.terrain_budget));
+                w.set_terrain_budget(args.table.terrain_budget);
+                w.set_terrain(pixbots_sim::recipes::build_with(start_terrain, &layout, 1, start_nests, &args.table.terrain_budget));
             }
             // the table changes with the waves in a real run on the default table (not with --terrain, --terrain-file or the lineups)
-            let plan =
-                ((wave_curve || args.stage_plan) && start_terrain == pixbots_sim::recipes::Family::Mat && args.terrain_file.is_none() && args.lineup.is_none())
-                    .then(|| pixbots_build::tables::stages().plan.clone());
+            let plan = ((wave_curve || args.table.stage_plan)
+                && start_terrain == pixbots_sim::recipes::Family::Mat
+                && args.table.terrain_file.is_none()
+                && args.shots.lineup.is_none())
+            .then(|| pixbots_build::tables::stages().plan.clone());
             if plan.is_some() {
-                w.set_terrain_budget(args.terrain_budget);
+                w.set_terrain_budget(args.table.terrain_budget);
             }
             w.set_table_plan(plan, start_terrain, start_nests);
             if start_terrain == pixbots_sim::recipes::Family::Arena {
                 w.set_table_override(Some(pixbots_sim::recipes::Family::Arena));
                 // the arena comes with its larger table
             }
-            if let Some(path) = &args.terrain_file {
+            if let Some(path) = &args.table.terrain_file {
                 match std::fs::read_to_string(pixbots_build::modfs::resolve(path))
                     .map_err(|e| e.to_string())
                     .and_then(|t| pixbots_build::terrainfile::TerrainFile::parse(&t, layout.half_extents()))
@@ -378,7 +381,7 @@ impl App {
                         w.set_cloak_power(c.recharge, c.detect);
                     }
                     w.set_jumpjets(0, Some(pixbots_build::jumpjet::spec(b, &f)));
-                    if let Some(k) = args.fx_demo {
+                    if let Some(k) = args.shots.fx_demo {
                         w.set_fx_demo(k);
                     }
                     w.set_jammer(pixbots_build::jammer::jammer(b, &f).map(|j| (j.radius, j.strength)));
@@ -391,26 +394,26 @@ impl App {
                         mounts.iter().map(|m| format!("{:.0} damage {:?} (element {})", m.damage, m.kind, m.elem)).collect::<Vec<_>>().join(", ")
                     );
                     w.set_mounts(0, mounts);
-                    if args.heat {
+                    if args.rules.heat {
                         w.set_heat(kpi::heat_for(b));
                     }
                 }
             }
-            if args.vehicles {
+            if args.rules.vehicles {
                 w.set_vehicles_enabled(true);
             }
-            if args.carrier_duel {
+            if args.rules.carrier_duel {
                 w.set_carrier_duel(true);
                 if start_terrain == pixbots_sim::recipes::Family::Mat {
                     w.set_table_override(Some(pixbots_sim::recipes::Family::Coast));
                 }
-            } else if args.carrier_mode {
+            } else if args.rules.carrier_mode {
                 w.set_carrier_mode(true);
                 if start_terrain == pixbots_sim::recipes::Family::Mat {
                     w.set_table_override(Some(pixbots_sim::recipes::Family::Coast));
                 }
             }
-            if args.carrier_mode && w.haul().tiles.is_empty() {
+            if args.rules.carrier_mode && w.haul().tiles.is_empty() {
                 for (name, rarity, count) in [
                     ("Amplifier", 1u8, 4usize),
                     ("Reflector", 1, 4),
@@ -431,17 +434,17 @@ impl App {
                     }
                 }
             }
-            if args.cover {
+            if args.rules.cover {
                 w.set_cover_enabled(true);
             }
             // the game's feel (the user, 2026-11-29): homing shots lead their target and seekers turn harder; the first waves' bots strafe
             // less and change side irregularly. The benches build their own worlds and keep the old behaviour.
             w.set_homing_lead(true);
             w.set_gentle_start(true);
-            if args.powerups {
+            if args.rules.powerups {
                 w.set_powerups_enabled(true);
             }
-            if let Some(list) = args.drones.as_deref() {
+            if let Some(list) = args.bot.drones.as_deref() {
                 let kinds = pixbots_sim::DroneKind::parse_list(list);
                 println!("[drones] {}", kinds.iter().map(|k| k.name()).collect::<Vec<_>>().join(", "));
                 w.set_drones(&kinds);
@@ -464,27 +467,71 @@ impl App {
                     }
                 }
             }
-            if args.masochism > 0 {
-                let lv = masochism::level(args.masochism);
+            if args.rules.masochism > 0 {
+                let lv = masochism::level(args.rules.masochism);
                 w.set_modifiers(pixbots_sim::Modifiers { enemy_damage: lv.enemy_damage, enemy_speed: lv.enemy_speed });
-                println!("[masochism] level {}: {}", args.masochism, masochism::names(args.masochism).join(", "));
+                println!("[masochism] level {}: {}", args.rules.masochism, masochism::names(args.rules.masochism).join(", "));
             }
-            if args.power_scaling {
+            if args.rules.power_scaling {
                 w.set_power_scaling(kpi::power_scaling(start_diff));
             }
             w
         };
-        let carrier_mode = args.carrier_mode;
-        let carrier_setup_open = carrier_mode && args.shot.is_none() && args.seconds.is_none();
+        let carrier_mode = args.rules.carrier_mode;
+        let carrier_setup_open = carrier_mode && args.shots.shot.is_none() && args.bench.seconds.is_none();
         Self {
             args,
             gl: None,
-            bindings: load_keys(),
+            input: Input {
+                bindings: load_keys(),
+                held: {
+                    let mut h = HeldActions::default();
+                    if start_fire {
+                        h.set(Action::Fire1, true);
+                    }
+                    if start_jet {
+                        h.set(Action::Jumpjet, true);
+                    }
+                    h
+                },
+                mouse_dx: 0.0,
+                mouse_dy: 0.0,
+                sens: if start_sens == DEFAULT_SENS { load_sens().unwrap_or(DEFAULT_SENS) } else { start_sens },
+                pad: gamepad::Pad::new(),
+                pad_held: Vec::new(),
+                tap_alpha: 0,
+                weapon_req: 0,
+                confirm_pulse: std::cell::Cell::new(0),
+                shop_keys: 0,
+                cruise: true,
+                ctrl_down: false,
+                shift_down: false,
+                want_capture: !carrier_mode,
+                captured: false,
+                captured_at: None,
+                mouse_px: [0.0, 0.0],
+                cursor_inside: true,
+                cursor_mode: false,
+                cursor: [0.0, 0.0],
+                torso_lock: false,
+                pending_pitch: (start_aim_pitch * 1000.0) as i16,
+            },
             volumes: load_volumes(),
             feel: feel0,
-            hit_t: 0.0,
-            hit_kill: false,
-            run_label,
+            hud: HudState {
+                on: true,
+                theme: start_theme,
+                show_stats: true,
+                toasts: if carrier_mode {
+                    vec![("CARRIER: DRAG TO SELECT, RIGHT-CLICK TO ORDER, Q-T LAUNCH, V PILOT".to_string(), 3, 0.0)]
+                } else {
+                    Vec::new()
+                },
+                run_label,
+                hit_t: 0.0,
+                hit_kill: false,
+                subtitle: None,
+            },
             menu: args_menu.map(|p| {
                 let mut m = menu::Menu::new();
                 m.page = match p.as_str() {
@@ -494,120 +541,132 @@ impl App {
                 };
                 m
             }),
-            held: {
-                let mut h = HeldActions::default();
-                if start_fire {
-                    h.set(Action::Fire1, true);
-                }
-                if start_jet {
-                    h.set(Action::Jumpjet, true);
-                }
-                h
+            camera: Camera {
+                mode: (0..start_cam).fold(CamMode::CenterBehind, |c, _| c.next()),
+                zoom_held: start_zoomed,
+                zoom: if start_zoomed { 1.0 } else { 0.0 },
+                optics: start_optics,
+                freecam: start_free.is_some(),
+                yaw: start_free.map(|f| f[0]).unwrap_or(0.0),
+                pitch: start_free.map(|f| f[1]).unwrap_or(0.35),
+                dist: start_free.map(|f| f[2]).unwrap_or(85.0),
+                drive_zoom: drivezoom::DriveZoom::new(start_zoom.or_else(load_zoom).unwrap_or(1.0)),
+                orbit: start_orbit,
             },
-            mouse_dx: 0.0,
-            mouse_dy: 0.0,
-            sens: if start_sens == DEFAULT_SENS { load_sens().unwrap_or(DEFAULT_SENS) } else { start_sens },
-            cam: (0..start_cam).fold(CamMode::CenterBehind, |c, _| c.next()),
-            zoom_held: start_zoomed,
-            zoom: if start_zoomed { 1.0 } else { 0.0 },
-            hud_on: true,
-            hud_theme: start_theme,
-            cruise: true,
             effects: Effects::default(),
-            topple_done: false,
-            optics: start_optics,
+            shoot: Shooting {
+                burst_frame: 0,
+                burst_done: 0,
+                burst_next: None,
+                shot_late: std::cell::Cell::new(false),
+                scenario: start_scenario,
+                scenario_shot: None,
+                scenario_finished: false,
+                fbo: None,
+                fbo_size: (0, 0),
+                topple_done: false,
+            },
             views: Vec::new(),
-            roster,
+            foes: Foes {
+                roster,
+                roster_job: None,
+                enemy_band: pixbots_build::enemygen::band_of(start_enemy_wave),
+                chatter: chatter::Chatter::default(),
+                arch_enemy: None,
+                arch_hurt: None,
+                arch_lives: 0,
+            },
             game_enabled,
-            want_capture: !carrier_mode,
-            mouse_px: [0.0, 0.0],
-            captured: false,
-            captured_at: None,
-            burst_frame: 0,
-            burst_done: 0,
-            burst_next: None,
-            shot_late: std::cell::Cell::new(false),
-            scenario: start_scenario,
-            scenario_shot: None,
-            scenario_finished: false,
-            pending_pitch: (start_aim_pitch * 1000.0) as i16,
-            cursor_mode: false,
-            cursor: [0.0, 0.0],
-            torso_lock: false,
-            freecam: start_free.is_some(),
-            cam_yaw: start_free.map(|f| f[0]).unwrap_or(0.0),
-            cam_pitch: start_free.map(|f| f[1]).unwrap_or(0.35),
-            drive_zoom: drivezoom::DriveZoom::new(start_zoom.or_else(load_zoom).unwrap_or(1.0)),
-            tap_alpha: 0,
-            tip_phase: None,
-            cam_dist: start_free.map(|f| f[2]).unwrap_or(85.0),
-            rts_pan: [0.0, 40.0],
-            rts_zoom: if carrier_mode { 800.0 } else { 480.0 },
-            rts_selected: Vec::new(),
-            rts_squad_sel: Vec::new(),
-            rts_groups: Default::default(),
-            rts_tap: (usize::MAX, 0.0),
-            rts_attack: false,
-            rts_patrol: false,
-            ctrl_down: false,
-            shift_down: false,
-            cursor_inside: true,
-            rts_press: None,
-            rts_mark: None,
-            rts_pan_keys: [false; 4],
-            carrier_cfg: pixbots_build::vehicle_bay::CarrierConfig::default(),
-            carrier_setup_open,
-            carrier_hover_slot: None,
-            carrier_selected_slot: 1,
-            carrier_dropdown_slot: None,
-            carrier_editing_slot: None,
-            carrier_stash: None,
-            carrier_exhibition_active: false,
-            carrier_exhibition_done: false,
+            frank: FrankState {
+                tips: start_frank,
+                note: None,
+                phase: None,
+                phase_tag: None,
+                welcomed: warroom::data_dir().is_some_and(|d| d.join(FRANK_WELCOME_FILE).exists()),
+                toppled: false,
+                nuke_seen: false,
+                cloak_tip_seen: false,
+                tip_phase: None,
+                lessons_told: std::collections::HashSet::new(),
+                cat_shown: false,
+                cat_seen: false,
+                silent_for: 0.0,
+                silent_told: false,
+                stuck_for: 0.0,
+                stuck_told: false,
+            },
+            command: Commander {
+                pan: [0.0, 40.0],
+                zoom: if carrier_mode { 800.0 } else { 480.0 },
+                selected: Vec::new(),
+                squad_sel: Vec::new(),
+                groups: Default::default(),
+                tap: (usize::MAX, 0.0),
+                attack: false,
+                patrol: false,
+                press: None,
+                mark: None,
+                pan_keys: [false; 4],
+            },
+            bay: CarrierBay {
+                cfg: pixbots_build::vehicle_bay::CarrierConfig::default(),
+                setup_open: carrier_setup_open,
+                hover_slot: None,
+                selected_slot: 1,
+                dropdown_slot: None,
+                editing_slot: None,
+                stash: None,
+                exhibition_active: false,
+                exhibition_done: false,
+            },
             build,
             garage: start_garage,
-            orbit: start_orbit,
-            mode: pixbots_build::MeshMode::Fold,
-            mode_dirty: false,
-            mesh_cache: warm_cache,
-            kit_pick: start_kit,
+            wear: BotLook { mesh_mode: pixbots_build::MeshMode::Fold, mode_dirty: false, mesh_cache: warm_cache, kit_pick: start_kit },
             juice: feel::Feel::with(juice_shake, juice_numbers),
-            chatter: chatter::Chatter::default(),
             menu_anim: menu::MenuAnim::default(),
-            lessons_told: std::collections::HashSet::new(),
-            arch_enemy: None,
-            pad: gamepad::Pad::new(),
-            pad_held: Vec::new(),
-            arch_hurt: None,
-            arch_lives: 0,
             paint: start_paint,
-            show_stats: true,
-            server,
-            client,
+            link: HostLink { server, client, cmd_buf: Vec::with_capacity(8), seq: 0, last_snap: None },
             world,
-            cmd_buf: Vec::with_capacity(8),
-            seq: 0,
-            acc: 0.0,
-            last: Instant::now(),
-            started: Instant::now(),
-            stats: FrameStats::new(warmup),
-            last_snap: None,
-            weapon_req: 0,
-            garage_u: 0.0,
-            cutscene: start_cutscene,
-            cutscene_click: false,
-            player_roll: None,
-            roll_pick: None,
-            garage_cursor: start_cursor,
-            flat2d: !args_garage_3d,
-            flat_layout: None,
-            flat_codex: args_codex,
-            flat_manual_page: args_manual_page,
-            manual_after_welcome: false,
-            owned_shop: load_owned(),
+            time: FrameClock {
+                acc: 0.0,
+                last: Instant::now(),
+                started: Instant::now(),
+                stats: FrameStats::new(warmup),
+                clock: 0.0,
+                run_time: 0.0,
+                last_title: Instant::now(),
+            },
+            flat: FlatGarage {
+                on: !args_garage_3d,
+                layout: None,
+                popup: args_popup.map(|h| (pixbots_build::BodySlot::Torso, h)),
+                element_pick: false,
+                drawer: None,
+                codex: args_codex,
+                manual_page: args_manual_page,
+                manual_after_welcome: false,
+                parts: if args_parts { Some(Self::read_library(&pixbots_sim::Haul::default(), &Default::default())) } else { None },
+                groups: args_groups,
+                weapons: args_weapons.then_some(0),
+                dial: args_dial.map(flat::DialTarget::Weapon),
+                drag: None,
+                cursor: start_cursor,
+                unroll: 0.0,
+                roll: None,
+                roll_pick: None,
+            },
+            story: StoryProgress {
+                book: load_story(story_enabled),
+                wave: story_at,
+                gate_wave: 0,
+                told: None,
+                training: false,
+                cutscene: start_cutscene,
+                cutscene_click: false,
+            },
+            market: Market { stock, owned_shop: load_owned(), ticker_wave: u32::MAX, ticker_tournament: None, ticker_table: None },
             photo: None,
             autopilot: false,
-            clock: 0.0,
             newgame: if args_new_game && !carrier_mode {
                 let mut n = newgame::NewGame::at(load_pick(), args_new_game_at.as_deref().unwrap_or("title"));
                 n.daily_best = warroom::data_dir().and_then(|d| daily::best(&d, daily::today()));
@@ -638,81 +697,21 @@ impl App {
             } else {
                 None
             },
-            flat_groups: args_groups,
-            flat_weapons: args_weapons.then_some(0),
-            weapons_dial: args_dial.map(flat::DialTarget::Weapon),
-            flat_parts: if args_parts { Some(Self::read_library(&pixbots_sim::Haul::default(), &Default::default())) } else { None },
-            flat_popup: args_popup.map(|h| (pixbots_build::BodySlot::Torso, h)),
-            flat_element_pick: false,
-            flat_drawer: None,
-            flat_drag: None,
-            confirm_pulse: std::cell::Cell::new(0),
-            frank: start_frank,
-            frank_note: None,
-            frank_phase: None,
-            frank_phase_tag: None,
-            story: load_story(story_enabled),
-            story_wave: story_at,
-            story_gate_wave: 0,
-            story_told: None,
-            tournament: None,
-            tournament_wave_done: 0,
-            tournament_cleared: false,
-            roster_job: None,
-            tournament_auto_at: 0.0,
-            tournament_match_at: 0.0,
-            last_result: warroom::data_dir()
-                .and_then(|d| std::fs::read_to_string(d.join("tournament_last.txt")).ok())
-                .map(|t| t.lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect())
-                .unwrap_or_default(),
+            cup: CupState::default(),
             run_seed,
             wave_curve,
-            stock,
-            ticker_wave: u32::MAX,
-            frank_welcomed: warroom::data_dir().is_some_and(|d| d.join(FRANK_WELCOME_FILE).exists()),
-            ticker_tournament: None,
-            ticker_table: None,
-            cat_shown: false,
-            cat_seen: false,
-            frank_toppled: false,
-            frank_nuke_seen: false,
-            cloak_tip_seen: false,
-            toasts: if carrier_mode { vec![("CARRIER: DRAG TO SELECT, RIGHT-CLICK TO ORDER, Q-T LAUNCH, V PILOT".to_string(), 3, 0.0)] } else { Vec::new() },
-            draft_offer: None,
-            draft_salt,
-            course: training::Course::load(),
-            train_progress: warroom::data_dir().map(|d| training::Progress::load(&d)).unwrap_or_default(),
-            lesson: args_lesson.as_deref().and_then(|id| training::Run::new(&training::Course::load(), id)),
-            lesson_base: None,
-            story_training: false,
-            controls_card_hidden: false,
-            controls_used: [false; 4],
-            drafted: false,
-            builder: None,
-            sculpts: pixbots_build::sculpt::SculptSet::load_default(),
-            sculptor: None,
-            sculpt_dragging: false,
-            sculpt_orbiting: false,
-            paint_shop_open: false,
-            lan: None,
-            game_mode: None,
-            lan_kinds: Vec::new(),
-            lan_looks: HashMap::new(),
-            lan_tried: false,
-            lan_server: None,
-            diy_announced: 0,
-            displacement_told: 0,
-            spares_backup: None,
-            spares_copies: Vec::new(),
-            silent_for: 0.0,
-            silent_told: false,
-            stuck_for: 0.0,
-            stuck_told: false,
-            shop_keys: 0,
-            debug_open: false,
-            debug_sel: (0, 2),
-            debug_part: (None, None),
-            debug_grants: Vec::new(),
+            draft: DraftState { offer: None, salt: draft_salt, taken: false },
+            school: School {
+                course: training::Course::load(),
+                progress: warroom::data_dir().map(|d| training::Progress::load(&d)).unwrap_or_default(),
+                lesson: args_lesson.as_deref().and_then(|id| training::Run::new(&training::Course::load(), id)),
+                lesson_base: None,
+                controls_card_hidden: false,
+                controls_used: [false; 4],
+            },
+            studio: Studio::default(),
+            net: Matches::default(),
+            debug: DebugPanel::default(),
             session,
             puzzle,
             warroom,
@@ -725,33 +724,23 @@ impl App {
                 Some(t)
             },
             audio,
-            snd_dead: Vec::new(),
-            snd_phase: None,
-            boss_told: None,
-            jam_told: false,
-            vent_told: 0,
-            subtitle: None,
+            told: Told::default(),
             plan_armed: false,
-            enemy_band: pixbots_build::enemygen::band_of(start_enemy_wave),
             script,
-            run_time: 0.0,
-            shot_fbo: None,
-            shot_fbo_size: (0, 0),
-            last_title: Instant::now(),
             done: false,
         }
     }
 
     /// The feel switches into the game: the shake, the damage numbers and the post-processing (the command line can only turn them down).
     pub(crate) fn apply_feel(&mut self) {
-        self.juice.shake_scale = if self.feel[2] { self.args.shake } else { 0.0 };
-        self.juice.numbers_on = self.feel[3] && self.args.numbers;
+        self.juice.shake_scale = if self.feel[2] { self.args.gfx.shake } else { 0.0 };
+        self.juice.numbers_on = self.feel[3] && self.args.gfx.numbers;
         if let Some(g) = self.gl.as_ref() {
             g.scene.set_bases([self.feel[5], self.feel[6], self.feel[7]]);
         }
         if let Some(g) = &self.gl {
-            g.scene.set_samples(if self.feel[menu::SMOOTH] { self.args.samples } else { 1 });
-            g.scene.set_post(self.args.post && self.feel[4], self.args.tilt, self.args.bloom);
+            g.scene.set_samples(if self.feel[menu::SMOOTH] { self.args.gfx.samples } else { 1 });
+            g.scene.set_post(self.args.gfx.post && self.feel[4], self.args.gfx.tilt, self.args.gfx.bloom);
         }
     }
 
@@ -784,7 +773,7 @@ impl App {
             Ok(_) => self.finish(el),
             Err(e) => {
                 eprintln!("[game] could not start again with {switch} ({}): {e}", exe.display());
-                self.toasts.push((format!("COULD NOT RELAUNCH: {e}"), 3, 0.0));
+                self.hud.toasts.push((format!("COULD NOT RELAUNCH: {e}"), 3, 0.0));
             }
         }
     }
@@ -792,10 +781,10 @@ impl App {
     /// The difficulty picked on the new-game screen (an index into `Difficulty::ALL`), for the sim and for the enemies to come.
     pub(crate) fn set_difficulty(&mut self, d: usize) {
         let d = pixbots_sim::Difficulty::ALL[d.min(pixbots_sim::Difficulty::ALL.len() - 1)];
-        if d != self.args.difficulty {
-            self.args.difficulty = d;
-            self.world.set_difficulty(d, self.args.hp_cap);
-            self.enemy_band = u32::MAX; // the roster is built again with the new difficulty's grading before the first wave
+        if d != self.args.rules.difficulty {
+            self.args.rules.difficulty = d;
+            self.world.set_difficulty(d, self.args.rules.hp_cap);
+            self.foes.enemy_band = u32::MAX; // the roster is built again with the new difficulty's grading before the first wave
             self.plan_armed = false;
         }
         println!("[game] difficulty: {}", d.name());
