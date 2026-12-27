@@ -100,8 +100,32 @@ struct RawFile {
     components: BTreeMap<String, RawComp>,
 }
 
+/// How far from its middle a part may reach, in hexes. The largest part the game or Pixbots-G makes reaches 23.
+const REACH: u32 = 40;
+/// The same for a part built block by block, in blocks and in hexes: 250 blocks (the largest kit) laid in one line still fit.
+const BUILT_REACH: u32 = 512;
+/// The most hexes, tiles or blocks in one part, and the most parts in one bot (honest ones: about 250, and 7).
+const MOST_HEXES: usize = 1024;
+const MOST_PARTS: usize = 16;
+
+/// Is this a part the game can put together? A build may come from a stranger (a share code, a LAN game), and the armour is filled in between
+/// a part's furthest hexes: one hex two billion steps away would ask for more memory than any computer has.
+fn sane(c: &RawComp) -> bool {
+    // blocks that do not match the hexes are dropped, and the part is then an ordinary one
+    let blocks = c.diy_blocks.as_deref().filter(|b| b.len() == c.valid_hexes.len());
+    let reach = if blocks.is_some() { BUILT_REACH } else { REACH };
+    let near = |v: i32| v.unsigned_abs() <= reach;
+    c.valid_hexes.len().max(c.fixed_sinks.len()).max(c.tiles.len()) <= MOST_HEXES
+        && c.valid_hexes.iter().chain(&c.fixed_sinks).all(|h| near(h.q) && near(h.r))
+        && c.tiles.iter().all(|t| near(t.q) && near(t.r) && t.drone_loadout.as_deref().is_none_or(sane))
+        && blocks.is_none_or(|b| b.iter().flatten().all(|v| near(*v)))
+}
+
 pub fn parse_build(json: &str) -> Result<Build, String> {
     let raw: RawFile = serde_json::from_str(json).map_err(|e| format!("bad build json: {e}"))?;
+    if raw.components.len() > MOST_PARTS || !raw.components.values().all(sane) {
+        return Err("the bot is larger than any bot can be".into());
+    }
     let mut parts = Vec::new();
     for (_, c) in raw.components {
         if let Some(p) = part_of(c, 0) {
@@ -186,6 +210,23 @@ mod tests {
           "valid_hexes":[{"q":0,"r":0},{"q":1,"r":0}],"fixed_sinks":[{"q":1,"r":0}],
           "tiles":[{"tile_type":"Core Reactor","category":4,"rarity":1,"level":1,"q":0,"r":0,"unknown_field":9}]},
           "9":{"slot_type":99}}}"#;
+
+    #[test]
+    fn a_bot_that_reaches_too_far_is_refused_and_the_longest_built_part_is_not() {
+        for far in [41, -41, 2_000_000_000, i32::MIN] {
+            assert!(parse_build(&TINY.replacen("\"q\":1", &format!("\"q\":{far}"), 1)).unwrap_err().contains("larger"), "a hex at {far}");
+        }
+        // every kit's block count in one straight line, saved and read back
+        for slot in [BodySlot::Torso, BodySlot::LeftArm, BodySlot::LeftLeg] {
+            let mut blocks = crate::diy::seed(slot).unwrap().blocks.unwrap();
+            let top = blocks.iter().map(|b| b[1]).max().unwrap();
+            let [x, _, z] = *blocks.iter().find(|b| b[1] == top).unwrap();
+            blocks.extend((1..=(crate::diy::max_blocks(slot, 4) - blocks.len()) as i32).map(|k| [x, top + k, z]));
+            let part = crate::diy::make(slot, &blocks, 4).unwrap();
+            let back = parse_build(&crate::save::to_json(&Build { name: "Tall".into(), parts: vec![part.clone()] })).unwrap();
+            assert_eq!(back.parts[0].blocks, part.blocks, "{slot:?}");
+        }
+    }
 
     #[test]
     fn parses_tiny_build_and_ignores_unknowns() {

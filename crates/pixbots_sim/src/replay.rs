@@ -106,4 +106,33 @@ mod tests {
     fn bad_magic_is_rejected() {
         assert!(ReplayLog::from_bytes(b"nope0000000000000").is_none());
     }
+
+    #[test]
+    fn a_damaged_replay_is_refused_or_played_and_never_stops_the_game() {
+        let good = sample().to_bytes();
+        for n in 0..good.len() {
+            assert!(ReplayLog::from_bytes(&good[..n]).is_none(), "cut at {n}");
+        }
+        let mut seed = 31u64;
+        let mut rng = || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as usize
+        };
+        let mut played = 0;
+        for k in 0..2000 {
+            let mut b = good.clone();
+            for _ in 0..rng() % 6 + 1 {
+                // the header in some of the changes, the commands in the rest
+                let i = if rng().is_multiple_of(4) { rng() % 17 } else { rng() % b.len() };
+                b[i] = rng() as u8;
+            }
+            if let Some(log) = ReplayLog::from_bytes(&b) {
+                if k % 20 == 0 {
+                    log.replay(30);
+                    played += 1;
+                }
+            }
+        }
+        assert!(played > 20, "only {played} damaged replays were read and played");
+    }
 }

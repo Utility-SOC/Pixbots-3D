@@ -127,4 +127,53 @@ mod tests {
         assert!(read_frame(&mut &[0u8, 0, 0, 0][..]).is_err());
         assert!(read_frame(&mut &[2u8, 0, 0, 0, 9, 9][..]).is_err());
     }
+
+    /// A small seeded number stream: the same "random" damage on every run.
+    fn rng(seed: &mut u64) -> u64 {
+        *seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        *seed >> 33
+    }
+
+    #[test]
+    fn damaged_messages_never_stop_the_game() {
+        let c = PlayerCommand { player: 1, seq: 3, throttle: 90, ..Default::default() };
+        let hello = Control::Hello {
+            version: 1,
+            fingerprint: 5,
+            name: "Guest".into(),
+            build: include_str!("../../../config/builds/starter.json").into(),
+            look: Default::default(),
+            plugins: vec!["one".into()],
+            has_visual_mods: false,
+            features: 0,
+        };
+        let good = [Frame::Control(hello), Frame::Cmd { tick: 7, cmd: c }, Frame::Tick { tick: 8, cmds: vec![c; 8] }].map(|f| encode(&f));
+        let mut seed = 21u64;
+        for n in 0..6000 {
+            let mut b = good[n % good.len()].clone();
+            for _ in 0..rng(&mut seed) % 4 + 1 {
+                // the length and kind in half of the changes, anywhere in the rest
+                let within = if rng(&mut seed).is_multiple_of(2) { 6 } else { b.len() };
+                let i = rng(&mut seed) as usize % within;
+                b[i] = rng(&mut seed) as u8;
+            }
+            if n % 5 == 0 {
+                b.truncate(rng(&mut seed) as usize % b.len());
+            }
+            // must return, either way
+            if let Ok(Frame::Control(Control::Hello { build, .. })) = read_frame(&mut &b[..]) {
+                let _ = crate::msg::check_bot(&build, &Default::default());
+            }
+            let junk: Vec<u8> = (0..rng(&mut seed) % 64).map(|_| rng(&mut seed) as u8).collect();
+            for kind in 0..5 {
+                let _ = decode(kind, &junk);
+            }
+        }
+        // every message cut short is an error
+        for g in &good {
+            for n in (0..g.len()).step_by(g.len() / 60 + 1) {
+                assert!(read_frame(&mut &g[..n]).is_err());
+            }
+        }
+    }
 }
