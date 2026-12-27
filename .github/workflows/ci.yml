@@ -72,7 +72,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-latest
+          # An older Ubuntu on purpose: a program needs at least the C library it was built with, and the newest runner's (2.43) is newer than
+          # most players' computers have. GitHub retires this runner in spring 2027: then build in an `ubuntu:22.04` container instead.
+          - os: ubuntu-22.04
             exe: pixbots
             name: linux-x86_64
           - os: windows-latest
@@ -89,6 +91,14 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y clang libasound2-dev libx11-dev libxkbcommon-dev libwayland-dev libgl1-mesa-dev libudev-dev
       - uses: Swatinem/rust-cache@v2
       - run: cargo build --release -p pixbots_app -p pixbots_tools -p pixbots_host --features pixbots_tools/gui,pixbots_host/gui
+      - name: the programs start on an older Linux (C library 2.35 or older)
+        if: runner.os == 'Linux'
+        run: |
+          for bin in pixbots pixbots_modtools pixbots_host pixbots_tools; do
+            need=$(objdump -T "target/release/$bin" | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1)
+            echo "$bin needs $need"
+            [[ "$(printf '%s\n' "$need" GLIBC_2.35 | sort -V | tail -1)" == GLIBC_2.35 ]] || exit 1
+          done
       - name: package
         shell: bash
         run: |
