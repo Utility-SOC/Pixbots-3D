@@ -379,18 +379,6 @@ pub fn short_name(tile_type: &str) -> String {
     .to_string()
 }
 
-fn category_rgb(cat: u8) -> [f32; 3] {
-    match cat {
-        0 => [0.42, 0.48, 0.60],
-        1 => [0.80, 0.55, 0.18],
-        2 => [0.25, 0.58, 0.68],
-        3 => [0.52, 0.38, 0.78],
-        4 => [0.28, 0.66, 0.48],
-        5 => [0.80, 0.28, 0.28],
-        _ => [0.66, 0.66, 0.30],
-    }
-}
-
 /// Axial hex to the plane, pointy-top, in units of the hex radius.
 fn unit_xy(q: i32, r: i32) -> (f32, f32) {
     (3f32.sqrt() * (q as f32 + r as f32 * 0.5), 1.5 * r as f32)
@@ -437,7 +425,7 @@ pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start
 
     // the grid of the selected part, scaled to fill the room between the tabs and the action bar
     let tab = s.editor.build.part(s.tab).or_else(|| s.editor.build.parts.first());
-    let (sell0, sell1, sell2, scrap) = ("SELL <=COMMON".to_string(), "SELL <=UNCOMMON".to_string(), "SELL <=RARE".to_string(), format!("SCRAP {}", haul.scrap));
+    let scrap = format!("SCRAP {}", haul.scrap);
     // the bar: what every visit needs, in groups (build, see, fight, parts, help); the rest is one press away in a drop-up
     // while the run is young a button shows once there is a use for it (the user, 2026-12-13); Settings has a switch for all of them
     let from = |wave: u32| ui.locked_below.is_none_or(|w| w >= wave);
@@ -476,68 +464,7 @@ pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start
     let bar_h = 20.0 + action_rows as f32 * 38.0;
     flat.coach_rect = [14.0, h - bar_h - coach_h + 4.0, left - 28.0, coach_h - 8.0];
     if let Some(part) = tab {
-        flat.title = format!("{}   {} TILES  {} HEXES", slot_label(part.slot), part.tiles.len(), part.hexes.len());
-        let pts: Vec<(HexCoord, f32, f32)> = part
-            .hexes
-            .iter()
-            .map(|c| {
-                let (ux, uy) = unit_xy(c.q, c.r);
-                (*c, ux, uy)
-            })
-            .collect();
-        let (minx, maxx) = pts.iter().fold((f32::MAX, f32::MIN), |a, p| (a.0.min(p.1), a.1.max(p.1)));
-        let (miny, maxy) = pts.iter().fold((f32::MAX, f32::MIN), |a, p| (a.0.min(p.2), a.1.max(p.2)));
-        let (ext_x, ext_y) = ((maxx - minx) + 3f32.sqrt(), (maxy - miny) + 2.0);
-        let (avail_w, avail_h) = (left - 80.0, h - 60.0 - bar_h - 70.0 - coach_h);
-        let r = (avail_w / ext_x).min(avail_h / ext_y).clamp(14.0, 58.0);
-        let (cx, cy) = (left * 0.5 - (minx + maxx) * 0.5 * r, 60.0 + (h - 60.0 - bar_h - coach_h) * 0.5 - (miny + maxy) * 0.5 * r);
-        for (c, ux, uy) in pts {
-            let (px, py) = (cx + ux * r, cy + uy * r);
-            let target: Target = (part.slot, (c.q, c.r));
-            let tile = part.tile_index_at(c).map(|i| &part.tiles[i]); // a three-hex tile shows on all its hexes
-            let sink = part.fixed_sinks.contains(&c);
-            let tint = s.tint_for(part.slot, (c.q, c.r));
-            let hover = (cursor[0] - px).powi(2) + (cursor[1] - py).powi(2) <= (r * 0.866).powi(2);
-            let (mut fill, rim, label, empty, mut ticks) = match tile {
-                Some(t) => {
-                    let mut ticks: Vec<u8> = t.faces.clone();
-                    if ticks.is_empty() && (t.tile_type == "Reflector" || (t.tile_type == "Directional Conduit" && t.mode == 1)) {
-                        ticks.push(t.rotation % 6); // a gathering conduit's exit
-                    }
-                    if t.tile_type == "Weak Mirror" {
-                        ticks.push(t.rotation % 6); // its input, beside its output face
-                    }
-                    ([0.07, 0.08, 0.11], crate::hud::rarity_rgb(t.rarity), String::new(), false, ticks)
-                }
-                None => (
-                    [0.10, 0.12, 0.18],
-                    if sink { [0.30, 0.85, 0.95] } else { [0.34, 0.38, 0.48] },
-                    if sink { "SINK".to_string() } else { String::new() },
-                    true,
-                    Vec::new(),
-                ),
-            };
-            if let Some(t) = tint {
-                fill = if tile.is_some() { [t[0] * 0.55 + 0.05, t[1] * 0.55 + 0.05, t[2] * 0.55 + 0.05] } else { [t[0] * 0.5, t[1] * 0.5, t[2] * 0.5] };
-            }
-            ticks.dedup();
-            let _ = category_rgb;
-            let picked = ui.popup == Some(target);
-            flat.hexes.push(FlatHex {
-                c: [px, py],
-                r: r * 0.93,
-                fill,
-                rim,
-                label,
-                hover,
-                empty,
-                ticks,
-                glyph: tile.map(|t| t.tile_type.clone()),
-                picked,
-                broken: s.breaks().contains(&target),
-            });
-            hits.push(Area { rect: [px - r * 0.866, py - r * 0.866, r * 1.732, r * 1.732], hit: Hit::Hex(target), round: true });
-        }
+        lay_grid(s, part, ui.popup, (left, h, bar_h, coach_h), cursor, &mut flat, &mut hits);
     }
 
     // the static path arrows and the settings popup of the picked tile
@@ -554,136 +481,7 @@ pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start
         }
         if let Some(t) = ui.popup.filter(|t| t.0 == part.slot) {
             if let Some(fh) = flat.hexes.iter().zip(part.hexes.iter()).find(|(_, c)| (c.q, c.r) == t.1).map(|(h, _)| h.clone()) {
-                let tile = part.tiles.iter().find(|x| (x.coord.q, x.coord.r) == t.1);
-                let unit = fh.r / 0.93;
-                let mut faces = Vec::new();
-                let can_face = tile.is_some_and(|x| pixbots_build::flow::max_faces(&x.tile_type, x.rarity) > 0 || pixbots_build::flow::is_link(&x.tile_type));
-                for (d, name) in crate::garage::DIR_NAMES.iter().enumerate() {
-                    let a = (60.0 * d as f32).to_radians();
-                    let c = [fh.c[0] + a.cos() * unit * 2.1, fh.c[1] + a.sin() * unit * 2.1];
-                    let on = tile.is_some_and(|x| x.faces.contains(&(d as u8)) || (x.faces.is_empty() && d == 0 && can_face));
-                    if can_face {
-                        faces.push((c, unit * 0.55, name.to_string(), on));
-                        hits.push(Area { rect: [c[0] - unit * 0.55, c[1] - unit * 0.55, unit * 1.1, unit * 1.1], hit: Hit::Face(d as u8), round: true });
-                    }
-                }
-                let mut buttons = Vec::new();
-                let mut wanted: Vec<Hit> = Vec::new();
-                let add = |label: &str, hit: Hit, on: bool, buttons: &mut Vec<FlatBtn>, wanted: &mut Vec<Hit>| {
-                    let bw = crate::hud::Batch::text_width(label, 11.0) + 22.0;
-                    buttons.push(FlatBtn { label: label.to_string(), rect: [0.0, 0.0, bw, 30.0], on, hover: false });
-                    wanted.push(hit);
-                };
-                if tile.is_some_and(|x| pixbots_build::flow::takes_rotation(&x.tile_type) || x.tile_type == "Weapon Mount") {
-                    add("TURN", Hit::PopTurn, false, &mut buttons, &mut wanted);
-                }
-                // the element button is only on tiles with an element setting; it names the element (drawn in its colour) and opens the picker
-                let mut element = None;
-                if let Some(x) = tile.filter(|x| pixbots_build::flow::element_label(&x.tile_type).is_some()) {
-                    let cur = x.syn.unwrap_or(0);
-                    let label = format!(
-                        "{}: {}",
-                        pixbots_build::flow::element_label(&x.tile_type).unwrap_or("ELEMENT").to_uppercase(),
-                        pixbots_build::flow::element_name(&x.tile_type, cur).to_uppercase()
-                    );
-                    element = Some((buttons.len(), cur));
-                    add(&label, Hit::PopElement, ui.element_pick, &mut buttons, &mut wanted);
-                }
-                if let Some(x) = tile.filter(|x| x.tile_type == "Decoy Projector") {
-                    let label = match x.decoy_sync {
-                        None => "SYNC: EVEN SPREAD".to_string(),
-                        Some((sl, _, _)) => format!("SYNC: {}", crate::garage::slot_short(sl)),
-                    };
-                    add(&label, Hit::PopElement, ui.element_pick, &mut buttons, &mut wanted);
-                }
-                if let Some(t) = tile {
-                    let cost = pixbots_sim::upgrade_cost(t.rarity, t.level);
-                    let label = if t.level.max(1) >= pixbots_sim::MAX_TILE_LEVEL { format!("LEVEL {} TOP", t.level) } else { format!("UPGRADE {cost}") };
-                    add(&label, Hit::PopUpgrade, haul.scrap >= cost, &mut buttons, &mut wanted);
-                    if let Some(cost) = pixbots_sim::promote_cost(t.rarity).filter(|_| !t.is_fixed) {
-                        let next = pixbots_sim::loot::RARITY_NAMES[t.rarity as usize + 1].to_uppercase();
-                        add(&format!("MAKE {next} {cost}"), Hit::PopPromote, haul.scrap >= cost, &mut buttons, &mut wanted);
-                    }
-                }
-                add("LIFT", Hit::PopLift, false, &mut buttons, &mut wanted);
-                add("CLOSE", Hit::PopClose, false, &mut buttons, &mut wanted);
-                // the picker: every setting as a button, laid out from (0, 0) and moved under the panel's buttons
-                let mut picker: Vec<(FlatBtn, u8)> = Vec::new();
-                let mut picks: Vec<Hit> = Vec::new();
-                if let (true, Some(x)) = (ui.element_pick, tile.filter(|x| pixbots_build::flow::element_label(&x.tile_type).is_some())) {
-                    let n = pixbots_build::flow::element_count(&x.tile_type) as usize;
-                    let (cols, cw, ch) = (4usize, 96.0f32, 26.0f32);
-                    for i in 0..n {
-                        let rect = [(i % cols) as f32 * (cw + 4.0), (i / cols) as f32 * (ch + 4.0), cw, ch];
-                        picker.push((
-                            FlatBtn {
-                                label: pixbots_build::flow::element_name(&x.tile_type, i as u8).to_uppercase(),
-                                rect,
-                                on: x.syn.unwrap_or(0) as usize == i,
-                                hover: false,
-                            },
-                            i as u8,
-                        ));
-                        picks.push(Hit::PickElement(i as u8));
-                    }
-                } else if let (true, Some(x)) = (ui.element_pick, tile.filter(|x| x.tile_type == "Decoy Projector")) {
-                    let mut opts: Vec<(String, Option<(BodySlot, i32, i32)>)> = vec![("EVEN SPREAD".to_string(), None)];
-                    for p in &s.editor.build.parts {
-                        for t2 in p.tiles.iter().filter(|t2| t2.tile_type == "Decoy Projector") {
-                            if (p.slot, t2.coord.q, t2.coord.r) == (part.slot, (t.1).0, (t.1).1) {
-                                continue;
-                            }
-                            let e: f64 = s.flow.outputs.iter().filter(|o| o.part == p.slot && o.coord == (t2.coord.q, t2.coord.r)).map(|o| o.magnitude).sum();
-                            opts.push((format!("{} ({:.0}E)", crate::garage::slot_short(p.slot), e), Some((p.slot, t2.coord.q, t2.coord.r))));
-                        }
-                    }
-                    let (cw, ch) = (156.0f32, 26.0f32);
-                    for (i, (label, target)) in opts.into_iter().enumerate() {
-                        let rect = [0.0, i as f32 * (ch + 4.0), cw, ch];
-                        picker.push((FlatBtn { label, rect, on: x.decoy_sync == target, hover: false }, 0));
-                        picks.push(Hit::PickDecoySync(target));
-                    }
-                }
-                // lay the panel out: the buttons in rows no wider than the grid, the picker under them, all centred on the grid's width
-                let room = left - 40.0;
-                let mut rows: Vec<(Vec<usize>, f32)> = Vec::new();
-                for (i, b) in buttons.iter().enumerate() {
-                    match rows.last_mut() {
-                        Some((r, width)) if *width + 6.0 + b.rect[2] <= room => {
-                            r.push(i);
-                            *width += 6.0 + b.rect[2];
-                        }
-                        _ => rows.push((vec![i], b.rect[2])),
-                    }
-                }
-                let pick_w = picker.iter().map(|(b, _)| b.rect[0] + b.rect[2]).fold(0.0f32, f32::max);
-                let pick_h = picker.iter().map(|(b, _)| b.rect[1] + b.rect[3]).fold(0.0f32, f32::max);
-                let inner = rows.iter().map(|r| r.1).fold(pick_w, f32::max);
-                let panel_h = rows.len() as f32 * 36.0 + if picker.is_empty() { 0.0 } else { pick_h + 6.0 } + 6.0;
-                let low = fh.c[1] > flat.region[3] * 0.5; // a tile low on the screen puts the panel up top, and the other way round
-                let y0 = if low { 92.0 } else { (h - bar_h - coach_h - panel_h - 6.0).max(92.0) };
-                let panel = [(left - inner) * 0.5 - 8.0, y0, inner + 16.0, panel_h];
-                top.push(Area { rect: panel, hit: Hit::PopPanel, round: false });
-                let mut y = y0 + 6.0;
-                for (row, width) in &rows {
-                    let mut x = (left - width) * 0.5;
-                    for i in row {
-                        let rect = [x, y, buttons[*i].rect[2], 30.0];
-                        buttons[*i].rect = rect;
-                        buttons[*i].hover = inside(rect, cursor);
-                        top.push(Area { rect, hit: wanted[*i], round: false });
-                        x += rect[2] + 6.0;
-                    }
-                    y += 36.0;
-                }
-                for ((b, _), hit) in picker.iter_mut().zip(picks) {
-                    b.rect[0] += (left - pick_w) * 0.5;
-                    b.rect[1] += y;
-                    b.hover = inside(b.rect, cursor);
-                    top.push(Area { rect: b.rect, hit, round: false });
-                }
-                flat.popup =
-                    Some(Popup { title: tile.map_or("EMPTY HEX".to_string(), |x| x.tile_type.to_uppercase()), faces, panel, buttons, element, picker });
+                flat.popup = Some(popup(s, haul, part, t, &fh, ui.element_pick, (left, h - bar_h - coach_h, flat.region[3]), cursor, &mut hits, &mut top));
             }
         }
     }
@@ -709,46 +507,7 @@ pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start
     }
     // the open drop-up stands over its button, above everything on the grid
     if let Some(d) = ui.drawer.filter(|d| (*d as usize) < DRAWERS.len()) {
-        let items: Vec<(&str, GarageAction, bool)> = match d {
-            0 => vec![
-                ("FILL ALL PARTS", GarageAction::AutoFillAll, false),
-                ("REBUILD ROUTES", GarageAction::Rebuild, false),
-                ("AUTO-UPGRADE", GarageAction::AutoUpgrade, false),
-                ("CLEAR GRID", GarageAction::ClearGrid, false),
-            ],
-            1 => vec![
-                ("SHOW PATHS", GarageAction::TogglePaths, s.show_paths),
-                ("< STEP", GarageAction::ScrubPrev, false),
-                ("STEP >", GarageAction::ScrubNext, false),
-                ("3D VIEW", GarageAction::ToggleFlat, false),
-            ],
-            2 => vec![
-                ("SELL ONE", GarageAction::SellOne, false),
-                (&sell0, GarageAction::SellUpTo(0), false),
-                (&sell1, GarageAction::SellUpTo(1), false),
-                (&sell2, GarageAction::SellUpTo(2), false),
-            ],
-            _ => vec![
-                ("KIT SCULPTING", GarageAction::Sculpt, false),
-                ("BUILD IT YOURSELF", GarageAction::Diy, false),
-                ("PAINT SHOP", GarageAction::PaintShop, false),
-                ("CYCLE KIT", GarageAction::Kit, false),
-                ("ALL KITS", GarageAction::KitAll, false),
-            ],
-        };
-        let o = openers[d as usize];
-        let wide = items.iter().map(|i| crate::hud::Batch::text_width(i.0, 11.0) + 24.0).fold(o[2], f32::max);
-        let x = o[0].min(left - 14.0 - wide - 8.0).max(14.0);
-        let tall = items.len() as f32 * 38.0 + 10.0;
-        let panel = [x - 4.0, o[1] - tall - 4.0, wide + 8.0, tall];
-        top.push(Area { rect: panel, hit: Hit::PopPanel, round: false });
-        let mut list = Vec::new();
-        for (k, (label, a, on)) in items.into_iter().enumerate() {
-            let rect = [x, panel[1] + 8.0 + k as f32 * 38.0, wide, 32.0];
-            list.push(FlatBtn { label: label.to_string(), rect, on, hover: inside(rect, cursor) });
-            top.push(Area { rect, hit: Hit::Button(a), round: false });
-        }
-        flat.drawer = Some((panel, list));
+        flat.drawer = Some(drawer(d, openers[d as usize], left, s.show_paths, cursor, &mut top));
     }
     let dw = crate::hud::Batch::text_width(start_label, 14.0) + 30.0;
     let drect = [left - dw - 14.0, 14.0 + 0.0, dw, 30.0];
@@ -795,177 +554,460 @@ pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start
             flat.manual_copy = Some(FlatBtn { label: "COPY THIS BUILD ONTO MY BOT".into(), rect, on: true, hover: false });
         }
     }
-    if let Some((title, rows, note)) = &ui.parts {
-        let [rx, ry, rw, _] = flat.region;
-        hits.push(Area { rect: [0.0, 0.0, w, h], hit: Hit::PartsClose, round: false });
-        let mut view = PartsView { title: title.clone(), note: note.clone(), rows: Vec::new(), sells: Vec::new() };
-        const SELL_W: f32 = 150.0;
-        for (k, label) in rows.iter().enumerate() {
-            let y = ry + 86.0 + k as f32 * 40.0;
-            let sell = ui.parts_sell.get(k).cloned().flatten();
-            let rect = [rx + 30.0, y, rw - 60.0 - if sell.is_some() { SELL_W + 10.0 } else { 0.0 }, 34.0];
-            view.rows.push(FlatBtn { label: label.clone(), rect, on: false, hover: inside(rect, cursor) });
-            hits.push(Area { rect, hit: Hit::PartRow(k), round: false });
-            if let Some(sl) = sell {
-                let r = [rx + rw - 30.0 - SELL_W, y, SELL_W, 34.0];
-                view.sells.push(FlatBtn { label: sl, rect: r, on: false, hover: inside(r, cursor) });
-                hits.push(Area { rect: r, hit: Hit::PartSell(k), round: false });
-            }
-        }
-        flat.parts = Some(view);
+    if let Some(parts) = &ui.parts {
+        flat.parts = Some(parts_view(parts, &ui.parts_sell, flat.region, size, cursor, &mut hits));
     }
     if let Some(list) = &ui.groups {
-        let [rx, ry, rw, rh] = flat.region;
-        hits.push(Area { rect: [0.0, 0.0, w, h], hit: Hit::GroupsClose, round: false });
-        let mut view = GroupsView::default();
-        // the weapons down the left, one row each
-        let lw = (rw * 0.28).clamp(150.0, 260.0);
-        for (k, (label, _)) in list.iter().enumerate() {
-            let rect = [rx + 20.0, ry + 80.0 + k as f32 * 28.0, lw, 24.0];
-            view.weapons.push(FlatBtn { label: label.clone(), rect, on: false, hover: inside(rect, cursor) });
-            hits.push(Area { rect, hit: Hit::GroupWeapon(k), round: false });
-        }
-        // six group boxes in two rows of three on the right
-        let (bx0, bw) = (rx + lw + 44.0, ((rw - lw - 44.0 - 20.0) / 3.0 - 10.0).max(90.0));
-        let bh = ((rh - 80.0 - 150.0) / 2.0 - 10.0).clamp(90.0, 240.0);
-        for g in 0..6u8 {
-            let (col, row) = ((g % 3) as f32, (g / 3) as f32);
-            let rect = [bx0 + col * (bw + 10.0), ry + 80.0 + row * (bh + 10.0), bw, bh];
-            hits.push(Area { rect, hit: Hit::GroupBox(g), round: false });
-            let mut members = Vec::new();
-            for (k, (label, mask)) in list.iter().enumerate().filter(|(_, (_, m))| m >> g & 1 != 0) {
-                let _ = mask;
-                let r = [rect[0] + 6.0, rect[1] + 28.0 + members.len() as f32 * 24.0, bw - 12.0, 21.0];
-                if r[1] + r[3] > rect[1] + rect[3] {
-                    break;
-                }
-                members.push(FlatBtn { label: label.clone(), rect: r, on: false, hover: inside(r, cursor) });
-                hits.push(Area { rect: r, hit: Hit::GroupMember(g, k), round: false });
-            }
-            view.boxes.push(GroupBox { rect, title: format!("GROUP {}", g + 1), hover: inside(rect, cursor), members });
-        }
-        flat.groups = Some(view);
+        flat.groups = Some(groups_view(list, flat.region, size, cursor, &mut hits));
     }
-    if let Some(w) = &ui.weapons {
-        let [rx, ry, rw, _] = flat.region;
-        hits.push(Area { rect: [0.0, 0.0, size.0, size.1], hit: Hit::WeaponsClose, round: false });
-        let mut view = WeaponsView::default();
-        // tabs: ALL, then the six groups
-        for t in 0..7u8 {
-            let rect = [rx + 20.0 + t as f32 * 74.0, ry + 70.0, 68.0, 26.0];
-            view.tabs.push(FlatBtn { label: if t == 0 { "ALL".to_string() } else { format!("GROUP {t}") }, rect, on: w.tab == t, hover: inside(rect, cursor) });
-            hits.push(Area { rect, hit: Hit::WeaponTab(t), round: false });
-        }
-        // a group's own controls: they move every weapon in it together
-        if w.tab > 0 {
-            let y = ry + 104.0;
-            for (k, (label, hit)) in [
-                ("MODE/PATTERN <", Hit::GroupPattern(-1)),
-                ("MODE/PATTERN >", Hit::GroupPattern(1)),
-                ("AIM <", Hit::GroupAim(-1)),
-                ("AIM >", Hit::GroupAim(1)),
-                ("AIM DIAL", Hit::GroupDial),
-                ("CHARGE <", Hit::GroupCharge(-1)),
-                ("CHARGE >", Hit::GroupCharge(1)),
-            ]
-            .into_iter()
-            .enumerate()
-            {
-                let rect = [rx + 20.0 + k as f32 * 108.0 + (k / 2) as f32 * 10.0, y, 100.0, 24.0];
-                view.group_ctl.push(FlatBtn { label: label.to_string(), rect, on: false, hover: inside(rect, cursor) });
-                hits.push(Area { rect, hit, round: false });
-            }
-        }
-        let shown: Vec<(usize, &WeaponInfo)> = w.rows.iter().enumerate().filter(|(_, r)| w.tab == 0 || r.groups >> (w.tab - 1) & 1 != 0).collect();
-        let (lw, row_h, top) = (230.0, 38.0, ry + 146.0);
-        let chip = ((rw - lw - 40.0 - 22.0 * 6.0 - 190.0 - 70.0) / 6.0).clamp(18.0, 30.0);
-        for (n, (i, r)) in shown.into_iter().enumerate() {
-            let y = top + n as f32 * row_h;
-            let mut row = WeaponRowView { label: r.label.clone(), info: r.info.clone(), pos: [rx + 20.0, y + 2.0], btns: Vec::new() };
-            let mut x = rx + 20.0 + lw;
-            let add = |x: &mut f32, row: &mut WeaponRowView, hits: &mut Vec<Area>, label: String, wd: f32, hit: Option<Hit>, on: bool| {
-                let rect = [*x, y, wd, 28.0];
-                row.btns.push(FlatBtn { label, rect, on, hover: hit.is_some() && inside(rect, cursor) });
-                if let Some(h) = hit {
-                    hits.push(Area { rect, hit: h, round: false });
-                }
-                *x += wd + 4.0;
-            };
-            // the pattern (or, on a missile rack, its warhead mode)
-            let can = r.pattern.is_some() || r.mode.is_some();
-            add(&mut x, &mut row, &mut hits, "<".into(), 22.0, can.then_some(Hit::WeaponPattern(i, -1)), false);
-            let name = match (r.mode, r.pattern) {
-                (Some(m), _) => {
-                    if m == 0 {
-                        "SEEKING".to_string()
-                    } else {
-                        "AREA".to_string()
-                    }
-                }
-                (None, Some(p)) => pixbots_sim::FirePattern::from_index(p as usize).name().to_uppercase(),
-                _ => "NO PATTERN".to_string(),
-            };
-            add(&mut x, &mut row, &mut hits, name, 100.0, None, false);
-            add(&mut x, &mut row, &mut hits, ">".into(), 22.0, can.then_some(Hit::WeaponPattern(i, 1)), false);
-            x += 10.0;
-            add(&mut x, &mut row, &mut hits, "<".into(), 22.0, Some(Hit::WeaponAim(i, -1)), false);
-            add(&mut x, &mut row, &mut hits, r.degrees.map_or("AUTO".to_string(), aim_text), 110.0, Some(Hit::WeaponDial(i)), false);
-            add(&mut x, &mut row, &mut hits, ">".into(), 22.0, Some(Hit::WeaponAim(i, 1)), false);
-            x += 10.0;
-            add(&mut x, &mut row, &mut hits, "<".into(), 22.0, r.charge_steps.then_some(Hit::WeaponCharge(i, -1)), false);
-            add(&mut x, &mut row, &mut hits, format!("X{}", r.charge), 40.0, None, r.charge > 1);
-            add(&mut x, &mut row, &mut hits, ">".into(), 22.0, r.charge_steps.then_some(Hit::WeaponCharge(i, 1)), false);
-            x += 10.0;
-            for g in 0..6u8 {
-                add(&mut x, &mut row, &mut hits, (g + 1).to_string(), chip, Some(Hit::WeaponGroup(i, g)), r.groups >> g & 1 != 0);
-            }
-            view.rows.push(row);
-        }
-        view.note = if view.rows.is_empty() {
-            "NO WEAPONS HERE YET".to_string()
-        } else {
-            "PATTERN (MISSILES: SEEKING OR AREA), AIM AND CHARGE STEP BOTH WAYS   AIM IS DEGREES FROM STRAIGHT AHEAD   CHARGE PACKS N TIMES THE DAMAGE INTO A SLOWER VOLLEY   THE NUMBERS ARE FIRE GROUPS".to_string()
-        };
-        if let Some(d) = &w.dial {
-            // a modal panel over the screen: a dial with one line per projectile, the central one following the cursor
-            let (pw, ph) = (340.0, 440.0);
-            let panel = [rx + (rw - pw) * 0.5, ry + 90.0, pw, ph];
-            let center = [panel[0] + pw * 0.5, panel[1] + 210.0];
-            let radius = 125.0;
-            let theta = |deg: f32| deg.to_radians();
-            let mut lines = Vec::new();
-            for o in &d.offsets {
-                let a = theta(d.degrees as f32) + o;
-                lines.push((center, [center[0] + a.sin() * radius * 0.96, center[1] - a.cos() * radius * 0.96]));
-            }
-            let centre_line = d.offsets.iter().position(|o| *o == 0.0).unwrap_or(0);
-            let readout = format!(
-                "{}   {} DEG",
-                if d.auto { "AUTO (BY ENERGY ENTRY)".to_string() } else { aim_text(((d.degrees as i32 + 180).rem_euclid(360)) - 180) },
-                d.degrees
-            );
-            let by = panel[1] + ph - 44.0;
-            let mut buttons = Vec::new();
-            hits.push(Area { rect: [0.0, 0.0, size.0, size.1], hit: Hit::DialClose, round: false });
-            hits.push(Area { rect: panel, hit: Hit::DialDrag, round: false });
-            for (k, (label, hit, on, bw)) in [
-                ("AUTO", Hit::DialAuto, d.auto, 70.0),
-                ("- 15", Hit::DialStep(-1), false, 60.0),
-                ("+ 15", Hit::DialStep(1), false, 60.0),
-                ("DONE", Hit::DialClose, false, 70.0),
-            ]
-            .into_iter()
-            .enumerate()
-            {
-                let rect = [panel[0] + 14.0 + k as f32 * 80.0 + if k >= 3 { 20.0 } else { 0.0 }, by, bw, 30.0];
-                buttons.push(FlatBtn { label: label.to_string(), rect, on, hover: inside(rect, cursor) });
-                hits.push(Area { rect, hit, round: false });
-            }
-            view.dial = Some(DialView { panel, center, radius, title: d.title.clone(), readout, lines, centre_line, buttons });
-        }
-        flat.weapons = Some(view);
+    if let Some(wu) = &ui.weapons {
+        flat.weapons = Some(weapons_view(wu, flat.region, size, cursor, &mut hits));
     }
     Layout { flat, hits }
+}
+
+/// The weapons screen: tabs, a group's own controls and one row for each weapon.
+fn weapons_view(w: &WeaponsUi, region: [f32; 4], size: (f32, f32), cursor: [f32; 2], hits: &mut Vec<Area>) -> WeaponsView {
+    let [rx, ry, rw, _] = region;
+    hits.push(Area { rect: [0.0, 0.0, size.0, size.1], hit: Hit::WeaponsClose, round: false });
+    let mut view = WeaponsView::default();
+    // tabs: ALL, then the six groups
+    for t in 0..7u8 {
+        let rect = [rx + 20.0 + t as f32 * 74.0, ry + 70.0, 68.0, 26.0];
+        view.tabs.push(FlatBtn { label: if t == 0 { "ALL".to_string() } else { format!("GROUP {t}") }, rect, on: w.tab == t, hover: inside(rect, cursor) });
+        hits.push(Area { rect, hit: Hit::WeaponTab(t), round: false });
+    }
+    // a group's own controls: they move every weapon in it together
+    if w.tab > 0 {
+        let y = ry + 104.0;
+        for (k, (label, hit)) in [
+            ("MODE/PATTERN <", Hit::GroupPattern(-1)),
+            ("MODE/PATTERN >", Hit::GroupPattern(1)),
+            ("AIM <", Hit::GroupAim(-1)),
+            ("AIM >", Hit::GroupAim(1)),
+            ("AIM DIAL", Hit::GroupDial),
+            ("CHARGE <", Hit::GroupCharge(-1)),
+            ("CHARGE >", Hit::GroupCharge(1)),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let rect = [rx + 20.0 + k as f32 * 108.0 + (k / 2) as f32 * 10.0, y, 100.0, 24.0];
+            view.group_ctl.push(FlatBtn { label: label.to_string(), rect, on: false, hover: inside(rect, cursor) });
+            hits.push(Area { rect, hit, round: false });
+        }
+    }
+    let shown: Vec<(usize, &WeaponInfo)> = w.rows.iter().enumerate().filter(|(_, r)| w.tab == 0 || r.groups >> (w.tab - 1) & 1 != 0).collect();
+    let (lw, row_h, top) = (230.0, 38.0, ry + 146.0);
+    let chip = ((rw - lw - 40.0 - 22.0 * 6.0 - 190.0 - 70.0) / 6.0).clamp(18.0, 30.0);
+    for (n, (i, r)) in shown.into_iter().enumerate() {
+        let y = top + n as f32 * row_h;
+        let mut row = WeaponRowView { label: r.label.clone(), info: r.info.clone(), pos: [rx + 20.0, y + 2.0], btns: Vec::new() };
+        let mut x = rx + 20.0 + lw;
+        let add = |x: &mut f32, row: &mut WeaponRowView, hits: &mut Vec<Area>, label: String, wd: f32, hit: Option<Hit>, on: bool| {
+            let rect = [*x, y, wd, 28.0];
+            row.btns.push(FlatBtn { label, rect, on, hover: hit.is_some() && inside(rect, cursor) });
+            if let Some(h) = hit {
+                hits.push(Area { rect, hit: h, round: false });
+            }
+            *x += wd + 4.0;
+        };
+        // the pattern (or, on a missile rack, its warhead mode)
+        let can = r.pattern.is_some() || r.mode.is_some();
+        add(&mut x, &mut row, hits, "<".into(), 22.0, can.then_some(Hit::WeaponPattern(i, -1)), false);
+        let name = match (r.mode, r.pattern) {
+            (Some(m), _) => {
+                if m == 0 {
+                    "SEEKING".to_string()
+                } else {
+                    "AREA".to_string()
+                }
+            }
+            (None, Some(p)) => pixbots_sim::FirePattern::from_index(p as usize).name().to_uppercase(),
+            _ => "NO PATTERN".to_string(),
+        };
+        add(&mut x, &mut row, hits, name, 100.0, None, false);
+        add(&mut x, &mut row, hits, ">".into(), 22.0, can.then_some(Hit::WeaponPattern(i, 1)), false);
+        x += 10.0;
+        add(&mut x, &mut row, hits, "<".into(), 22.0, Some(Hit::WeaponAim(i, -1)), false);
+        add(&mut x, &mut row, hits, r.degrees.map_or("AUTO".to_string(), aim_text), 110.0, Some(Hit::WeaponDial(i)), false);
+        add(&mut x, &mut row, hits, ">".into(), 22.0, Some(Hit::WeaponAim(i, 1)), false);
+        x += 10.0;
+        add(&mut x, &mut row, hits, "<".into(), 22.0, r.charge_steps.then_some(Hit::WeaponCharge(i, -1)), false);
+        add(&mut x, &mut row, hits, format!("X{}", r.charge), 40.0, None, r.charge > 1);
+        add(&mut x, &mut row, hits, ">".into(), 22.0, r.charge_steps.then_some(Hit::WeaponCharge(i, 1)), false);
+        x += 10.0;
+        for g in 0..6u8 {
+            add(&mut x, &mut row, hits, (g + 1).to_string(), chip, Some(Hit::WeaponGroup(i, g)), r.groups >> g & 1 != 0);
+        }
+        view.rows.push(row);
+    }
+    view.note = if view.rows.is_empty() {
+        "NO WEAPONS HERE YET".to_string()
+    } else {
+        "PATTERN (MISSILES: SEEKING OR AREA), AIM AND CHARGE STEP BOTH WAYS   AIM IS DEGREES FROM STRAIGHT AHEAD   CHARGE PACKS N TIMES THE DAMAGE INTO A SLOWER VOLLEY   THE NUMBERS ARE FIRE GROUPS".to_string()
+    };
+    view.dial = w.dial.as_ref().map(|d| dial_view(d, region, size, cursor, hits));
+    view
+}
+
+/// The aim dial over the weapons screen: one line for each projectile, the central one following the cursor.
+fn dial_view(d: &DialUi, [rx, ry, rw, _]: [f32; 4], size: (f32, f32), cursor: [f32; 2], hits: &mut Vec<Area>) -> DialView {
+    // a modal panel over the screen: a dial with one line per projectile, the central one following the cursor
+    let (pw, ph) = (340.0, 440.0);
+    let panel = [rx + (rw - pw) * 0.5, ry + 90.0, pw, ph];
+    let center = [panel[0] + pw * 0.5, panel[1] + 210.0];
+    let radius = 125.0;
+    let theta = |deg: f32| deg.to_radians();
+    let mut lines = Vec::new();
+    for o in &d.offsets {
+        let a = theta(d.degrees as f32) + o;
+        lines.push((center, [center[0] + a.sin() * radius * 0.96, center[1] - a.cos() * radius * 0.96]));
+    }
+    let centre_line = d.offsets.iter().position(|o| *o == 0.0).unwrap_or(0);
+    let readout = format!(
+        "{}   {} DEG",
+        if d.auto { "AUTO (BY ENERGY ENTRY)".to_string() } else { aim_text(((d.degrees as i32 + 180).rem_euclid(360)) - 180) },
+        d.degrees
+    );
+    let by = panel[1] + ph - 44.0;
+    let mut buttons = Vec::new();
+    hits.push(Area { rect: [0.0, 0.0, size.0, size.1], hit: Hit::DialClose, round: false });
+    hits.push(Area { rect: panel, hit: Hit::DialDrag, round: false });
+    for (k, (label, hit, on, bw)) in [
+        ("AUTO", Hit::DialAuto, d.auto, 70.0),
+        ("- 15", Hit::DialStep(-1), false, 60.0),
+        ("+ 15", Hit::DialStep(1), false, 60.0),
+        ("DONE", Hit::DialClose, false, 70.0),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let rect = [panel[0] + 14.0 + k as f32 * 80.0 + if k >= 3 { 20.0 } else { 0.0 }, by, bw, 30.0];
+        buttons.push(FlatBtn { label: label.to_string(), rect, on, hover: inside(rect, cursor) });
+        hits.push(Area { rect, hit, round: false });
+    }
+    DialView { panel, center, radius, title: d.title.clone(), readout, lines, centre_line, buttons }
+}
+
+/// The fire groups: the weapons down the left, six boxes on the right.
+fn groups_view(list: &[(String, u8)], [rx, ry, rw, rh]: [f32; 4], (w, h): (f32, f32), cursor: [f32; 2], hits: &mut Vec<Area>) -> GroupsView {
+    hits.push(Area { rect: [0.0, 0.0, w, h], hit: Hit::GroupsClose, round: false });
+    let mut view = GroupsView::default();
+    // the weapons down the left, one row each
+    let lw = (rw * 0.28).clamp(150.0, 260.0);
+    for (k, (label, _)) in list.iter().enumerate() {
+        let rect = [rx + 20.0, ry + 80.0 + k as f32 * 28.0, lw, 24.0];
+        view.weapons.push(FlatBtn { label: label.clone(), rect, on: false, hover: inside(rect, cursor) });
+        hits.push(Area { rect, hit: Hit::GroupWeapon(k), round: false });
+    }
+    // six group boxes in two rows of three on the right
+    let (bx0, bw) = (rx + lw + 44.0, ((rw - lw - 44.0 - 20.0) / 3.0 - 10.0).max(90.0));
+    let bh = ((rh - 80.0 - 150.0) / 2.0 - 10.0).clamp(90.0, 240.0);
+    for g in 0..6u8 {
+        let (col, row) = ((g % 3) as f32, (g / 3) as f32);
+        let rect = [bx0 + col * (bw + 10.0), ry + 80.0 + row * (bh + 10.0), bw, bh];
+        hits.push(Area { rect, hit: Hit::GroupBox(g), round: false });
+        let mut members = Vec::new();
+        for (k, (label, mask)) in list.iter().enumerate().filter(|(_, (_, m))| m >> g & 1 != 0) {
+            let _ = mask;
+            let r = [rect[0] + 6.0, rect[1] + 28.0 + members.len() as f32 * 24.0, bw - 12.0, 21.0];
+            if r[1] + r[3] > rect[1] + rect[3] {
+                break;
+            }
+            members.push(FlatBtn { label: label.clone(), rect: r, on: false, hover: inside(r, cursor) });
+            hits.push(Area { rect: r, hit: Hit::GroupMember(g, k), round: false });
+        }
+        view.boxes.push(GroupBox { rect, title: format!("GROUP {}", g + 1), hover: inside(rect, cursor), members });
+    }
+    view
+}
+
+/// The parts list, with a selling button where one can be sold.
+fn parts_view(
+    (title, rows, note): &(String, Vec<String>, String),
+    prices: &[Option<String>],
+    [rx, ry, rw, _]: [f32; 4],
+    (w, h): (f32, f32),
+    cursor: [f32; 2],
+    hits: &mut Vec<Area>,
+) -> PartsView {
+    hits.push(Area { rect: [0.0, 0.0, w, h], hit: Hit::PartsClose, round: false });
+    let mut view = PartsView { title: title.clone(), note: note.clone(), rows: Vec::new(), sells: Vec::new() };
+    const SELL_W: f32 = 150.0;
+    for (k, label) in rows.iter().enumerate() {
+        let y = ry + 86.0 + k as f32 * 40.0;
+        let sell = prices.get(k).cloned().flatten();
+        let rect = [rx + 30.0, y, rw - 60.0 - if sell.is_some() { SELL_W + 10.0 } else { 0.0 }, 34.0];
+        view.rows.push(FlatBtn { label: label.clone(), rect, on: false, hover: inside(rect, cursor) });
+        hits.push(Area { rect, hit: Hit::PartRow(k), round: false });
+        if let Some(sl) = sell {
+            let r = [rx + rw - 30.0 - SELL_W, y, SELL_W, 34.0];
+            view.sells.push(FlatBtn { label: sl, rect: r, on: false, hover: inside(r, cursor) });
+            hits.push(Area { rect: r, hit: Hit::PartSell(k), round: false });
+        }
+    }
+    view
+}
+
+/// The drop-up `d` over its button `o`.
+fn drawer(d: u8, o: [f32; 4], left: f32, show_paths: bool, cursor: [f32; 2], top: &mut Vec<Area>) -> ([f32; 4], Vec<FlatBtn>) {
+    let items: Vec<(&str, GarageAction, bool)> = match d {
+        0 => vec![
+            ("FILL ALL PARTS", GarageAction::AutoFillAll, false),
+            ("REBUILD ROUTES", GarageAction::Rebuild, false),
+            ("AUTO-UPGRADE", GarageAction::AutoUpgrade, false),
+            ("CLEAR GRID", GarageAction::ClearGrid, false),
+        ],
+        1 => vec![
+            ("SHOW PATHS", GarageAction::TogglePaths, show_paths),
+            ("< STEP", GarageAction::ScrubPrev, false),
+            ("STEP >", GarageAction::ScrubNext, false),
+            ("3D VIEW", GarageAction::ToggleFlat, false),
+        ],
+        2 => vec![
+            ("SELL ONE", GarageAction::SellOne, false),
+            ("SELL <=COMMON", GarageAction::SellUpTo(0), false),
+            ("SELL <=UNCOMMON", GarageAction::SellUpTo(1), false),
+            ("SELL <=RARE", GarageAction::SellUpTo(2), false),
+        ],
+        _ => vec![
+            ("KIT SCULPTING", GarageAction::Sculpt, false),
+            ("BUILD IT YOURSELF", GarageAction::Diy, false),
+            ("PAINT SHOP", GarageAction::PaintShop, false),
+            ("CYCLE KIT", GarageAction::Kit, false),
+            ("ALL KITS", GarageAction::KitAll, false),
+        ],
+    };
+    let wide = items.iter().map(|i| crate::hud::Batch::text_width(i.0, 11.0) + 24.0).fold(o[2], f32::max);
+    let x = o[0].min(left - 14.0 - wide - 8.0).max(14.0);
+    let tall = items.len() as f32 * 38.0 + 10.0;
+    let panel = [x - 4.0, o[1] - tall - 4.0, wide + 8.0, tall];
+    top.push(Area { rect: panel, hit: Hit::PopPanel, round: false });
+    let mut list = Vec::new();
+    for (k, (label, a, on)) in items.into_iter().enumerate() {
+        let rect = [x, panel[1] + 8.0 + k as f32 * 38.0, wide, 32.0];
+        list.push(FlatBtn { label: label.to_string(), rect, on, hover: inside(rect, cursor) });
+        top.push(Area { rect, hit: Hit::Button(a), round: false });
+    }
+    (panel, list)
+}
+
+/// The selected part's hexes, scaled to fill the room between the tabs and the action bar.
+fn lay_grid(
+    s: &Session,
+    part: &pixbots_build::Part,
+    picked: Option<Target>,
+    (left, h, bar_h, coach_h): (f32, f32, f32, f32),
+    cursor: [f32; 2],
+    flat: &mut Flat,
+    hits: &mut Vec<Area>,
+) {
+    flat.title = format!("{}   {} TILES  {} HEXES", slot_label(part.slot), part.tiles.len(), part.hexes.len());
+    let pts: Vec<(HexCoord, f32, f32)> = part
+        .hexes
+        .iter()
+        .map(|c| {
+            let (ux, uy) = unit_xy(c.q, c.r);
+            (*c, ux, uy)
+        })
+        .collect();
+    let (minx, maxx) = pts.iter().fold((f32::MAX, f32::MIN), |a, p| (a.0.min(p.1), a.1.max(p.1)));
+    let (miny, maxy) = pts.iter().fold((f32::MAX, f32::MIN), |a, p| (a.0.min(p.2), a.1.max(p.2)));
+    let (ext_x, ext_y) = ((maxx - minx) + 3f32.sqrt(), (maxy - miny) + 2.0);
+    let (avail_w, avail_h) = (left - 80.0, h - 60.0 - bar_h - 70.0 - coach_h);
+    let r = (avail_w / ext_x).min(avail_h / ext_y).clamp(14.0, 58.0);
+    let (cx, cy) = (left * 0.5 - (minx + maxx) * 0.5 * r, 60.0 + (h - 60.0 - bar_h - coach_h) * 0.5 - (miny + maxy) * 0.5 * r);
+    for (c, ux, uy) in pts {
+        let (px, py) = (cx + ux * r, cy + uy * r);
+        let target: Target = (part.slot, (c.q, c.r));
+        let tile = part.tile_index_at(c).map(|i| &part.tiles[i]); // a three-hex tile shows on all its hexes
+        let sink = part.fixed_sinks.contains(&c);
+        let tint = s.tint_for(part.slot, (c.q, c.r));
+        let hover = (cursor[0] - px).powi(2) + (cursor[1] - py).powi(2) <= (r * 0.866).powi(2);
+        let (mut fill, rim, label, empty, mut ticks) = match tile {
+            Some(t) => {
+                let mut ticks: Vec<u8> = t.faces.clone();
+                if ticks.is_empty() && (t.tile_type == "Reflector" || (t.tile_type == "Directional Conduit" && t.mode == 1)) {
+                    ticks.push(t.rotation % 6); // a gathering conduit's exit
+                }
+                if t.tile_type == "Weak Mirror" {
+                    ticks.push(t.rotation % 6); // its input, beside its output face
+                }
+                ([0.07, 0.08, 0.11], crate::hud::rarity_rgb(t.rarity), String::new(), false, ticks)
+            }
+            None => (
+                [0.10, 0.12, 0.18],
+                if sink { [0.30, 0.85, 0.95] } else { [0.34, 0.38, 0.48] },
+                if sink { "SINK".to_string() } else { String::new() },
+                true,
+                Vec::new(),
+            ),
+        };
+        if let Some(t) = tint {
+            fill = if tile.is_some() { [t[0] * 0.55 + 0.05, t[1] * 0.55 + 0.05, t[2] * 0.55 + 0.05] } else { [t[0] * 0.5, t[1] * 0.5, t[2] * 0.5] };
+        }
+        ticks.dedup();
+        let picked = picked == Some(target);
+        flat.hexes.push(FlatHex {
+            c: [px, py],
+            r: r * 0.93,
+            fill,
+            rim,
+            label,
+            hover,
+            empty,
+            ticks,
+            glyph: tile.map(|t| t.tile_type.clone()),
+            picked,
+            broken: s.breaks().contains(&target),
+        });
+        hits.push(Area { rect: [px - r * 0.866, py - r * 0.866, r * 1.732, r * 1.732], hit: Hit::Hex(target), round: true });
+    }
+}
+
+/// The settings of the picked tile: its faces round it, and a panel of buttons on the half of the screen it is not on.
+fn popup(
+    s: &Session,
+    haul: &Haul,
+    part: &pixbots_build::Part,
+    t: Target,
+    fh: &FlatHex,
+    element_pick: bool,
+    (left, floor, tall): (f32, f32, f32),
+    cursor: [f32; 2],
+    hits: &mut Vec<Area>,
+    top: &mut Vec<Area>,
+) -> Popup {
+    let tile = part.tiles.iter().find(|x| (x.coord.q, x.coord.r) == t.1);
+    let unit = fh.r / 0.93;
+    let mut faces = Vec::new();
+    let can_face = tile.is_some_and(|x| pixbots_build::flow::max_faces(&x.tile_type, x.rarity) > 0 || pixbots_build::flow::is_link(&x.tile_type));
+    for (d, name) in crate::garage::DIR_NAMES.iter().enumerate() {
+        let a = (60.0 * d as f32).to_radians();
+        let c = [fh.c[0] + a.cos() * unit * 2.1, fh.c[1] + a.sin() * unit * 2.1];
+        let on = tile.is_some_and(|x| x.faces.contains(&(d as u8)) || (x.faces.is_empty() && d == 0 && can_face));
+        if can_face {
+            faces.push((c, unit * 0.55, name.to_string(), on));
+            hits.push(Area { rect: [c[0] - unit * 0.55, c[1] - unit * 0.55, unit * 1.1, unit * 1.1], hit: Hit::Face(d as u8), round: true });
+        }
+    }
+    let mut buttons = Vec::new();
+    let mut wanted: Vec<Hit> = Vec::new();
+    let add = |label: &str, hit: Hit, on: bool, buttons: &mut Vec<FlatBtn>, wanted: &mut Vec<Hit>| {
+        let bw = crate::hud::Batch::text_width(label, 11.0) + 22.0;
+        buttons.push(FlatBtn { label: label.to_string(), rect: [0.0, 0.0, bw, 30.0], on, hover: false });
+        wanted.push(hit);
+    };
+    if tile.is_some_and(|x| pixbots_build::flow::takes_rotation(&x.tile_type) || x.tile_type == "Weapon Mount") {
+        add("TURN", Hit::PopTurn, false, &mut buttons, &mut wanted);
+    }
+    // the element button is only on tiles with an element setting; it names the element (drawn in its colour) and opens the picker
+    let mut element = None;
+    if let Some(x) = tile.filter(|x| pixbots_build::flow::element_label(&x.tile_type).is_some()) {
+        let cur = x.syn.unwrap_or(0);
+        let label = format!(
+            "{}: {}",
+            pixbots_build::flow::element_label(&x.tile_type).unwrap_or("ELEMENT").to_uppercase(),
+            pixbots_build::flow::element_name(&x.tile_type, cur).to_uppercase()
+        );
+        element = Some((buttons.len(), cur));
+        add(&label, Hit::PopElement, element_pick, &mut buttons, &mut wanted);
+    }
+    if let Some(x) = tile.filter(|x| x.tile_type == "Decoy Projector") {
+        let label = match x.decoy_sync {
+            None => "SYNC: EVEN SPREAD".to_string(),
+            Some((sl, _, _)) => format!("SYNC: {}", crate::garage::slot_short(sl)),
+        };
+        add(&label, Hit::PopElement, element_pick, &mut buttons, &mut wanted);
+    }
+    if let Some(t) = tile {
+        let cost = pixbots_sim::upgrade_cost(t.rarity, t.level);
+        let label = if t.level.max(1) >= pixbots_sim::MAX_TILE_LEVEL { format!("LEVEL {} TOP", t.level) } else { format!("UPGRADE {cost}") };
+        add(&label, Hit::PopUpgrade, haul.scrap >= cost, &mut buttons, &mut wanted);
+        if let Some(cost) = pixbots_sim::promote_cost(t.rarity).filter(|_| !t.is_fixed) {
+            let next = pixbots_sim::loot::RARITY_NAMES[t.rarity as usize + 1].to_uppercase();
+            add(&format!("MAKE {next} {cost}"), Hit::PopPromote, haul.scrap >= cost, &mut buttons, &mut wanted);
+        }
+    }
+    add("LIFT", Hit::PopLift, false, &mut buttons, &mut wanted);
+    add("CLOSE", Hit::PopClose, false, &mut buttons, &mut wanted);
+    // the picker: every setting as a button, laid out from (0, 0) and moved under the panel's buttons
+    let mut picker: Vec<(FlatBtn, u8)> = Vec::new();
+    let mut picks: Vec<Hit> = Vec::new();
+    if let (true, Some(x)) = (element_pick, tile.filter(|x| pixbots_build::flow::element_label(&x.tile_type).is_some())) {
+        let n = pixbots_build::flow::element_count(&x.tile_type) as usize;
+        let (cols, cw, ch) = (4usize, 96.0f32, 26.0f32);
+        for i in 0..n {
+            let rect = [(i % cols) as f32 * (cw + 4.0), (i / cols) as f32 * (ch + 4.0), cw, ch];
+            picker.push((
+                FlatBtn {
+                    label: pixbots_build::flow::element_name(&x.tile_type, i as u8).to_uppercase(),
+                    rect,
+                    on: x.syn.unwrap_or(0) as usize == i,
+                    hover: false,
+                },
+                i as u8,
+            ));
+            picks.push(Hit::PickElement(i as u8));
+        }
+    } else if let (true, Some(x)) = (element_pick, tile.filter(|x| x.tile_type == "Decoy Projector")) {
+        let mut opts: Vec<(String, Option<(BodySlot, i32, i32)>)> = vec![("EVEN SPREAD".to_string(), None)];
+        for p in &s.editor.build.parts {
+            for t2 in p.tiles.iter().filter(|t2| t2.tile_type == "Decoy Projector") {
+                if (p.slot, t2.coord.q, t2.coord.r) == (part.slot, (t.1).0, (t.1).1) {
+                    continue;
+                }
+                let e: f64 = s.flow.outputs.iter().filter(|o| o.part == p.slot && o.coord == (t2.coord.q, t2.coord.r)).map(|o| o.magnitude).sum();
+                opts.push((format!("{} ({:.0}E)", crate::garage::slot_short(p.slot), e), Some((p.slot, t2.coord.q, t2.coord.r))));
+            }
+        }
+        let (cw, ch) = (156.0f32, 26.0f32);
+        for (i, (label, target)) in opts.into_iter().enumerate() {
+            let rect = [0.0, i as f32 * (ch + 4.0), cw, ch];
+            picker.push((FlatBtn { label, rect, on: x.decoy_sync == target, hover: false }, 0));
+            picks.push(Hit::PickDecoySync(target));
+        }
+    }
+    // lay the panel out: the buttons in rows no wider than the grid, the picker under them, all centred on the grid's width
+    let room = left - 40.0;
+    let mut rows: Vec<(Vec<usize>, f32)> = Vec::new();
+    for (i, b) in buttons.iter().enumerate() {
+        match rows.last_mut() {
+            Some((r, width)) if *width + 6.0 + b.rect[2] <= room => {
+                r.push(i);
+                *width += 6.0 + b.rect[2];
+            }
+            _ => rows.push((vec![i], b.rect[2])),
+        }
+    }
+    let pick_w = picker.iter().map(|(b, _)| b.rect[0] + b.rect[2]).fold(0.0f32, f32::max);
+    let pick_h = picker.iter().map(|(b, _)| b.rect[1] + b.rect[3]).fold(0.0f32, f32::max);
+    let inner = rows.iter().map(|r| r.1).fold(pick_w, f32::max);
+    let panel_h = rows.len() as f32 * 36.0 + if picker.is_empty() { 0.0 } else { pick_h + 6.0 } + 6.0;
+    let low = fh.c[1] > tall * 0.5; // a tile low on the screen puts the panel up top, and the other way round
+    let y0 = if low { 92.0 } else { (floor - panel_h - 6.0).max(92.0) };
+    let panel = [(left - inner) * 0.5 - 8.0, y0, inner + 16.0, panel_h];
+    top.push(Area { rect: panel, hit: Hit::PopPanel, round: false });
+    let mut y = y0 + 6.0;
+    for (row, width) in &rows {
+        let mut x = (left - width) * 0.5;
+        for i in row {
+            let rect = [x, y, buttons[*i].rect[2], 30.0];
+            buttons[*i].rect = rect;
+            buttons[*i].hover = inside(rect, cursor);
+            top.push(Area { rect, hit: wanted[*i], round: false });
+            x += rect[2] + 6.0;
+        }
+        y += 36.0;
+    }
+    for ((b, _), hit) in picker.iter_mut().zip(picks) {
+        b.rect[0] += (left - pick_w) * 0.5;
+        b.rect[1] += y;
+        b.hover = inside(b.rect, cursor);
+        top.push(Area { rect: b.rect, hit, round: false });
+    }
+    Popup { title: tile.map_or("EMPTY HEX".to_string(), |x| x.tile_type.to_uppercase()), faces, panel, buttons, element, picker }
 }
 
 #[cfg(test)]
