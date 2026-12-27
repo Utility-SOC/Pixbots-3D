@@ -423,6 +423,7 @@ pub fn lesson_tier(d: pixbots_sim::Difficulty) -> u8 {
 mod held_down_tests {
     #[test]
     fn enemy_guns_stay_at_the_old_scale_however_much_energy_their_routes_make() {
+        std::env::set_current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../..")).ok(); // the enemies' files, also when this test runs alone
         let r = super::Roster::load_with(0, 0, true, 100, true);
         let most = r.templates.iter().flat_map(|t| t.mounts.iter()).map(|m| m.damage).fold(0.0f32, f32::max);
         assert!(most > 0.0 && most < 8_000.0, "the hardest enemy gun does {most}");
