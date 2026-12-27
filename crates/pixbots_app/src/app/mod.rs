@@ -4,6 +4,7 @@ mod carrier;
 mod frame;
 mod garage;
 mod gl;
+mod input;
 mod run;
 mod screens;
 mod start;
