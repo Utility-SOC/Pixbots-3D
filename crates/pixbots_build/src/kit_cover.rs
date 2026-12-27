@@ -4,7 +4,7 @@
 //! railings and a digger bucket, Shadow stacks art deco finials, and so on. Choosing these by hand is for the paint shop's sculpting tool later.
 
 use pixbots_dmath::Det as _;
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use crate::kit::{cyl, ell, glow, Rb};
 use crate::mesh::{Vertex, HEX_FLAT};
@@ -139,6 +139,137 @@ pub fn dress(
     crate::kit::with_edges(edges, || dress_with(kit, cells, gone, tall, dressed, ymin, col, out));
 }
 
+/// The most cubes one large panel spans, across and up: bark runs tall and narrow, machined panels broad.
+fn panel_span(kit: &str) -> [i32; 2] {
+    if kit == "heartwood" {
+        [2, 6]
+    } else {
+        [4, 5]
+    }
+}
+
+/// The few large pieces a broad stretch of bare cubes wears, before the small plates see to what is left: boxes of cubes, (lowest, highest). A piece may
+/// reach over a small gap in the hex layout (at most a quarter of it), or an open layout would come out as a wall of little squares. `bare` is sorted.
+fn panels(bare: &[Cell], cells: &HashSet<Cell>, span: [i32; 2]) -> Vec<(Cell, Cell)> {
+    let columns: BTreeSet<[i32; 2]> = cells.iter().map(|c| [c[0], c[1]]).collect();
+    // each column's outermost bare cube at the back: a piece lies on one layer, so a deep, stepped pack keeps its steps
+    let mut layer: BTreeMap<[i32; 2], i32> = BTreeMap::new();
+    for c in bare {
+        let far = layer.entry([c[0], c[1]]).or_insert(c[2]);
+        *far = c[2].max(*far);
+    }
+    let all: BTreeSet<[i32; 2]> = layer.keys().copied().collect();
+    let mut left = all.clone();
+    let mut out = Vec::new();
+    loop {
+        // (score, then the first found: the same bot is always dressed the same way)
+        let mut best: Option<(i32, [i32; 2], [i32; 2])> = None;
+        for lo in &left {
+            let on = layer.get(lo);
+            for w in 0..span[0] {
+                for h in 0..span[1] {
+                    let (mut fresh, mut again, mut gaps) = (0, 0, 0);
+                    for x in lo[0]..=lo[0] + w {
+                        for y in lo[1]..=lo[1] + h {
+                            if left.contains(&[x, y]) && layer.get(&[x, y]) == on {
+                                fresh += 1;
+                            } else if columns.contains(&[x, y]) {
+                                again += 1;
+                            } else {
+                                gaps += 1;
+                            }
+                        }
+                    }
+                    let score = fresh * 4 - again * 2 - gaps * 5;
+                    if fresh >= 3 && gaps * 4 <= (w + 1) * (h + 1) && best.is_none_or(|b| score > b.0) {
+                        best = Some((score, *lo, [lo[0] + w, lo[1] + h]));
+                    }
+                }
+            }
+        }
+        let Some((score, lo, hi)) = best else { break };
+        if score <= 0 {
+            break;
+        }
+        let inside = |c: &[i32]| (lo[0]..=hi[0]).contains(&c[0]) && (lo[1]..=hi[1]).contains(&c[1]);
+        let Some(far) = layer.get(&lo).copied() else { break };
+        let under: Vec<[i32; 2]> = left.iter().filter(|c| inside(&c[..]) && layer.get(*c) == Some(&far)).copied().collect();
+        // as deep as every column under it goes without a break (a body two cubes deep is covered front and back by one piece)
+        let goes = |c: &[i32; 2]| (0..).take_while(|k| bare.binary_search(&[c[0], c[1], far - k]).is_ok()).count() as i32;
+        let deep = under.iter().map(goes).min().unwrap_or(1).max(1);
+        left.retain(|c| !under.contains(c));
+        out.push(([lo[0], lo[1], far - deep + 1], [hi[0], hi[1], far]));
+    }
+    out
+}
+
+/// Lay the large pieces and take the cubes under them off `bare`. They go over cubes the kit leaves mostly showing (`sticking`), and over
+/// any bare part of the back, which no kit dresses; one laid over a half-dressed chest would be a lump on it. Laid out for the whole part, lost cubes
+/// too, so a hit never shuffles the pieces: what hung on a lost cube is cut away later.
+fn lay_large(kit: &str, bare: &mut Vec<Cell>, sticking: &[Cell], cells: &HashSet<Cell>) -> Vec<(Cell, Cell)> {
+    let back = |c: &&Cell| !cells.contains(&[c[0], c[1], c[2] + 1]);
+    let open: BTreeSet<Cell> = sticking.iter().chain(bare.iter().filter(back)).copied().collect();
+    let large = panels(&open.into_iter().collect::<Vec<_>>(), cells, panel_span(kit));
+    bare.retain(|c| !large.iter().any(|(lo, hi)| (0..3).all(|k| (lo[k]..=hi[k]).contains(&c[k]))));
+    large
+}
+
+/// One large piece in the maker's style: `p` its middle, `h` its half size.
+/// `front`: whether its front shows too (a pack's lies against the body).
+fn panel(kit: &str, p: V3, h: V3, front: bool, col: [V3; 3], o: &mut Vec<Vertex>) {
+    let [trim, main, dark] = col;
+    // a line laid across the piece, or up it
+    let across = |o: &mut Vec<Vertex>, y: f32, thick: f32, c: V3| Rb::new([p[0], p[1] + y, p[2]], [h[0] + 0.12, thick, h[2] + 0.12]).r(0.1).n(1).col(o, c);
+    let upright = |o: &mut Vec<Vertex>, thick: f32, c: V3| Rb::new(p, [thick, h[1] + 0.05, h[2] + 0.1]).r(0.05).n(1).col(o, c);
+    match kit {
+        "heartwood" => {
+            // a slab of trunk under long curved ridges of bark, no two the same length
+            Rb::new(p, h).r(0.9).n(5).col(o, dark);
+            let n = ((h[0] * 2.0 / 2.6).round() as i32).max(1);
+            for k in 0..n {
+                let t = (k as f32 + 0.5) / n as f32 * 2.0 - 1.0;
+                let long = h[1] * [1.14, 0.96, 1.05][k.rem_euclid(3) as usize];
+                let y = p[1] + h[1] * if k % 2 == 0 { 0.06 } else { -0.06 };
+                let c = if k % 3 == 1 { mul(add(main, dark), 0.5) } else { main };
+                for side in if front { &[-1.0f32, 1.0][..] } else { &[1.0] } {
+                    ell(o, [p[0] + t * (h[0] - 0.45), y, p[2] + side * (h[2] - 0.35)], [h[0] / n as f32 * 1.12, long, 0.85], [0.0, 0.0, t * -0.07], false, c);
+                }
+            }
+        }
+        "aegis" => {
+            Rb::new(p, h).r(0.8).col(o, main);
+            across(o, h[1] * 0.45, 0.22, trim);
+        }
+        "farsight" => {
+            let n = (h[0].max(h[1]) / HEX_FLAT * 2.0).ceil() as usize;
+            camouflage(Rb::new(p, h).r(0.6).n(n), 7, col, o);
+        }
+        "velocity" => {
+            Rb::new(p, h).r(0.7).col(o, trim);
+            across(o, -h[1] * 0.5, 0.16, main);
+        }
+        "keeneye" => {
+            Rb::new(p, h).r(1.0).n(6).col(o, trim);
+            across(o, h[1] * 0.35, 0.08, dark);
+        }
+        "prime" => {
+            Rb::new(p, h).r(0.4).col(o, trim);
+            across(o, -h[1] * 0.55, 0.45, dark);
+        }
+        "shadow" => {
+            Rb::new(p, h).r(0.8).col(o, dark);
+            across(o, h[1] * 0.4, 0.09, trim);
+        }
+        "gridwork" => {
+            Rb::new(p, h).r(0.6).col(o, trim);
+            let lit = glow([1.0, 0.62, 0.12]);
+            across(o, 0.0, 0.06, lit);
+            upright(o, 0.06, lit);
+        }
+        _ => Rb::new(p, h).r(0.6).col(o, main),
+    }
+}
+
 /// The most cubes one plate spans each way.
 const PLATE_SPAN: i32 = 3;
 
@@ -176,13 +307,16 @@ fn plates(bare: &[Cell], span: Cell) -> Vec<(Cell, Cell)> {
 #[allow(clippy::too_many_arguments)]
 fn dress_with(kit: &str, cells: &HashSet<Cell>, gone: &HashSet<Cell>, tall: bool, dressed: &[Vertex], ymin: i32, col: [V3; 3], out: &mut Vec<Vertex>) {
     let (mut bare, mut sticking) = bare_cells(cells, dressed, ymin);
+    if tall {
+        for (lo, hi) in lay_large(kit, &mut bare, &sticking, cells) {
+            let mid = mul(add(centre(&lo, ymin), centre(&hi, ymin)), 0.5);
+            let half = [0, 1, 2].map(|k| (hi[k] - lo[k]) as f32 * HEX_FLAT * 0.5 + HEX_FLAT * 0.5 + [0.35, 0.35, 0.75][k]);
+            panel(kit, mid, half, cells.iter().any(|c| c[2] <= 0), col, out);
+        }
+    }
     bare.retain(|c| !gone.contains(c));
     sticking.retain(|c| !gone.contains(c));
-    if bare.is_empty() {
-        return;
-    }
-    // bark grows cube by cube; everything machined comes in sheets
-    let span = if kit == "heartwood" { [1; 3] } else { [PLATE_SPAN, if tall { PLATE_SPAN } else { 1 }, PLATE_SPAN] };
+    let span = [PLATE_SPAN, if tall { PLATE_SPAN } else { 1 }, PLATE_SPAN];
     for (lo, hi) in plates(&bare, span) {
         let mid = mul(add(centre(&lo, ymin), centre(&hi, ymin)), 0.5);
         shell(kit, mid, [0, 1, 2].map(|k| (hi[k] - lo[k]) as f32 * HEX_FLAT * 0.5 + HEX_FLAT * 0.56), &lo, col, out);
@@ -213,10 +347,22 @@ fn dress_with(kit: &str, cells: &HashSet<Cell>, gone: &HashSet<Cell>, tall: bool
             };
             let Some(dir) = free.max_by(|a, b| score(a).total_cmp(&score(b))) else { continue };
             let dir = [dir[0] as f32, dir[1] as f32, dir[2] as f32];
-            flourish(kit, add(p, mul(dir, HEX_FLAT * 0.55)), dir, group.len() >= BIG && used.is_empty(), col, out);
+            // (a large piece stands further out in front and behind than a plate does)
+            let out_by = if tall && dir[2] != 0.0 { HEX_FLAT * 0.85 } else { HEX_FLAT * 0.55 };
+            flourish(kit, add(p, mul(dir, out_by)), dir, group.len() >= BIG && used.is_empty(), col, out);
             used.push(t);
         }
     }
+}
+
+/// Farsight's own camouflage, in the colours this bot is painted.
+fn camouflage(piece: Rb, seed: i32, col: [V3; 3], o: &mut Vec<Vertex>) {
+    let [trim, main, dark] = col;
+    piece.paint(o, &|f, i, j| match crate::kit::marpat(f, i, j, seed)[0] {
+        x if x > 0.5 => trim,
+        x if x > 0.31 => main,
+        _ => dark,
+    });
 }
 
 /// The plate over a box of bare cubes: `p` its middle, `h` its half size, `cell` its lowest cube.
@@ -234,11 +380,7 @@ fn shell(kit: &str, p: V3, h: V3, cell: &Cell, col: [V3; 3], o: &mut Vec<Vertex>
                 belt(o, 0.2, trim);
             }
         }
-        "farsight" => Rb::new(p, h).r(CORNER).n(grid(3)).paint(o, &|f, i, j| match (f + i * 2 + j + cell[0].unsigned_abs() as usize) % 3 {
-            0 => trim,
-            1 => main,
-            _ => dark,
-        }),
+        "farsight" => camouflage(Rb::new(p, h).r(CORNER).n(grid(2)), cell[0] * 5 + cell[1], col, o),
         "velocity" => {
             Rb::new(p, h).r(CORNER).col(o, trim);
             if odd {
@@ -246,7 +388,12 @@ fn shell(kit: &str, p: V3, h: V3, cell: &Cell, col: [V3; 3], o: &mut Vec<Vertex>
             }
         }
         "keeneye" => Rb::new(p, h).r(0.55).n(4).col(o, if odd { trim } else { trim.map(|c| c * 0.93) }),
-        "prime" => Rb::new(p, h).r(CORNER).n(grid(3)).paint(o, &|_, i, j| if odd && (i + j) % 3 == 0 { dark } else { trim }),
+        "prime" => {
+            Rb::new(p, h).r(CORNER).col(o, trim);
+            if odd {
+                belt(o, 0.3, dark);
+            }
+        }
         "shadow" => {
             Rb::new(p, h).r(CORNER).col(o, dark);
             if third {
@@ -424,6 +571,53 @@ mod tests {
             });
             assert!(hidden, "{kit}: the cube's corner stands out of its plate");
         }
+    }
+
+    /// The pack of the owner's own bot (2026-12-27), from the top row down: an open, ragged hex layout one cube deep.
+    const RAGGED_PACK: [&str; 9] = [".....#.#.", ".....###.", "...#....#", "##.#.####", "..#####..", ".#######.", "..####.#.", ".....#...", "......#.."];
+
+    #[test]
+    fn a_ragged_pack_wears_a_few_large_pieces_and_no_wall_of_little_squares() {
+        let cells: HashSet<Cell> = RAGGED_PACK
+            .iter()
+            .enumerate()
+            .flat_map(|(y, row)| row.chars().enumerate().filter(|(_, c)| *c == '#').map(move |(x, _)| [x as i32, 8 - y as i32, 1]))
+            .collect();
+        assert_eq!(cells.len(), 33);
+        for k in crate::kit::kits() {
+            let (mut bare, sticking) = bare_cells(&cells, &[], 0);
+            let large = lay_large(k.id, &mut bare, &sticking, &cells);
+            let small = plates(&bare, [PLATE_SPAN; 3]);
+            assert!(large.len() >= 3 && large.len() + small.len() <= 14, "{}: {} large pieces and {} small", k.id, large.len(), small.len());
+            // and none of its cubes is left without a piece
+            let under = |c: &Cell| large.iter().chain(&small).any(|(lo, hi)| (0..3).all(|a| (lo[a]..=hi[a]).contains(&c[a])));
+            assert!(cells.iter().all(under), "{}", k.id);
+            println!("{} pack: {} large, {} small", k.id, large.len(), small.len());
+        }
+    }
+
+    #[test]
+    fn a_large_piece_lies_on_one_layer_of_a_stepped_pack() {
+        // four by four cubes, the right half standing three cubes further out
+        let cells: HashSet<Cell> = (0..4).flat_map(|x| (0..4).flat_map(move |y| (1..=if x < 2 { 1 } else { 4 }).map(move |z| [x, y, z]))).collect();
+        let (mut bare, sticking) = bare_cells(&cells, &[], 0);
+        let large = lay_large("aegis", &mut bare, &sticking, &cells);
+        assert!(large.contains(&([0, 0, 1], [1, 3, 1])), "{large:?}");
+        for (lo, hi) in &large {
+            assert!((lo[0]..=hi[0]).all(|x| (lo[2]..=hi[2]).all(|z| cells.contains(&[x, lo[1], z]))), "a piece fills the step: {lo:?} {hi:?}");
+        }
+    }
+
+    #[test]
+    fn a_lost_cube_never_moves_the_large_pieces() {
+        let cells: HashSet<Cell> = (0..4).flat_map(|x| (0..5).map(move |y| [x, y, 0])).collect();
+        let dressed = |gone: &[Cell]| {
+            let mut out = Vec::new();
+            let gone = gone.iter().copied().collect();
+            dress("aegis", crate::kit::edges_of("aegis"), &cells, &gone, true, &[], 0, colours([None; 3]), &mut out);
+            out.iter().take(300).map(|v| v.pos).collect::<Vec<_>>()
+        };
+        assert_eq!(dressed(&[]), dressed(&[[1, 1, 0]]));
     }
 
     #[test]

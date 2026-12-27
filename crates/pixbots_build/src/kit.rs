@@ -221,6 +221,11 @@ pub fn edges_on(kit: &str, slot: BodySlot) -> Edges {
     }
 }
 
+/// The cut edges of a stealth maker's plates catch a little violet light: without it a dark body is one dark mass (the owner, 2026-12-27).
+pub fn rim(c: V3) -> V3 {
+    add(mul(c, 0.7), [0.16, 0.13, 0.20])
+}
+
 /// The highest a panel may stand over its border (m).
 const FOLD_MOST: f32 = 0.6;
 
@@ -311,6 +316,8 @@ impl Rb {
             add(self.c, rotv(&m, [p[0] * (1.0 + (self.top[0] - 1.0) * t), p[1], p[2] * (1.0 + (self.top[1] - 1.0) * t)]))
         };
         let face = |o: &mut Vec<Vertex>, p: [V3; 3]| flat(o, p.map(place), self.c, colour);
+        // (a small inlay or a light keeps one colour)
+        let edge = if shape == Face::Facet && most > 0.2 { rim(colour) } else { colour };
         // the corner of side `s` as it lies on the face across axis `a`
         let at = |s: V3, a: usize| -> V3 {
             let mut p = [0.0; 3];
@@ -373,8 +380,9 @@ impl Rb {
             // the four edges that run along axis `a`, between the faces across `b` and `d`
             for (sb, sd) in [(-1.0f32, -1.0f32), (-1.0, 1.0), (1.0, -1.0), (1.0, 1.0)] {
                 let (n, f) = (side(-1.0, sb, sd), side(1.0, sb, sd));
-                face(o, [at(n, b), at(f, b), at(f, d)]);
-                face(o, [at(n, b), at(f, d), at(n, d)]);
+                for p in [[at(n, b), at(f, b), at(f, d)], [at(n, b), at(f, d), at(n, d)]] {
+                    flat(o, p.map(place), self.c, edge);
+                }
             }
         }
         for k in 0..8 {
@@ -784,6 +792,8 @@ pub fn recolour(parts: &mut [PartMesh], start: &[usize], set: &KitSet, _ctx: &Ki
         for v in m.verts.iter_mut().skip(*from) {
             if let Some(i) = ch.iter().position(|c| *c == Some(v.color)) {
                 v.color = scheme[i];
+            } else if let Some(i) = ch.iter().position(|c| c.map(rim) == Some(v.color)) {
+                v.color = rim(scheme[i]);
             }
         }
     }

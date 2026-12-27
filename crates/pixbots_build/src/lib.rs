@@ -28,6 +28,7 @@ pub mod jammer;
 pub mod jumpjet;
 pub mod kit;
 pub mod kit_cover;
+pub mod kit_depth;
 pub mod kit_tier;
 pub mod kitted;
 pub mod lang;

@@ -1252,11 +1252,13 @@ pub(crate) fn build_fold_ranges(
             }
             // the kit is fitted to each part's bounds; it is shrink-wrapped onto the part's real cubes, so the bot's outline is its hex layout (the kit
             // conforms to the extent `KIT_REACH` allows)
-            for (m, start) in out.iter_mut().zip(before) {
+            let mut fitted: Vec<(usize, usize)> = before.iter().map(|s| (*s, *s)).collect();
+            for (k, (m, start)) in out.iter_mut().zip(before).enumerate() {
                 if let Some(i) = build.parts.iter().position(|p| p.slot == m.slot) {
                     let cells: std::collections::HashSet<Cell> = intact[i].iter().map(|(_, c)| *c).collect();
                     // (the kit's loose pieces, on the end, stand clear: branches and antennas are not pulled back onto the cubes)
                     let end = m.verts.len() - loose[m.slot as usize - 1].min(m.verts.len() - start);
+                    fitted[k] = (start, end);
                     crate::kit::conform_to_cells(
                         &mut m.verts[..end],
                         start,
@@ -1283,6 +1285,30 @@ pub(crate) fn build_fold_ranges(
                 }
             }
             crate::kit::apply_tiers(&mut out, &style.kits, &ctx, (style.palette != crate::chassis::Palette::STEEL).then_some(style.palette.accent));
+            // last, the whole dress gets its depth from front to back (the loose branches and tails keep their shape)
+            for (m, (start, end)) in out.iter_mut().zip(fitted) {
+                if style.kits.slots[m.slot as usize - 1].is_none() {
+                    continue;
+                }
+                let own = match m.slot {
+                    BodySlot::Torso => Some(ctx.torso),
+                    BodySlot::Backpack => ctx.pack,
+                    BodySlot::LeftArm => ctx.larm,
+                    BodySlot::RightArm => ctx.rarm,
+                    BodySlot::LeftLeg => ctx.lleg,
+                    BodySlot::RightLeg => ctx.rleg,
+                    _ => None,
+                };
+                let Some(b) = own else { continue };
+                let Some(swell) = crate::kit_depth::swell_of(kit_edges(style, m.slot), m.slot, &b, ctx.pack.is_some()) else { continue };
+                let tail = m.verts.split_off(start);
+                let (kit, rest) = tail.split_at(end - start);
+                let (loose, extra) = rest.split_at(loose[m.slot as usize - 1].min(rest.len()));
+                let mut dress = [kit, extra].concat();
+                swell.apply(&mut dress, &b);
+                m.verts.append(&mut dress);
+                m.verts.extend_from_slice(loose);
+            }
         }
     }
     if !gone.is_empty() {
