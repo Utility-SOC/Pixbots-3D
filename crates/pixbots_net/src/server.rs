@@ -763,9 +763,10 @@ mod mode_tests {
             let server = spawn(settings, None, |_| {}).unwrap();
             let build = pixbots_build::save::to_json(&crate::setup::starter());
             let mut c = Client::connect(&format!("127.0.0.1:{}", server.port), "Ada", &build).unwrap();
-            let (mut world, mut ticks) = (None, 0u32);
+            // the server picks its seed from the clock, and on some the lone player is knocked out within five seconds: that match is over, not stuck
+            let (mut world, mut ticks, mut over) = (None, 0u32, false);
             let until = Instant::now() + Duration::from_secs(20);
-            while ticks < 300 && Instant::now() < until {
+            while ticks < 300 && !over && Instant::now() < until {
                 for e in c.poll() {
                     match e {
                         Event::Control(Control::Welcome { .. }) => c.ready(true),
@@ -773,6 +774,7 @@ mod mode_tests {
                             world = Some(crate::setup::MatchWorld::new(seed, &entrants, &settings))
                         }
                         Event::Control(Control::Desync { tick, .. }) => panic!("{mode}: out of step at tick {tick}"),
+                        Event::Control(Control::Over { .. }) => over = true,
                         Event::Tick { tick, cmds } => {
                             let w: &mut crate::setup::MatchWorld = world.as_mut().expect("start before ticks");
                             w.tick(&cmds);
@@ -787,7 +789,7 @@ mod mode_tests {
                 }
                 std::thread::sleep(Duration::from_millis(2));
             }
-            assert!(ticks >= 300, "{mode}: only {ticks} ticks");
+            assert!(ticks >= 300 || (over && ticks > 0), "{mode}: only {ticks} ticks");
         }
     }
 }
