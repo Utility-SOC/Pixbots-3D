@@ -772,9 +772,11 @@ impl Session {
                     self.editor.group_part_like(slot, h).map(|n| format!("{} other mount{} moved into the same fire groups", n, if n == 1 { "" } else { "s" }))
                 } else if a == GarageAction::Charge {
                     self.editor.cycle_charge(slot, h).map(|c| if c == 1 { "charge off: it fires every volley".to_string() } else { format!("charge {c}x: it banks {c} volleys and fires one blast") })
-                } else if a == GarageAction::Pattern && self.editor.build.part(slot).and_then(|p| p.tiles.iter().find(|t| t.coord == h)).is_some_and(|t| pixbots_build::editor::mode_count(t) > 0) {
+                } else if let (true, Some(tile)) = (
+ a == GarageAction::Pattern,
+ self.editor.build.part(slot).and_then(|p| p.tiles.iter().find(|t| t.coord == h && pixbots_build::editor::mode_count(t) > 0)).cloned(),
+) {
                     // the same key steps a tile's mode: a rack's warhead, a Mythic Chopper's split, a Mythic Actuator's ramming style
-                    let tile = self.editor.build.part(slot).and_then(|p| p.tiles.iter().find(|t| t.coord == h)).cloned().unwrap();
                     self.editor.set_mode(slot, h, tile.mode + 1).map(|m| match tile.tile_type.as_str() {
                         "Missile Rack" if m == 0 => "missile rack: SEEKING, the missiles steer onto the nearest enemy".to_string(),
                         "Missile Rack" => "missile rack: AREA, the missiles fly straight and go off in a blast".to_string(),

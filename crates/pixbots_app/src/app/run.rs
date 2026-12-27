@@ -460,8 +460,8 @@ impl App {
         // destroyed on the table: gone, and a fine Splitter for the haul
         if let Some(k) = self.foes.arch_enemy.as_ref().and_then(|n| n.on_table) {
             let mine: Vec<&pixbots_sim::MechState> = snap.mechs.iter().filter(|m| m.kind == k + 1).collect();
-            if !mine.is_empty() && mine.iter().all(|m| m.dead) {
-                let n = self.foes.arch_enemy.take().unwrap();
+            let down = !mine.is_empty() && mine.iter().all(|m| m.dead);
+            if let Some(n) = self.foes.arch_enemy.take_if(|_| down) {
                 let rarity = pixbots_sim::loot::splitter_rarity(wave, 1, 0.5, 0.5);
                 self.world.haul_mut().give(pixbots_sim::LootTile::new("Splitter", rarity));
                 self.hud.toasts.push((format!("ARCH-ENEMY DOWN: {}. IT LEFT A SPLITTER", n.full_name()), 3, 0.0));

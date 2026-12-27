@@ -74,7 +74,7 @@ impl FrameStats {
         let mean_ms = f.iter().sum::<f32>() / n as f32;
         let avg_fps = if mean_ms > 0.0 { 1000.0 / mean_ms } else { 0.0 };
         let mut sorted = f.to_vec();
-        sorted.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        sorted.sort_by(f32::total_cmp);
         let pct = |p: f32| -> f32 {
             if sorted.is_empty() {
                 0.0

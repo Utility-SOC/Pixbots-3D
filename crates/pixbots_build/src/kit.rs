@@ -403,7 +403,7 @@ impl Rb {
             let d = sub(q, inner);
             let l = len(d);
             let (pos, nor) = if l < 1e-5 {
-                let a = (0..3).max_by(|&i, &j| p[i].abs().partial_cmp(&p[j].abs()).unwrap()).unwrap();
+                let a = (0..3).max_by(|&i, &j| p[i].abs().total_cmp(&p[j].abs())).unwrap_or(0);
                 let mut nn = [0.0; 3];
                 nn[a] = p[a].signum();
                 (q, nn)

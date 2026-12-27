@@ -563,7 +563,7 @@ impl App {
                 self.world.place_pickup([me.pos[0] + s * d, 0.0, me.pos[2] - c * d], pixbots_sim::LootDrop::Tile(pixbots_sim::LootTile::new(kind, rarity)));
             }
         }
-        let snap = self.link.last_snap.as_ref().unwrap();
+        let Some(snap) = self.link.last_snap.as_ref() else { return };
         let base = self.school.lesson_base.get_or_insert_with(|| LessonBase {
             kills: snap.game.kills,
             fire,

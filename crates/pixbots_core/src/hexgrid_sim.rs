@@ -886,7 +886,7 @@ pub fn simulate_traced(
                 }
             }
         }
-        active = order.into_iter().map(|k| merged.remove(&k).unwrap()).collect();
+        active = order.into_iter().filter_map(|k| merged.remove(&k)).collect();
 
         // Negligible-packet cull, moved to run AFTER this step's
         // movement. Exempts any packet whose NEXT hop would land on a real tile

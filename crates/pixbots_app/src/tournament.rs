@@ -73,13 +73,13 @@ pub fn load_table() {
         }
     };
     pixbots_tournament::roster::set(comps);
-    let mut m = extras().lock().unwrap();
+    let mut m = extras().lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     m.clear();
     m.extend(extra);
 }
 
 fn extra_of(id: &str) -> Option<Extra> {
-    extras().lock().unwrap().get(id).cloned()
+    extras().lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(id).cloned()
 }
 
 /// What a character fights with: one of the five roles of the enemy roster (the cast's looks and G's archetypes decide which).

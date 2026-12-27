@@ -4,7 +4,7 @@ use pixbots_build::autofill::{fill_build, StockItem};
 use pixbots_build::model::Tile;
 
 fn main() {
-    let mut b = pixbots_build::load_build("config/builds/starter.json").unwrap();
+    let mut b = pixbots_build::load_build("config/builds/starter.json").expect("a developer example: stop on any problem");
     b.name = "Testbed".into();
     for p in b.parts.iter_mut() {
         p.rarity = 4;
@@ -29,11 +29,11 @@ fn main() {
     println!(
         "energy to weapons {:.0} (starter {:.0})",
         f.delivered(pixbots_build::flow::OutputKind::Weapon),
-        pixbots_build::flow::simulate_build(&pixbots_build::load_build("config/builds/starter.json").unwrap())
+        pixbots_build::flow::simulate_build(&pixbots_build::load_build("config/builds/starter.json").expect("a developer example: stop on any problem"))
             .delivered(pixbots_build::flow::OutputKind::Weapon)
     );
     for p in &b.parts {
         println!("{:?}: {} hexes, {} tiles", p.slot, p.hexes.len(), p.tiles.len());
     }
-    pixbots_build::save::save_build(&b, std::path::Path::new("config/builds/testbed.json")).unwrap();
+    pixbots_build::save::save_build(&b, std::path::Path::new("config/builds/testbed.json")).expect("a developer example: stop on any problem");
 }

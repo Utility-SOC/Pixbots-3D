@@ -199,8 +199,8 @@ impl World {
     pub(super) fn pinner_of(&self, i: usize) -> Option<usize> {
         let (sq, _) = (*self.tactics.squad_of.get(i)?)?;
         let mut alive: Vec<(u8, usize)> = (1..self.mechs.len())
-            .filter(|&j| !self.mechs[j].dead && self.tactics.squad_of.get(j).copied().flatten().is_some_and(|(s, _)| s == sq))
-            .map(|j| (self.tactics.squad_of[j].unwrap().1, j))
+            .filter(|&j| !self.mechs[j].dead)
+            .filter_map(|j| self.tactics.squad_of.get(j).copied().flatten().filter(|(s, _)| *s == sq).map(|(_, place)| (place, j)))
             .collect();
         if alive.len() < 2 {
             return None;

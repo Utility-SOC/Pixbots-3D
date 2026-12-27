@@ -43,7 +43,7 @@ pub(crate) fn sim_bench(players: usize, ticks: u32, wave: bool, game: bool) {
         tick_ms.push(t0.elapsed().as_secs_f32() * 1000.0);
     }
     let total = start.elapsed().as_secs_f32();
-    tick_ms.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    tick_ms.sort_by(f32::total_cmp);
     let mean = tick_ms.iter().sum::<f32>() / tick_ms.len().max(1) as f32;
     let p99 = tick_ms[((tick_ms.len().max(1) - 1) as f32 * 0.99) as usize];
     println!(

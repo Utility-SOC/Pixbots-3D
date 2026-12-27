@@ -410,7 +410,7 @@ fn fold_frame(part: &Part) -> FoldFrame {
                 let (x, y) = hex_to_plane(**b);
                 (x - cx).powi(2) + (y - cy).powi(2)
             };
-            da.partial_cmp(&db).unwrap()
+            da.total_cmp(&db)
         })
         .copied()
         .unwrap_or(HexCoord::new(0, 0));
@@ -1620,11 +1620,8 @@ pub fn body_spec(build: &Build, chassis: &Chassis) -> pixbots_sim::BodySpec {
     } else {
         let top = left.iter().chain(right.iter()).map(|c| c[1]).max().unwrap_or(0);
         let zc = |v: &Vec<[i32; 3]>| {
-            if v.is_empty() {
-                0.0
-            } else {
-                (v.iter().map(|c| c[2]).min().unwrap() + v.iter().map(|c| c[2]).max().unwrap()) as f32 * 0.5 * HEX_FLAT
-            }
+            let z = || v.iter().map(|c| c[2]);
+            z().min().zip(z().max()).map_or(0.0, |(lo, hi)| (lo + hi) as f32 * 0.5 * HEX_FLAT)
         };
         Some(pixbots_sim::ArmRig { shoulder_y: (top + 1) as f32 * HEX_FLAT, pivot_z: [zc(&left), zc(&right)], left, right })
     };

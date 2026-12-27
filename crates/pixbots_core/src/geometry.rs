@@ -314,7 +314,8 @@ impl GeometryBuilder {
             self.chunks.push(Chunk::default());
         }
         let (aw, ah) = (self.atlas.width.max(1.0), self.atlas.height.max(1.0));
-        let ch = self.chunks.last_mut().unwrap();
+        let last = self.chunks.len() - 1; // there is one: pushed above
+        let ch = &mut self.chunks[last];
         let base = ch.points.len() as i32;
         for (dx, dy, tx, ty) in corners {
             ch.points.push(pos + c0 * dx + c1 * dy);

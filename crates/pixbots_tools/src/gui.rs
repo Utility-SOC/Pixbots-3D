@@ -472,13 +472,13 @@ impl App {
         });
         let before = self.scene.clone();
         egui::CentralPanel::default().show_inside(ui, |ui| {
-            if self.scene_path.is_none() {
+            let Some(path) = self.scene_path.clone() else {
                 ui.label("Pick a scene on the left, or make a new event in the Events tab.");
                 return;
-            }
+            };
             ui.horizontal(|ui| {
                 if ui.button(if self.dirty { "Save *" } else { "Save" }).clicked() {
-                    let p = self.scene_path.clone().unwrap();
+                    let p = path.clone();
                     let was = crate::events::generated(&self.scene);
                     let mut out = self.scene.clone();
                     crate::events::detach(&mut out); // from now on the generator leaves this file alone
@@ -1802,7 +1802,7 @@ impl App {
             if render {
                 let text = serde_json::to_string_pretty(&self.terr.to_json()).unwrap_or_default();
                 let tmp = self.root.join("config/terrain/_preview.json");
-                let _ = std::fs::create_dir_all(tmp.parent().unwrap());
+                let _ = std::fs::create_dir_all(self.root.join("config/terrain"));
                 if std::fs::write(&tmp, text).is_ok() {
                     let args = vec!["--terrain-file".to_string(), "config/terrain/_preview.json".into(), "--build".into(), "starter".into(), "--zoomed".into()];
                     match self.render_game(&ctx, &args, None) {

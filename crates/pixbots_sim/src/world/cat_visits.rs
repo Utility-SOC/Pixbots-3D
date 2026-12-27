@@ -37,15 +37,12 @@ impl World {
 
     /// Debug aid: he has just killed enemy `j` and has played with the wreck for `secs` seconds (for screenshots).
     pub fn debug_cat_play(&mut self, j: usize, secs: f32) {
-        if j >= self.mechs.len() || self.cat.visit.is_none() {
-            return;
-        }
+        let (true, Some(mut cat)) = (j < self.mechs.len(), self.cat.visit) else { return };
         let m = &mut self.mechs[j];
         m.dead = true;
         m.integrity = 0.0;
         m.toppled = true;
         let (p, yaw) = (m.pos, m.torso_yaw);
-        let mut cat = self.cat.visit.unwrap();
         cat.phase = crate::cat::Phase::Hostile;
         cat.hostile_left = crate::cat::HOSTILE_SECONDS;
         // on the far side of the wreck from the player, so no live bot is within his reach

@@ -1643,7 +1643,9 @@ fn main() {
             let mut v = f.to_json();
             v[pixbots_build::figure::FROM_CODE] = serde_json::Value::from(f.fingerprint());
             v["_comment"] = serde_json::Value::from(format!("{id}: exported from the game's built-in drawing (pixbots --export-cast). Edit it in the modtools (Characters (figures)): once edited, the game draws {id} from this file. While it is unedited (its parts still match the _from_code stamp), a newer drawing in the game's code wins. Delete it to go back to the code's drawing."));
-            let _ = std::fs::create_dir_all(path.parent().unwrap());
+            if let Some(dir) = path.parent() {
+                let _ = std::fs::create_dir_all(dir);
+            }
             match std::fs::write(&path, serde_json::to_string_pretty(&v).unwrap_or_default() + "\n") {
                 Ok(_) => wrote += 1,
                 Err(e) => eprintln!("[export] {}: {e}", path.display()),
@@ -1712,7 +1714,7 @@ fn main() {
     }
     if args.bench.calibrate {
         let mut v: Vec<f32> = (0..20).map(|_| stats::canary_ms()).collect();
-        v.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        v.sort_by(f32::total_cmp);
         println!("canary_ms min {:.3} median {:.3} (CAL_REF_MS is {:.3})", v[0], v[v.len() / 2], stats::CAL_REF_MS);
         return;
     }
@@ -1828,7 +1830,13 @@ fn main() {
     if lan::headless(&std::env::args().collect::<Vec<_>>()) {
         return;
     }
-    let el = EventLoop::new().expect("event loop");
+    let el = match EventLoop::new() {
+        Ok(el) => el,
+        Err(e) => {
+            eprintln!("Pixbots could not reach the screen: {e}");
+            std::process::exit(1);
+        }
+    };
     el.set_control_flow(ControlFlow::Poll);
     let mut app = App::new(args);
     if let Some((r, _)) = loaded {
@@ -1840,7 +1848,10 @@ fn main() {
         app.story.wave = r.story_wave;
         app.hud.toasts.push((format!("LOADED: WAVE {}", r.wave), 3, 0.0));
     }
-    el.run_app(&mut app).expect("run");
+    if let Err(e) = el.run_app(&mut app) {
+        eprintln!("Pixbots stopped: {e}");
+        std::process::exit(1);
+    }
 }
 
 /// Which way the pointer at `p` scrolls the commander's view: -1, 0 or 1 on each axis, from a few pixels at the window's edges.

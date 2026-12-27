@@ -202,7 +202,7 @@ impl StoryData {
                 return ([l(a.sky[0], b.sky[0]), l(a.sky[1], b.sky[1]), l(a.sky[2], b.sky[2])], l(a.haze, b.haze));
             }
         }
-        let last = self.acts.last().unwrap();
+        let last = &self.acts[self.acts.len() - 1]; // not empty: checked above
         (last.sky, last.haze)
     }
 }

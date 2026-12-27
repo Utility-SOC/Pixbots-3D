@@ -81,22 +81,22 @@ pub fn init(roots: &[PathBuf]) {
             }
         }
     }
-    *state().lock().unwrap() = st;
+    *state().lock().unwrap_or_else(std::sync::PoisonError::into_inner) = st;
 }
 
 /// The mods loaded now, in load order.
 pub fn loaded() -> Vec<Mod> {
-    state().lock().unwrap().mods.clone()
+    state().lock().unwrap_or_else(std::sync::PoisonError::into_inner).mods.clone()
 }
 
 /// What happened: each mod loaded or skipped, and each replacement a lookup made (so far).
 pub fn log() -> Vec<String> {
-    state().lock().unwrap().log.clone()
+    state().lock().unwrap_or_else(std::sync::PoisonError::into_inner).log.clone()
 }
 
 /// Where the file `rel` (a path under the game's folder, such as `config/enemies/gunner.json`) is read from: the last loaded mod that has it, else `rel` itself.
 pub fn resolve(rel: &str) -> PathBuf {
-    let mut st = state().lock().unwrap();
+    let mut st = state().lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     for m in st.mods.iter().rev() {
         let p = m.dir.join(rel);
         if p.is_file() {
@@ -117,7 +117,7 @@ pub fn read_to_string(rel: &str) -> std::io::Result<String> {
 
 /// The files of a folder `rel` (such as `config/cutscenes`): the folder's own and every mod's, a mod's file replacing the one of the same name. Sorted by name.
 pub fn list(rel: &str) -> Vec<PathBuf> {
-    let st = state().lock().unwrap();
+    let st = state().lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let mut by_name: std::collections::BTreeMap<std::ffi::OsString, PathBuf> = std::collections::BTreeMap::new();
     let mut add = |dir: PathBuf| {
         if let Ok(rd) = std::fs::read_dir(&dir) {

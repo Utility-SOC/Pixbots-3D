@@ -406,15 +406,14 @@ impl World {
                 visited[k] = true;
                 self.events.chain_hit.push(k);
                 let m = self.mechs[k];
-                let Some(ci) = self.bodies[k].as_ref().and_then(|b| {
+                let Some((ci, (group, cell))) = self.bodies[k].as_ref().and_then(|b| {
                     b.cubes_within(GROUP_TORSO, [0.0, 0.0, 0.0], f32::MAX)
                         .into_iter()
                         .min_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)))
-                        .map(|(idx, _)| idx)
+                        .map(|(idx, _)| (idx, b.cube_cell(idx)))
                 }) else {
                     continue;
                 };
-                let (group, cell) = self.bodies[k].as_ref().unwrap().cube_cell(ci);
                 let (s, cs) = (if group == GROUP_LEGS { m.leg_yaw } else { m.torso_yaw }).dsin_cos();
                 let l = cell_centre(cell).map(|v| v * m.s());
                 let hit_pos = [m.pos[0] + l[0] * cs - l[2] * s, m.pos[1] + l[1] - m.drop, m.pos[2] + l[0] * s + l[2] * cs];

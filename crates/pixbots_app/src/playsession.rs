@@ -181,7 +181,7 @@ impl Session {
                 "manual" => Some(manual),
                 "attack" => {
                     let s = self.world.snapshot();
-                    let t = target.unwrap();
+                    let Some(t) = target else { break };
                     if s.mechs[t].dead {
                         break;
                     }
@@ -189,7 +189,7 @@ impl Session {
                 }
                 _ => {
                     let s = self.world.snapshot();
-                    let g = goal.unwrap();
+                    let Some(g) = goal else { break };
                     if (s.mechs[0].pos[0] - g[0]).hypot(s.mechs[0].pos[2] - g[1]) < 5.0 {
                         break;
                     }

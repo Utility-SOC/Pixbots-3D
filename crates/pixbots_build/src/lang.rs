@@ -106,7 +106,7 @@ fn collector() -> &'static Mutex<Option<(PathBuf, BTreeSet<String>)>> {
 }
 
 pub fn collect_into(file: PathBuf) {
-    *collector().lock().unwrap() = Some((file, BTreeSet::new()));
+    *collector().lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some((file, BTreeSet::new()));
 }
 
 /// A code is a short plain name (`de`, `pt_br`): never a path.
@@ -139,13 +139,13 @@ pub fn set(code: &str) -> Result<(), String> {
     } else {
         return Err("not a language code".into());
     };
-    *active().write().unwrap() = Active { code: code.to_string(), table };
+    *active().write().unwrap_or_else(std::sync::PoisonError::into_inner) = Active { code: code.to_string(), table };
     Ok(())
 }
 
 /// The language in use.
 pub fn current() -> String {
-    active().read().unwrap().code.clone()
+    active().read().unwrap_or_else(std::sync::PoisonError::into_inner).code.clone()
 }
 
 /// The text to draw for `s`.
@@ -153,7 +153,7 @@ pub fn tr(s: &str) -> Cow<'_, str> {
     if !s.chars().any(|c| c.is_alphabetic()) {
         return Cow::Borrowed(s);
     }
-    let found = active().read().unwrap().table.as_ref().and_then(|t| t.find(s));
+    let found = active().read().unwrap_or_else(std::sync::PoisonError::into_inner).table.as_ref().and_then(|t| t.find(s));
     if let Some(t) = found {
         return Cow::Owned(t);
     }
