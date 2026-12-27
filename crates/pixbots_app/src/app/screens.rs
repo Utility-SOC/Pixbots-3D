@@ -6,6 +6,9 @@ impl App {
     /// The gamepad, once a frame: what it holds is held (and let go when it lets go), its right stick moves the aim like the mouse, Back
     /// switches the garage.
     pub(crate) fn pad_frame(&mut self) {
+        if self.args.gfx.headless_gl {
+            return; // like the mouse (`device_event`): a pad on the desk must not play a run with no window
+        }
         let f = self.input.pad.poll();
         for a in self.input.pad_held.iter().filter(|a| !f.held.contains(a)) {
             self.input.held.set(*a, false);

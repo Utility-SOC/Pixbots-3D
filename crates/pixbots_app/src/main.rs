@@ -1254,6 +1254,9 @@ impl ApplicationHandler for App {
     }
 
     fn device_event(&mut self, _el: &ActiveEventLoop, _id: DeviceId, event: DeviceEvent) {
+        if self.args.gfx.headless_gl {
+            return; // no window: the mouse belongs to whoever is using the computer, and would turn the bot in the picture
+        }
         if let DeviceEvent::MouseMotion { delta } = event {
             if self.camera.drive_zoom.motion(delta.0 as f32, delta.1 as f32) {
                 return; // the middle button is down: the slide zooms, the aim stays
