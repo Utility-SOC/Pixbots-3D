@@ -108,3 +108,28 @@ fn a_fallen_player_is_told_comes_back_alive_and_the_siege_allies_hold_the_core()
     assert!(told && came_back, "told {told}, back {came_back}");
     assert!(far * 10 < alive_ticks, "allies stray: {far} of {alive_ticks}");
 }
+
+/// The owner, 2026-12-27: a player gets about five seconds to find their feet before the Daily Table's first wave.
+#[test]
+fn the_daily_table_gives_five_seconds_before_its_first_wave() {
+    use pixbots_modes::cpu_bots::solo_seats_for;
+    use pixbots_modes::runner::ModeRunner;
+    use pixbots_modes::{build_plugin, BotSkill, ModeId};
+    use pixbots_sim::{PlayerCommand, TICK_HZ};
+    let enemies = |r: &ModeRunner| r.world.mechs().iter().filter(|m| m.team == 1).count();
+    for seed in 1..=12u64 {
+        let p = build_plugin(ModeId::DailyTable);
+        let seats = solo_seats_for(p.as_ref(), None, BotSkill::Normal);
+        let mut r = ModeRunner::new(p, seats, seed);
+        for t in 0..5 * TICK_HZ - 1 {
+            r.step(&[PlayerCommand { player: 0, seq: t + 1, throttle: 50, ..Default::default() }]);
+            assert_eq!(enemies(&r), 0, "seed {seed}: an enemy at tick {t}");
+        }
+        assert!(!r.world.mechs()[0].dead && r.outcome.is_none());
+        assert!(r.hud().banner.unwrap().contains("FIRST WAVE IN 1"));
+        for t in 0..2 * TICK_HZ {
+            r.step(&[PlayerCommand { player: 0, seq: 5 * TICK_HZ + t, ..Default::default() }]);
+        }
+        assert!(enemies(&r) >= 3, "seed {seed}: the first wave came");
+    }
+}

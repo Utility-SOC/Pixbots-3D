@@ -18,6 +18,11 @@ pub struct DailyTablePlugin {
 }
 
 impl DailyTablePlugin {
+    /// Ticks until the first wave: time to look round and find the controls. The same for every attempt, so scores compare.
+    fn first_wave_in(&self, ctx: &ModeContext) -> u32 {
+        (self.rules.get("first_wave_seconds").max(0) as u32 * pixbots_sim::TICK_HZ).saturating_sub(ctx.tick)
+    }
+
     fn ensure_init(&mut self, seed: u64) {
         if self.day_code == 0 {
             self.day_code = (seed % 100_000_000) as u32;
@@ -77,6 +82,9 @@ impl ModePlugin for DailyTablePlugin {
 
     fn on_start(&mut self, ctx: &ModeContext) -> Vec<ModeAction> {
         self.ensure_init(ctx.seed);
+        if self.first_wave_in(ctx) > 0 {
+            return vec![ModeAction::Announce(format!("DAILY TABLE #{} — GET READY", self.day_code))];
+        }
         self.spawn_daily_wave(ctx)
     }
 
@@ -92,6 +100,9 @@ impl ModePlugin for DailyTablePlugin {
             };
             self.outcome = Some(outcome.clone());
             return vec![ModeAction::EndMatch(outcome)];
+        }
+        if self.wave == 0 && self.first_wave_in(ctx) > 0 {
+            return Vec::new();
         }
         if ctx.living_on_team(1) == 0 {
             if self.wave >= 5 {
@@ -124,7 +135,11 @@ impl ModePlugin for DailyTablePlugin {
             .collect()
     }
 
-    fn hud(&self, _ctx: &ModeContext) -> ModeHudState {
+    fn hud(&self, ctx: &ModeContext) -> ModeHudState {
+        let state = match self.first_wave_in(ctx) {
+            t if self.wave == 0 && t > 0 => format!("FIRST WAVE IN {}", t.div_ceil(pixbots_sim::TICK_HZ)),
+            _ => format!("WAVE {}", self.wave),
+        };
         ModeHudState {
             title: "DAILY TABLE".into(),
             phase: format!("DAY {}", self.day_code),
@@ -132,7 +147,7 @@ impl ModePlugin for DailyTablePlugin {
             timer_secs: None,
             team_scores: vec![(0, self.score)],
             objectives: Vec::new(),
-            banner: Some(format!("DAILY #{}   WAVE {}   SCORE {}", self.day_code, self.wave, self.score)),
+            banner: Some(format!("DAILY #{}   {state}   SCORE {}", self.day_code, self.score)),
         }
     }
 

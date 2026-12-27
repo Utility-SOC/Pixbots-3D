@@ -759,7 +759,10 @@ mod mode_tests {
     #[test]
     fn a_hosted_game_mode_runs_the_same_on_the_server_and_the_client() {
         for mode in ["arena_brawl", "coop_waves", "daily_table"] {
-            let settings = Settings { port: 0, mode: mode.to_string(), ..Settings::default() };
+            let mut settings = Settings { port: 0, mode: mode.to_string(), ..Settings::default() };
+            if mode == "daily_table" {
+                settings.rules.insert("first_wave_seconds".to_string(), 0); // no quiet opening: the fight itself has to match
+            }
             let server = spawn(settings, None, |_| {}).unwrap();
             let build = pixbots_build::save::to_json(&crate::setup::starter());
             let mut c = Client::connect(&format!("127.0.0.1:{}", server.port), "Ada", &build).unwrap();

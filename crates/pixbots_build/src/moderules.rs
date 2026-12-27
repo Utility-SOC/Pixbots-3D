@@ -98,7 +98,9 @@ fn own(mode: &str) -> &'static [Knob] {
             &const { [knob("hold_seconds", "Seconds of holding to win", 45, 5, 600), knob("move_seconds", "Seconds before the ring moves", 20, 5, 300), RESPAWN] }
         }
         "arch_enemy_hunt" => &const { [knob("lives_per_hunter", "Shared lives per seat", 2, 1, 20), RESPAWN] },
-        "daily_table" => &const { [knob("base_enemies", "Enemies in a wave, to start", 2, 1, 12)] },
+        "daily_table" => {
+            &const { [knob("base_enemies", "Enemies in a wave, to start", 2, 1, 12), knob("first_wave_seconds", "Seconds before the first wave", 5, 0, 60)] }
+        }
         "salvage_war" => {
             &const {
                 [
