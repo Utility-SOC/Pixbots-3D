@@ -331,7 +331,7 @@ struct RollGpu {
     vbo: glow::Buffer,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CamMode {
     CenterBehind,
     RightLow,
@@ -427,7 +427,8 @@ pub struct FeelView {
 pub enum View {
     /// Drive camera, one of the five MechWarrior-style views.
     /// `zoom`: how far the outside cameras stand, as a multiple of the usual distance.
-    Drive { cam: CamMode, zoom: f32 },
+    /// `hand`: the view turns with the aim, so with the player's hand, and the torso catches up in it (else it is fixed to the torso).
+    Drive { cam: CamMode, zoom: f32, hand: bool },
     /// Garage turntable: bot shown with straight legs and torso, camera orbiting by `orbit` radians.
     /// A cutscene: the frame comes from `Renderer::set_cutscene`.
     Cutscene,

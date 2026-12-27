@@ -8,6 +8,8 @@ pub(crate) struct Input {
     pub(crate) held: HeldActions,
     pub(crate) mouse_dx: f32,
     pub(crate) mouse_dy: f32,
+    /// Turns the movement into the command's whole steps, keeping the fraction.
+    pub(crate) hand: aim::HandTurn,
     pub(crate) sens: f32,
     /// The gamepad, and the actions it held last frame (released when it lets go).
     pub(crate) pad: gamepad::Pad,
