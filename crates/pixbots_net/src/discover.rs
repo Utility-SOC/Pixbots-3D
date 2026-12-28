@@ -28,6 +28,17 @@ pub struct ServerInfo {
     pub cpu_bots: u8,
 }
 
+impl ServerInfo {
+    /// The same with every text short and printable: it comes from somebody else's computer.
+    pub fn tidy(self) -> ServerInfo {
+        let short = |s: String| s.chars().filter(|c| !c.is_control()).take(48).collect();
+        ServerInfo { name: short(self.name), mode: short(self.mode), map: short(self.map), ..self }
+    }
+}
+
+/// The most answers one look round the LAN keeps.
+const MOST_FOUND: usize = 200;
+
 /// The server's side: answer every probe waiting on `sock` (non-blocking).
 pub fn answer(sock: &UdpSocket, info: &ServerInfo) {
     answer_all(sock, std::slice::from_ref(info));
@@ -66,10 +77,10 @@ pub fn discover_on(port: u16, wait: Duration) -> Vec<(SocketAddr, ServerInfo)> {
     let end = Instant::now() + wait;
     let mut out: Vec<(SocketAddr, ServerInfo)> = Vec::new();
     let mut buf = [0u8; 2048];
-    while Instant::now() < end {
+    while Instant::now() < end && out.len() < MOST_FOUND {
         if let Ok((n, from)) = s.recv_from(&mut buf) {
             if let Ok(info) = serde_json::from_slice::<ServerInfo>(&buf[..n]) {
-                add(&mut out, SocketAddr::new(from.ip(), info.port), info);
+                add(&mut out, SocketAddr::new(from.ip(), info.port), info.tidy());
             }
         }
     }
