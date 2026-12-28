@@ -38,7 +38,7 @@ pub fn typing_plan(text: &str, cps: f32) -> (String, Vec<f32>) {
     while let Some(c) = rest.chars().next() {
         if let Some(mark) = rest.strip_prefix("{pause") {
             if let Some(end) = mark.find('}') {
-                t += mark[..end].trim_start_matches(':').trim().parse::<f32>().unwrap_or(0.5).clamp(0.0, 5.0);
+                t += mark[..end].trim_start_matches(':').trim().parse::<f32>().ok().filter(|p| !p.is_nan()).unwrap_or(0.5).clamp(0.0, 5.0);
                 rest = &mark[end + 1..];
                 continue;
             }

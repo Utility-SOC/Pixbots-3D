@@ -236,6 +236,7 @@ fn unb64(s: &str) -> Option<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::mangle::{mangled, rng};
 
     fn starter() -> Build {
         crate::load_build(concat!(env!("CARGO_MANIFEST_DIR"), "/../../config/builds/starter.json")).expect("starter loads")
@@ -289,38 +290,11 @@ mod tests {
         assert!(decode(&format!("{PREFIX}{}", b64(&bytes))).is_err());
     }
 
-    /// A small seeded number stream: the same "random" damage on every run.
-    fn rng(seed: &mut u64) -> u64 {
-        *seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
-        *seed >> 33
-    }
-
     /// Packed bytes as a code with a **right** checksum, as somebody who means harm would send them.
     fn sealed(prefix: &str, packed: &[u8]) -> String {
         let mut bytes = packed.to_vec();
         bytes.extend_from_slice(&crc32(packed).to_be_bytes());
         format!("{prefix}{}", b64(&bytes))
-    }
-
-    /// Every value inside a JSON tree, in a fixed order.
-    fn count(v: &serde_json::Value) -> usize {
-        1 + match v {
-            serde_json::Value::Array(a) => a.iter().map(count).sum(),
-            serde_json::Value::Object(o) => o.values().map(count).sum(),
-            _ => 0,
-        }
-    }
-
-    fn nth<'a>(v: &'a mut serde_json::Value, n: &mut usize) -> Option<&'a mut serde_json::Value> {
-        if *n == 0 {
-            return Some(v);
-        }
-        *n -= 1;
-        match v {
-            serde_json::Value::Array(a) => a.iter_mut().find_map(|x| nth(x, n)),
-            serde_json::Value::Object(o) => o.values_mut().find_map(|x| nth(x, n)),
-            _ => None,
-        }
     }
 
     /// Everything the game does with a stranger's bot before it stands on the table.
@@ -352,34 +326,11 @@ mod tests {
 
     #[test]
     fn a_bot_with_absurd_values_never_stops_the_game() {
-        use serde_json::{json, Value};
-        let whole: Value = serde_json::from_str(&crate::save::to_json(&starter())).unwrap();
-        let values = count(&whole);
-        // mostly values of the kind that was there, so that the parser lets them through and the code behind it has to cope
-        let numbers = [0i64, -1, 5, 6, 7, 24, 40, -40, 200, 255, 1000, i32::MAX as i64, i32::MIN as i64, i64::MAX, i64::MIN];
+        let whole: serde_json::Value = serde_json::from_str(&crate::save::to_json(&starter())).unwrap();
         let words = ["", "Drone Bay", "Core Reactor", "Energy Intake", "Torso Return", "no such tile"];
-        let others = [json!(1e308), json!([]), json!({}), json!(null), json!([0, 1, 2, 3, 4, 5, 250])];
         let (mut seed, mut read) = (5u64, 0);
         for _ in 0..4000 {
-            let mut v = whole.clone();
-            for _ in 0..rng(&mut seed) % 4 + 1 {
-                let mut n = rng(&mut seed) as usize % values;
-                let r = rng(&mut seed) as usize;
-                if let Some(x) = nth(&mut v, &mut n) {
-                    *x = match x {
-                        _ if r.is_multiple_of(16) => others[r / 16 % others.len()].clone(),
-                        Value::Number(_) => json!(numbers[r / 16 % numbers.len()]),
-                        Value::String(_) => json!(words[r / 16 % words.len()]),
-                        Value::Bool(b) => json!(!*b),
-                        Value::Array(a) if !a.is_empty() => {
-                            let twice = a[r / 16 % a.len()].clone();
-                            a.push(twice);
-                            continue;
-                        }
-                        _ => continue,
-                    };
-                }
-            }
+            let v = mangled(&whole, &words, &mut seed);
             if let Ok(s) = decode(&sealed(PREFIX, &lz_pack(v.to_string().as_bytes()))) {
                 read += 1;
                 use_it(&s.build);

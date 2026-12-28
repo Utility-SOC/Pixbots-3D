@@ -149,4 +149,22 @@ mod tests {
         assert_ne!(a.parts, design_for("gunner", 6).unwrap().parts);
         assert_ne!(design_for("ranger", 5).unwrap().parts, a.parts);
     }
+
+    #[test]
+    fn a_role_table_with_absurd_values_is_refused_or_makes_its_bots() {
+        let whole: serde_json::Value = serde_json::from_str(include_str!("../../../config/tables/enemy_roles.json")).unwrap();
+        let (mut seed, mut made) = (23u64, 0);
+        for n in 0..80 {
+            // damage the recipes only: a design is made from nothing else in the table
+            let mut v: serde_json::Value = whole.clone();
+            let list = v["roles"].as_array_mut().unwrap();
+            let k = n % list.len();
+            list[k]["recipe"] = crate::mangle::mangled(&list[k]["recipe"], &[""], &mut seed);
+            let Ok(roles) = crate::tables::parse_roles(&v) else { continue };
+            let r = &roles[k].recipe;
+            let stock = [("Weapon Mount", r.mounts), ("Reflector", r.reflectors), ("Amplifier", r.amplifiers)].map(|(t, n)| StockItem::new(t, 0, n));
+            made += assemble("damaged", 0, r.maker, n as u32, |_| 0, &stock, r.elem).is_some() as u32;
+        }
+        assert!(made > 15, "only {made} damaged roles were still used");
+    }
 }

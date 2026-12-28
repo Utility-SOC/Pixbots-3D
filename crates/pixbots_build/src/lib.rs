@@ -36,6 +36,8 @@ pub mod lang;
 pub mod library;
 pub mod load;
 pub mod magnet;
+#[cfg(test)]
+mod mangle;
 pub mod mesh;
 pub mod modcheck;
 pub mod model;

@@ -32,6 +32,9 @@ mod gfx;
 mod hud;
 mod kpi;
 mod lan;
+#[cfg(test)]
+#[path = "../../pixbots_build/src/mangle.rs"]
+mod mangle;
 mod manual;
 mod masochism;
 mod menu;

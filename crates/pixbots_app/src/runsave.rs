@@ -94,7 +94,8 @@ pub fn read_slot(dir: &Path, name: &str) -> Option<(RunSave, PathBuf)> {
         return None;
     }
     let sd = saves(dir);
-    let r: RunSave = serde_json::from_str(&std::fs::read_to_string(sd.join(format!("{name}.json"))).ok()?).ok()?;
+    let mut r: RunSave = serde_json::from_str(&std::fs::read_to_string(sd.join(format!("{name}.json"))).ok()?).ok()?;
+    r.tidy();
     let bp = sd.join(format!("{name}.build.json"));
     (r.wave >= 1 && bp.exists()).then_some((r, bp))
 }
@@ -140,6 +141,33 @@ pub struct RunSave {
     pub story: Option<pixbots_build::story::StoryState>,
     /// Seconds since 1970 when it was written (shown on the menus).
     pub saved_at: u64,
+}
+
+impl RunSave {
+    /// Bring a damaged or hand-edited save back inside what the game can hold, and keep the rest of it: a run is worth more than a wrong number.
+    fn tidy(&mut self) {
+        const MANY: u32 = 1_000_000;
+        self.wave = self.wave.min(MANY);
+        self.story_wave = self.story_wave.min(MANY);
+        self.lives = self.lives.min(1000);
+        self.score = self.score.min(u32::MAX / 2); // both still have to grow
+        self.scrap = self.scrap.min(u32::MAX / 2);
+        // a line of no tiles would turn into four billion when one is taken from it
+        self.tiles.retain(|t| t.2 > 0);
+        self.upgraded.retain(|t| t.3 > 0);
+        self.tiles.truncate(1000);
+        self.upgraded.truncate(1000);
+        for (rarity, n) in self.tiles.iter_mut().map(|t| (&mut t.1, &mut t.2)).chain(self.upgraded.iter_mut().map(|t| (&mut t.1, &mut t.3))) {
+            (*rarity, *n) = ((*rarity).min(4), (*n).min(MANY));
+        }
+        for t in &mut self.upgraded {
+            t.2 = t.2.min(pixbots_sim::MAX_TILE_LEVEL);
+        }
+        self.parts.truncate(10_000);
+        for p in &mut self.parts {
+            (p.rarity, p.kit) = (p.rarity.min(4), p.kit.min(2));
+        }
+    }
 }
 
 /// The wave a run saved now picks up at: the next one after a clear (unless a tournament is due after it), else the one being fought.
@@ -322,5 +350,64 @@ mod tests {
         assert_eq!(resume_wave(0, false), 1);
         assert_eq!(prefix("Salvaged"), "Salvaged");
         assert_eq!(prefix("nonsense"), "Salvaged");
+    }
+
+    #[test]
+    fn a_damaged_save_is_refused_or_tidied_and_never_stops_the_game() {
+        use crate::mangle::{mangled, rng};
+        let dir = std::env::temp_dir().join(format!("pixbots-runsave-damaged-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let config = concat!(env!("CARGO_MANIFEST_DIR"), "/../../config");
+        let build = pixbots_build::load_build(&format!("{config}/builds/starter.json")).unwrap();
+        let data = pixbots_build::story::parse(&std::fs::read_to_string(format!("{config}/story/beats.json")).unwrap()).unwrap();
+        let mut story = pixbots_build::story::StoryState::new();
+        story.on_wave_cleared(&data, 12);
+        let r = RunSave {
+            wave: 12,
+            score: 4400,
+            lives: 2,
+            difficulty: 3,
+            tiles: vec![("Amplifier".into(), 2, 3), ("Splitter".into(), 0, 1)],
+            upgraded: vec![("Amplifier".into(), 2, 4, 1)],
+            parts: vec![SavedPart { slot: 3, rarity: 4, seed: 77, prefix: "Prize".into(), kit: 2 }],
+            scrap: 125,
+            story_wave: 11,
+            story: Some(story),
+            ..Default::default()
+        };
+        write_slot(&dir, AUTO, &r, &build).unwrap();
+        let file = saves(&dir).join(format!("{AUTO}.json"));
+        let good = std::fs::read_to_string(&file).unwrap();
+        let whole = serde_json::from_str(&good).unwrap();
+        let (mut seed, mut read) = (41u64, 0);
+        for n in 0..1500 {
+            let cut = n % 10 == 0;
+            let text = if cut {
+                good[..rng(&mut seed) as usize % (good.len() - 2)].to_string()
+            } else {
+                mangled(&whole, &["", "Boss", "no such tile"], &mut seed).to_string()
+            };
+            std::fs::write(&file, text).unwrap();
+            let Some(slot) = list(&dir).pop() else { continue };
+            assert!(!cut, "half a save is refused");
+            read += 1;
+            let _ = slot.label();
+            let mut haul = to_haul(&slot.save);
+            let total: u64 = haul.tiles.iter().map(|t| t.1 as u64).sum();
+            assert_eq!(total, haul.tile_total() as u64, "the stash can be counted");
+            for t in haul.tiles.clone() {
+                assert!(haul.take(&t.0) && t.1 > 0 && haul.count(&t.0) < u32::MAX / 2, "a tile taken out leaves one less: {t:?}");
+            }
+            for p in &haul.parts {
+                let _ = p.sell_value();
+                let _ = pixbots_build::partgen::slot_of_drop(p.slot).and_then(|s| pixbots_build::kitted::part_for(s, p.rarity, p.maker(), p.seed, p.kit));
+            }
+            if let Some(mut st) = slot.save.story {
+                st.on_wave_cleared(&data, slot.save.wave);
+                while pixbots_build::story::deliver(&mut st, &data).is_some() {}
+            }
+        }
+        assert!(read > 300, "only {read} damaged saves were still read");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -71,13 +71,22 @@ fn parse_role(v: &Value) -> Result<Role, String> {
     if maker >= 8 {
         return Err(err(format!("maker {maker} is not one of the eight (0 to 7)")));
     }
+    let elem = r.get("elem").and_then(|e| e.as_u64());
+    if elem.is_some_and(|e| e > 10) {
+        return Err(err("elem must be 0 to 10".into()));
+    }
+    for k in ["mounts", "reflectors", "amplifiers"] {
+        if num(r, k).map_err(err)? > 100.0 {
+            return Err(err(format!("{k} must be at most 100")));
+        }
+    }
     Ok(Role {
         recipe: RecipeNums {
             maker,
             mounts: num(r, "mounts").map_err(err)? as u32,
             reflectors: num(r, "reflectors").map_err(err)? as u32,
             amplifiers: num(r, "amplifiers").map_err(err)? as u32,
-            elem: r.get("elem").and_then(|e| e.as_u64()).map(|e| e as u8),
+            elem: elem.map(|e| e as u8),
         },
         ai: AiNums {
             preferred_range: num(a, "preferred_range").map_err(err)? as f32,
@@ -97,7 +106,7 @@ fn parse_role(v: &Value) -> Result<Role, String> {
     })
 }
 
-fn parse_roles(v: &Value) -> Result<Vec<Role>, String> {
+pub(crate) fn parse_roles(v: &Value) -> Result<Vec<Role>, String> {
     let list = v.get("roles").and_then(|r| r.as_array()).ok_or("the table has no \"roles\" list")?;
     let roles: Vec<Role> = list.iter().map(parse_role).collect::<Result<_, _>>()?;
     if roles.len() < 5 {
@@ -206,6 +215,9 @@ fn parse_weapons(v: &Value) -> Result<pixbots_sim::Tuning, String> {
     t.vortex_pulse = t.vortex_pulse.max(0.02);
     if t.arc_falloff > 1.0 || t.weak_shot > 1.0 || t.player_shot > 1.0 || t.lightning_share > 1.0 {
         return Err("arc_falloff, weak_shot, player_shot and lightning_share are shares: at most 1".into());
+    }
+    if t.lightning_bolts > 24 || t.arc_jumps > 24 {
+        return Err("lightning_bolts and arc_jumps must be at most 24".into()); // each one is a shot or a search, for every trigger pull
     }
     Ok(t)
 }

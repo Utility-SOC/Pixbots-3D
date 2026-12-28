@@ -189,7 +189,7 @@ impl StoryData {
         if self.acts.is_empty() {
             return ([0.8, 0.86, 0.93], 0.0);
         }
-        let mid = |a: &Act| (a.first + a.last) as f32 * 0.5;
+        let mid = |a: &Act| (a.first as f32 + a.last as f32) * 0.5;
         let w = wave as f32;
         if w <= mid(&self.acts[0]) {
             return (self.acts[0].sky, self.acts[0].haze);
@@ -309,7 +309,7 @@ pub enum Delivery {
 pub fn deliver(state: &mut StoryState, data: &StoryData) -> Option<Delivery> {
     let mut beat = state.on_leave_garage(data)?;
     if beat.slip && !data.slips.is_empty() {
-        let act = data.act_for(beat.wave).map_or(1, |a| a.id) as usize;
+        let act = data.act_for(beat.wave).map_or(1, |a| a.id.max(1)) as usize; // a mod may number its acts from 0
         beat.lines.push(data.slips[(act - 1) % data.slips.len()].clone());
     }
     Some(match beat.tier {
@@ -335,7 +335,7 @@ pub const WINDOW_SECONDS: f32 = 2.5;
 /// A short cutscene (the same JSON the cutscene player reads) generated from a beat's lines: Frank's suit enters, says them, and leaves.
 /// Used for any full beat that has no hand-authored scene file.
 pub fn scene_json(beat: &Beat) -> String {
-    let esc = |s: &str| s.replace('\\', "\\\\").replace('"', "\\\"");
+    let quoted = |s: &str| Value::from(s).to_string(); // quotes, line breaks and all
     let mut lines = beat.lines.clone();
     if lines.is_empty() {
         lines.push(beat.title.clone());
@@ -349,7 +349,7 @@ pub fn scene_json(beat: &Beat) -> String {
         "{ \"cmd\": \"enter\", \"actor\": \"frank\", \"from\": [-0.08, 0.62], \"to\": [0.30, 0.62], \"duration\": 1.0 }".to_string(),
     ];
     for l in &lines {
-        steps.push(format!("{{ \"cmd\": \"say\", \"actor\": \"frank\", \"name\": \"Frank\", \"text\": \"{}\", \"auto\": {:.1} }}", esc(l), per));
+        steps.push(format!("{{ \"cmd\": \"say\", \"actor\": \"frank\", \"name\": \"Frank\", \"text\": {}, \"auto\": {:.1} }}", quoted(l), per));
     }
     steps.push("{ \"cmd\": \"exit\", \"actor\": \"frank\", \"to\": [1.1, 0.62], \"duration\": 0.8 }".to_string());
     format!(

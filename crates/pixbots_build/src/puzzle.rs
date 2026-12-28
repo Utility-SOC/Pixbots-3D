@@ -10,6 +10,11 @@ use crate::model::{BodySlot, Build, Part, Tile};
 use pixbots_core::hex::HexCoord;
 use serde_json::{json, Value};
 
+/// The most kinds of tile in a puzzle's stock.
+pub const MAX_STOCK: usize = 24;
+/// The most answers the search tries before it leaves the puzzle to the rules: a mod's puzzle must not keep the game waiting.
+const MAX_TRIES: u32 = 200_000;
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Goal {
     /// Energy that must reach weapon mounts in all.
@@ -91,6 +96,9 @@ impl Puzzle {
         if hexes.is_empty() || hexes.len() > 80 {
             return Err("a puzzle has 1 to 80 hexes".into());
         }
+        if hexes.iter().any(|h| h.q.unsigned_abs() > 80 || h.r.unsigned_abs() > 80) {
+            return Err("a hex is too far from the middle (at most 80 steps)".into());
+        }
         let mut tiles = Vec::new();
         for f in v.get("fixed").and_then(|f| f.as_array()).ok_or("a puzzle needs \"fixed\" tiles")? {
             let mut t = tile_from(f)?;
@@ -114,8 +122,14 @@ impl Puzzle {
                 })
             })
             .collect();
+        if tiles.len() > 80 || stock.len() > MAX_STOCK {
+            return Err(format!("at most 80 fixed tiles and {MAX_STOCK} kinds of tile in the stock"));
+        }
         let g = v.get("goal").ok_or("a puzzle needs a \"goal\"")?;
         let element = g.get("element").and_then(|e| e.as_array()).and_then(|e| Some((e.first()?.as_u64()? as usize, e.get(1)?.as_f64()?)));
+        if element.is_some_and(|(e, _)| e > 10) {
+            return Err("the goal's element must be 0 to 10".into());
+        }
         let goal = Goal {
             energy: g.get("energy").and_then(|e| e.as_f64()).unwrap_or(0.0),
             mounts: g.get("mounts").and_then(|m| m.as_u64()).unwrap_or(1) as usize,
@@ -322,11 +336,12 @@ impl Puzzle {
         if self.judge(&base).solved {
             return Some(base);
         }
+        let mut tries = MAX_TRIES;
         for k in 1..=max_tiles {
             let mut best: Option<Part> = None;
             let mut used = vec![0u32; self.stock.len()];
             let mut chosen: Vec<usize> = Vec::new();
-            self.dfs(&options, 0, k, &base, &mut chosen, &mut used, &mut best);
+            self.dfs(&options, 0, k, &base, &mut chosen, &mut used, &mut best, &mut tries);
             if best.is_some() {
                 return best;
             }
@@ -335,11 +350,22 @@ impl Puzzle {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn dfs(&self, options: &[(usize, Tile)], from: usize, left: usize, base: &Part, chosen: &mut Vec<usize>, used: &mut Vec<u32>, best: &mut Option<Part>) {
-        if best.is_some() {
+    fn dfs(
+        &self,
+        options: &[(usize, Tile)],
+        from: usize,
+        left: usize,
+        base: &Part,
+        chosen: &mut Vec<usize>,
+        used: &mut Vec<u32>,
+        best: &mut Option<Part>,
+        tries: &mut u32,
+    ) {
+        if best.is_some() || *tries == 0 {
             return;
         }
         if left == 0 {
+            *tries -= 1;
             let mut p = base.clone();
             for i in chosen.iter() {
                 p.tiles.push(options[*i].1.clone());
@@ -356,10 +382,10 @@ impl Puzzle {
             }
             used[*si] += 1;
             chosen.push(i);
-            self.dfs(options, i + 1, left - 1, base, chosen, used, best);
+            self.dfs(options, i + 1, left - 1, base, chosen, used, best, tries);
             chosen.pop();
             used[*si] -= 1;
-            if best.is_some() {
+            if best.is_some() || *tries == 0 {
                 return;
             }
         }

@@ -127,4 +127,93 @@ mod tests {
         assert!(p[0].contains("bad.json"), "{p:?}");
         let _ = std::fs::remove_dir_all(d);
     }
+
+    /// What the game does with a file that was read, as far as this crate goes.
+    fn use_it(rel: &str, text: &str) {
+        let parts: Vec<&str> = rel.split('/').collect();
+        match parts.as_slice() {
+            ["config", "cutscenes", _] => {
+                let mut p = crate::cutscene::Player::new(crate::cutscene::parse_scene(text).unwrap());
+                for k in 0..400 {
+                    p.update(0.25, k % 3 == 0);
+                }
+            }
+            ["config", "characters", _, "figure.json"] => {
+                let f = crate::figure::Figure::parse(text).unwrap();
+                let _ = (f.bounds(), f.fingerprint());
+                f.parts.iter().for_each(|p| drop((p.corners(), p.mirrored())));
+            }
+            ["config", "characters", _, "clips", _] => {
+                let c = crate::motion::Clip::parse(text).unwrap();
+                for k in 0..40 {
+                    let _ = c.eval(k as f32 * 0.1);
+                }
+            }
+            ["config", "story", "beats.json"] => {
+                let d = crate::story::parse(text).unwrap();
+                let mut st = crate::story::StoryState::new();
+                for w in [0, 1, 5, 30, 75, 149, 150, u32::MAX] {
+                    let _ = (d.window_at(w), d.ticker_lines(w));
+                    st.on_wave_cleared(&d, w);
+                    while let Some(x) = crate::story::deliver(&mut st, &d) {
+                        if let crate::story::Delivery::Cinematic(b, json) = x {
+                            assert!(crate::cutscene::parse_scene(&json).is_ok(), "beat {} makes a scene that reads", b.wave);
+                        }
+                    }
+                }
+            }
+            ["config", "puzzles", _] => {
+                let p = crate::puzzle::Puzzle::parse(text).unwrap();
+                let _ = p.judge(&p.start);
+                let _ = p.best_answer().map(|a| p.legal(&a));
+            }
+            ["config", "terrain", _] => {
+                drop(crate::terrainfile::TerrainFile::parse(text, crate::terrainfile::default_extents()).unwrap().build());
+            }
+            ["config", "lang", _] => {
+                let t = crate::lang::parse(text).unwrap();
+                for s in ["", "WAVE 12", "3.5", "#", "no such line"] {
+                    let _ = t.find(s);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    #[test]
+    fn mod_files_with_absurd_values_are_refused_or_used_and_never_stop_the_game() {
+        use crate::mangle::{mangled, rng};
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../config");
+        let mut files = Vec::new();
+        walk(&root, &mut files);
+        let words = ["", "x", "{pause nan}", "a \"b\" \\ \n c", "Weapon Mount", "Elemental Infuser", "no such thing", "full", "say", "../../x"];
+        let (mut seed, mut kinds) = (17u64, std::collections::BTreeMap::new());
+        for f in files {
+            let rel = format!("config/{}", f.strip_prefix(&root).unwrap().to_string_lossy().replace('\\', "/"));
+            // G's data is not the game's own; the bots have a test of their own (`share.rs`)
+            if !rel.ends_with(".json") || ["config/g/", "config/builds/", "config/enemies/"].iter().any(|d| rel.starts_with(d)) {
+                continue;
+            }
+            let good = std::fs::read_to_string(&f).unwrap();
+            for n in 0..20 {
+                let cut = good.char_indices().nth(rng(&mut seed) as usize % good.chars().count()).unwrap().0;
+                assert!(check_file(&rel, &good[..cut]).is_some() || good[cut..].trim().is_empty(), "{rel} cut short at {cut} ({n})");
+            }
+            let whole = serde_json::from_str(&good).unwrap();
+            // the puzzles are searched for an answer, which is the slow part
+            for _ in 0..if rel.starts_with("config/puzzles/") { 60 } else { 200 } {
+                let text = mangled(&whole, &words, &mut seed).to_string();
+                let read = check_file(&rel, &text).is_none();
+                if read {
+                    use_it(&rel, &text);
+                }
+                let k = kinds.entry(rel.split('/').nth(1).unwrap().to_string()).or_insert((0, 0));
+                *k = (k.0 + 1, k.1 + read as u32);
+            }
+        }
+        println!("{kinds:?}");
+        for k in ["cutscenes", "characters", "story", "puzzles", "terrain", "lang", "tables"] {
+            assert!(kinds.get(k).is_some_and(|n| n.1 > 10), "{k}: too few damaged files were still read to reach the code behind the reader: {kinds:?}");
+        }
+    }
 }
