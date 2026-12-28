@@ -28,6 +28,7 @@ pub struct Swell {
     curved: bool,
 }
 
+const EVEN: Line = &[(-1.0, 1.0), (1.0, 1.0)];
 const ROUND: Line = &[(-1.0, 0.1), (-0.8, 0.6), (-0.5, 0.87), (0.0, 1.0), (0.5, 0.87), (0.8, 0.6), (1.0, 0.1)];
 const SLAB: Line = &[(-1.0, 0.25), (-0.7, 1.0), (0.7, 1.0), (1.0, 0.25)];
 const PANEL: Line = &[(-1.0, 0.15), (-0.45, 1.0), (0.45, 1.0), (1.0, 0.15)];
@@ -74,9 +75,10 @@ pub fn swell_of(edges: Edges, slot: BodySlot, b: &Bounds, pack: bool) -> Option<
             Some(Swell {
                 keep: b.lo[2],
                 front: 0.0,
-                back: 2.4 * (3.0 / deep).clamp(0.3, 1.0) / own,
-                across,
-                up: if round { CHEST_ROUND } else { LIMB },
+                back: 1.6 * (3.0 / deep).clamp(0.3, 1.0) / own,
+                // (evenly: its shell has a shape of its own, and its flat planes stay flat)
+                across: EVEN,
+                up: EVEN,
                 curved: round,
             })
         }

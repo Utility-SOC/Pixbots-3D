@@ -214,6 +214,44 @@ fn lay_large(kit: &str, bare: &mut Vec<Cell>, sticking: &[Cell], cells: &HashSet
     large
 }
 
+/// The fewest cubes one shaped shell is drawn for: less than this and a plate does.
+const SHELL_LEAST: usize = 6;
+
+/// The broad stretches of bare back that wear one shaped shell each (`kit_back`), as (columns, nearest and furthest layer), and their cubes taken
+/// off `bare`. Columns within two of each other on one layer are one stretch. Laid out for the whole part, lost cubes too.
+fn lay_shells(bare: &mut Vec<Cell>, sticking: &[Cell], cells: &HashSet<Cell>) -> Vec<(Vec<[i32; 2]>, i32, i32)> {
+    let mut layers: BTreeMap<i32, BTreeSet<[i32; 2]>> = BTreeMap::new();
+    for c in sticking.iter().filter(|c| !cells.contains(&[c[0], c[1], c[2] + 1])) {
+        layers.entry(c[2]).or_default().insert([c[0], c[1]]);
+    }
+    let mut out = Vec::new();
+    for (far, mut left) in layers {
+        while let Some(first) = left.pop_first() {
+            let mut group = vec![first];
+            let mut i = 0;
+            while i < group.len() {
+                let c = group[i];
+                i += 1;
+                for dx in -2..=2 {
+                    for dy in -2..=2 {
+                        group.extend(left.take(&[c[0] + dx, c[1] + dy]));
+                    }
+                }
+            }
+            if group.len() < SHELL_LEAST || !crate::kit_back::fits(&group) {
+                continue;
+            }
+            group.sort_unstable();
+            // as deep as every column goes without a break
+            let goes = |c: &[i32; 2]| (0..).take_while(|k| cells.contains(&[c[0], c[1], far - k])).count() as i32;
+            let near = far + 1 - group.iter().map(goes).min().unwrap_or(1).max(1);
+            bare.retain(|c| !((near..=far).contains(&c[2]) && group.binary_search(&[c[0], c[1]]).is_ok()));
+            out.push((group, near, far));
+        }
+    }
+    out
+}
+
 /// One large piece in the maker's style: `p` its middle, `h` its half size.
 /// `front`: whether its front shows too (a pack's lies against the body).
 fn panel(kit: &str, p: V3, h: V3, front: bool, col: [V3; 3], o: &mut Vec<Vertex>) {
@@ -308,7 +346,12 @@ fn plates(bare: &[Cell], span: Cell) -> Vec<(Cell, Cell)> {
 fn dress_with(kit: &str, cells: &HashSet<Cell>, gone: &HashSet<Cell>, tall: bool, dressed: &[Vertex], ymin: i32, col: [V3; 3], out: &mut Vec<Vertex>) {
     let (mut bare, mut sticking) = bare_cells(cells, dressed, ymin);
     if tall {
-        for (lo, hi) in lay_large(kit, &mut bare, &sticking, cells) {
+        for (columns, near, far) in lay_shells(&mut bare, &sticking, cells) {
+            let z = [near as f32 * HEX_FLAT - HEX_FLAT * 0.5, far as f32 * HEX_FLAT + HEX_FLAT * 0.5];
+            crate::kit_back::shell(kit, &columns, z, ymin, col, out);
+        }
+        let left: Vec<Cell> = sticking.iter().filter(|c| bare.binary_search(c).is_ok()).copied().collect();
+        for (lo, hi) in lay_large(kit, &mut bare, &left, cells) {
             let mid = mul(add(centre(&lo, ymin), centre(&hi, ymin)), 0.5);
             let half = [0, 1, 2].map(|k| (hi[k] - lo[k]) as f32 * HEX_FLAT * 0.5 + HEX_FLAT * 0.5 + [0.35, 0.35, 0.75][k]);
             panel(kit, mid, half, cells.iter().any(|c| c[2] <= 0), col, out);
@@ -540,7 +583,8 @@ mod tests {
             let mut out = Vec::new();
             dress(k.id, crate::kit::edges_of(k.id), &cells, &HashSet::new(), true, &[], 0, colours(k.palette), &mut out);
             assert!(!out.is_empty() && out.len() % 3 == 0, "{}", k.id);
-            assert!(bare_cells(&cells, &out, 0).0.is_empty(), "{}: a cube is still bare", k.id);
+            let left = bare_cells(&cells, &out, 0).0;
+            assert!(left.is_empty(), "{}: still bare: {left:?}", k.id);
             assert!(out.iter().all(|v| v.pos.iter().all(|x| x.is_finite())), "{}", k.id);
             shapes.push(out.len());
         }
