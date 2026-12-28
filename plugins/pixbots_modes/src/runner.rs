@@ -327,7 +327,9 @@ impl ModeRunner {
             match action {
                 ModeAction::SpawnBot(spec) => self.spawn_ai_bot(spec),
                 ModeAction::SpawnVehicle { kind, team, at, yaw } => {
-                    if self.vehicles_allowed {
+                    let all = self.world.vehicles();
+                    let full = all.len() >= MOST_VEHICLES || all.iter().filter(|v| v.alive).count() >= MOST_STANDING_VEHICLES;
+                    if self.vehicles_allowed && !full {
                         self.world.spawn_vehicle(kind, team, at, yaw);
                     }
                 }
@@ -403,6 +405,11 @@ impl ModeRunner {
         }
     }
 }
+
+/// The most vehicles a mode can have on the table at once, and in one match (wrecks stay in the world's list). Bots have their own limit, 64.
+/// A player's mode file may ask for eight tanks from each of 64 rules every five seconds.
+pub const MOST_STANDING_VEHICLES: usize = 24;
+pub const MOST_VEHICLES: usize = 256;
 
 /// How a build moves.
 fn mobility_of(build: &Build) -> Mobility {

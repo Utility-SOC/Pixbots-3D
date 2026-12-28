@@ -10,6 +10,9 @@
 
 pub mod classes;
 pub mod cpu_bots;
+#[cfg(test)]
+#[path = "../../../crates/pixbots_build/src/mangle.rs"]
+mod mangle;
 pub mod modes;
 pub mod runner;
 

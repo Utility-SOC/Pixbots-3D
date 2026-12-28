@@ -351,4 +351,43 @@ mod tests {
             assert_eq!(a, run(), "{label} is not repeatable");
         }
     }
+
+    #[test]
+    fn a_mode_that_floods_the_table_stops_at_its_limits() {
+        let tank = Action::Vehicle { side: 1, kind: Machine::Tank, place: Place::Edges };
+        let bots = Action::Spawn { side: 1, count: 16, skill: Skill::Novice, place: Place::Edges };
+        let mut def = pixbots_build::custommode::templates().swap_remove(0).1;
+        let flood = |then: Vec<Action>| pixbots_build::custommode::Trigger { when: When::EverySeconds(5), times: 0, then };
+        def.triggers = (0..40).map(|_| flood(vec![tank.clone(); 8])).chain([flood(vec![bots; 8])]).collect();
+        let (plugin, rules) = crate::plugin_for("custom:t", &serde_json::to_string(&def).unwrap(), &Default::default()).unwrap();
+        let seats = solo_seats_for(plugin.as_ref(), None, BotSkill::Normal);
+        let mut r = ModeRunner::with_rules(plugin, seats, 11, rules);
+        for _ in 0..11 * TICK_HZ {
+            r.step_solo_autopilot();
+        }
+        let (vehicles, bots) = (r.world.vehicles().len(), r.world.mechs().len());
+        assert!((1..=crate::runner::MOST_VEHICLES).contains(&vehicles) && bots <= 64, "{vehicles} vehicles, {bots} bots");
+        assert!(r.world.vehicles().iter().filter(|v| v.alive).count() <= crate::runner::MOST_STANDING_VEHICLES);
+    }
+
+    /// A damaged mode file is refused, or it plays.
+    #[test]
+    fn a_damaged_mode_is_refused_or_plays() {
+        use crate::mangle::mangled;
+        let whole: Vec<serde_json::Value> =
+            pixbots_build::custommode::templates().iter().map(|(_, d)| serde_json::from_str(&pixbots_build::custommode::write(d)).unwrap()).collect();
+        let words = ["", "x", "city", "teams", "coop", "players", "next_zone", "start", "centre", "../../x"];
+        let (mut seed, mut played) = (29u64, 0);
+        for n in 0..400 {
+            let text = mangled(&whole[n % whole.len()], &words, &mut seed).to_string();
+            let Ok((plugin, rules)) = crate::plugin_for("custom:t", &text, &Default::default()) else { continue };
+            played += 1;
+            let seats = solo_seats_for(plugin.as_ref(), None, BotSkill::Normal);
+            let mut r = ModeRunner::with_rules(plugin, seats, n as u64, rules);
+            for _ in 0..6 * TICK_HZ {
+                r.step_solo_autopilot();
+            }
+        }
+        assert!(played > 40, "only {played} damaged modes were still played");
+    }
 }
