@@ -188,10 +188,7 @@ impl App {
                 focus: if self.args.shots.look_enemy { sn.mechs.get(1).map(|m| m.pos) } else { None },
             }
         } else {
-            // The view turns with the hand only while the hand steers the aim. With the torso locked the legs steer it; the free cursor's aim is
-            // measured from the torso, so a view that followed it would never come to rest; the autopilot's aim jumps between targets.
-            let hand = self.feel[menu::HAND_VIEW] && !self.input.torso_lock && !self.input.cursor_mode && !self.autopilot;
-            View::Drive { cam: self.camera.mode, zoom: self.camera.drive_zoom.now, hand }
+            View::Drive { cam: self.camera.mode, zoom: self.camera.drive_zoom.now }
         }
     }
 

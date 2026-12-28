@@ -814,13 +814,6 @@ impl App {
 
     fn make_command(&mut self) -> PlayerCommand {
         self.link.seq += 1;
-        self.input.hand.steering(aim::AimState {
-            free_camera: self.camera.freecam,
-            torso_locked: self.input.torso_lock,
-            free_cursor: self.input.cursor_mode,
-            garage: self.in_garage(),
-            captured: self.input.captured,
-        });
         if self.in_garage() {
             // Garage view: the bot stands still and the mouse orbits the camera.
             if self.input.confirm_pulse.get() > 0 {
@@ -888,9 +881,10 @@ impl App {
             buttons |= pixbots_sim::command::BTN_TORSO_LOCK;
         }
         let sens = self.input.sens * (1.0 - ZOOM_SENS_DROP * self.camera.zoom);
-        // (the free camera has already taken the movement; a locked torso turns with the legs, so the hand only tilts it)
-        let across = if locked { 0.0 } else { self.input.mouse_dx };
-        let [mut torso, mut pitch] = self.input.hand.turn([across, -self.input.mouse_dy], sens);
+        let (mut torso, mut pitch) = (
+            if self.camera.freecam || locked { 0 } else { mouse_to_torso(self.input.mouse_dx, sens) },
+            if self.camera.freecam { 0 } else { mouse_to_torso(-self.input.mouse_dy, sens) },
+        );
         if self.input.pending_pitch != 0 {
             pitch = pitch.saturating_add(self.input.pending_pitch);
             self.input.pending_pitch = 0;

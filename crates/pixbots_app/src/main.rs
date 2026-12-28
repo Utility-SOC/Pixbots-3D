@@ -6,7 +6,6 @@
 //!        pixbots --calibrate                               (print canary ms, to set CAL_REF_MS)
 
 mod actions;
-mod aim;
 mod app;
 mod archenemy;
 mod args;
@@ -97,8 +96,13 @@ const OLD_DEFAULT_SENS: [f32; 2] = [5.0, 1.5];
 /// Right mouse button = hold for the zoom window (an inset magnified view along the aim). Mouse sensitivity drops a little while it is up.
 const ZOOM_SENS_DROP: f32 = 0.4;
 
+/// Mouse movement (pixels this tick) to the quantised torso turn the sim receives (milliradians, clamped to the i16 command field).
 fn glam_zero() -> glam::Vec3 {
     glam::Vec3::ZERO
+}
+
+fn mouse_to_torso(dx: f32, sens: f32) -> i16 {
+    (dx * sens).clamp(-30_000.0, 30_000.0) as i16
 }
 
 /// Seconds the garage plates take to roll up into the mech (and back).
@@ -771,6 +775,14 @@ mod tests {
         for other in pixbots_build::story::MAKER_BOARDS.iter().filter(|m| !m.starts_with("FARSIGHT")) {
             assert!(!b.iter().any(|l| l == other), "{other} is not on a Farsight tournament's boards");
         }
+    }
+
+    #[test]
+    fn higher_sensitivity_turns_the_torso_more_and_is_clamped() {
+        assert!(mouse_to_torso(100.0, 5.0) > mouse_to_torso(100.0, 2.0));
+        assert_eq!(mouse_to_torso(100.0, 5.0), 500);
+        assert_eq!(mouse_to_torso(-100.0, 5.0), -500);
+        assert_eq!(mouse_to_torso(1e9, 5.0), 30_000);
     }
 }
 
