@@ -28,7 +28,8 @@ SCENES = {
 }
 # a pixel counts when a channel is off by more than FAR after a slight blur (which forgives edges a pixel apart); a scene fails above SHARE of them
 FAR, SHARE = 40, 0.01
-# --with: the city scene draws one far-off speck (16 pixels) in either of two ways from run to run of the same program; the cause is not found yet
+# --with: the city scene has a far-off speck (16 pixels) that differs from frame to frame, even within one run: four blocks of a piece of scenery meet
+# in one pixel, and sometimes the wall behind them shows through. Nothing in the game's state changes with it
 SPECK = 40
 
 

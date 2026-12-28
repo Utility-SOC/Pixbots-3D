@@ -6,6 +6,7 @@
 Hard failures (exit 1):
   - platform float maths (`.sin(`, `.atan2(`, `.hypot(`, ...) in a sim crate: it gives different bits on different OSes, a lockstep
     desync. Use pixbots_dmath (`x.dsin()`). Test modules are not checked.
+  - a developer's note in text the player reads ("TODO", "NOT PORTED", "IN THE LOG", a file path): say it in plain words instead
   - a bench hash changed or differs between two runs (tools/perf_gate.py --hash-only: no timing verdict, so a busy machine cannot hide it)
   - a test filter in tools/validate.sh matches no test any more (a renamed test silently empties a validate step)
   - a switch in tools/system_flags.txt is not parsed by the game, or is missing from an "all new systems" desktop shortcut
@@ -91,6 +92,28 @@ def platform_maths(src):
     return out
 
 
+# the game's own text on the screen is in capitals, so a string with a small letter outside its {} is a file name, a switch or a console line
+UI_TEXT = ("crates/pixbots_app/src/", "crates/pixbots_build/src/")
+DEV_NOTES = re.compile(r"\bTODO\b|\bFIXME\b|NOT PORTED|NOT IMPLEMENTED|NOT WIRED|STAND-IN|IN THE LOG|~/|\.(JSON|RS|MD)\b")
+
+
+def developer_notes(src):
+    """[(line number, text)] of on-screen strings in Rust source that hold a developer's note; comments and the test modules are left out."""
+    out, lines = [], src.split("\n")
+    for n, line in enumerate(lines, 1):
+        if line.strip() == "#[cfg(test)]" and n < len(lines) and re.match(r"(pub )?mod \w+ \{", lines[n].strip()):
+            break
+        if line.lstrip().startswith("//"):
+            continue
+        for m in re.finditer(r'"((?:[^"\\]|\\.)*)"|//', line):
+            if m.group(1) is None:
+                break  # the rest of the line is a comment
+            shown = re.sub(r"\{[^}]*\}|\\.", " ", m.group(1))
+            if DEV_NOTES.search(shown) and not re.search("[a-z]", shown):
+                out.append((n, m.group(1)))
+    return out
+
+
 def at_ref(ref, path):
     r = sh(["git", "show", f"{ref}:{path}"])
     return r.stdout if r.returncode == 0 else None
@@ -119,6 +142,11 @@ def check(base, bench):
                 found += 1
     if not found:
         print("ok   no platform float maths in the sim crates or the LAN setup and game modes")
+    # no developer's notes on the screen
+    notes = [f"{p}:{n}: the player would read \"{t}\"" for p in rust_files() if p.startswith(UI_TEXT) for n, t in developer_notes(open(os.path.join(ROOT, p)).read())]
+    fails += notes
+    if not notes:
+        print("ok   no developer's notes in the text on the screen")
     # 1. bench hashes, no timing
     if bench:
         r = sh([sys.executable, "-I", "tools/perf_gate.py", "0", "--hash-only"])
@@ -199,6 +227,8 @@ def self_test():
     assert functions(src) == {"a": 2, "b": 2}, functions(src)
     m = "fn f(x: f32) -> f32 {\n    x.sin() + x.dcos() // y.atan2(x)\n}\n#[cfg(test)]\nmod tests {\n    fn t() { 1f32.hypot(2.0); }\n}\n"
     assert platform_maths(m) == [(2, "sin")], platform_maths(m)
+    ui = 'fn f() {\n    toast("RULES NOT PORTED"); // "TODO"\n    open("~/save.json");\n    say("THE {todo} REASON IS IN THE LOG");\n    say("COULD NOT COPY LOG");\n}\n#[cfg(test)]\nmod tests {\n    const X: &str = "TODO";\n}\n'
+    assert developer_notes(ui) == [(2, "RULES NOT PORTED"), (4, "THE {todo} REASON IS IN THE LOG")], developer_notes(ui)
     print("check_rules self-test: ok")
 
 
