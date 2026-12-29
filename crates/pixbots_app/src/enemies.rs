@@ -106,6 +106,12 @@ pub fn cloaks(role: &str, wave: u32) -> bool {
     pixbots_build::tables::role(role).is_some_and(|r| r.cloak_from_wave > 0 && wave >= r.cloak_from_wave)
 }
 
+/// Generated enemies have solid bodies (more cubes, and plate all round) and route their energy better than the flat ones the waves were
+/// tuned with: each cube holds this share of its hit points and each gun does this share of its damage, so a wave is as hard as it was
+/// (measured 2026-12-29, 24 seeds: the starter lasts 8.8 waves, 8.3 before).
+const SOLID_HP: f32 = 0.6;
+const SOLID_GUNS: f32 = 0.8;
+
 /// An enemy from a build that is already routed (the routing is the slow part and does not depend on rarity): its body, muzzles, mobility, AI and weapons.
 pub fn finish(name: &str, b: Build, packets: bool) -> (Build, EnemyTemplate) {
     let chassis = pixbots_build::Chassis::standard();
@@ -119,8 +125,13 @@ pub fn finish(name: &str, b: Build, packets: bool) -> (Build, EnemyTemplate) {
     }
     let mut mounts = if packets { pixbots_build::shots::mount_specs(&b, &chassis, &pixbots_build::simulate_build(&b)) } else { Vec::new() };
     hold_down(&mut mounts);
+    let mut spec = pixbots_build::body_spec(&b, &chassis);
+    if torso.is_some_and(pixbots_build::partgen::is_generated) {
+        spec.cubes.iter_mut().for_each(|c| c.hp *= SOLID_HP);
+        mounts.iter_mut().for_each(|m| m.damage *= SOLID_GUNS);
+    }
     let t = EnemyTemplate {
-        spec: pixbots_build::body_spec(&b, &chassis),
+        spec,
         muzzles,
         mobility: pixbots_sim::Mobility { speed: m.speed, accel: m.accel, turn: m.turn },
         ai: crate::ai_for(name),

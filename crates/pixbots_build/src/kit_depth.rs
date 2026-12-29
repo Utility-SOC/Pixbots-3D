@@ -81,7 +81,7 @@ pub fn swell_of(edges: Edges, slot: BodySlot, b: &Bounds, pack: bool) -> Option<
             Some(Swell {
                 keep: b.lo[2],
                 front: 0.0,
-                back: 3.8 * (4.0 / deep).clamp(0.3, 1.0) / own,
+                back: 3.8 * (4.0 / deep).powi(2).clamp(0.1, 1.0) / own,
                 // (a maker of right angles keeps its sides square)
                 across: match face {
                     None => BEVEL_ROUND,

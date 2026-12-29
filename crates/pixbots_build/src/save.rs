@@ -10,7 +10,7 @@ pub fn to_json(b: &Build) -> String {
     for p in &b.parts {
         comps.insert((p.slot as u8).to_string(), component(p));
     }
-    serde_json::to_string_pretty(&json!({"display_name": b.name, "version": 6, "components": comps})).unwrap_or_default()
+    serde_json::to_string_pretty(&json!({"display_name": b.name, "version": crate::load::LAYOUT, "components": comps})).unwrap_or_default()
 }
 
 /// One component in G's layout (a Drone Bay's tile carries its drone's component as `drone_loadout`).

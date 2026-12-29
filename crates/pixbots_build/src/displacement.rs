@@ -21,7 +21,7 @@ pub fn of(build: &Build) -> u32 {
 }
 
 /// (smallest, largest) volume of each slot (torso, arms, legs, head, backpack) at each rarity: the generator's parts over every maker and
-/// eight seeds, the stock (starter) parts counted at Common, and each largest at least the rarity below's. Worked out once by
+/// eight seeds, the stock (starter) parts counted at Common, and each largest above the rarity below's. Worked out once by
 /// `measure_table` (run `cargo test -p pixbots_build --release -- --ignored measure_table` after a change to the generator and paste its
 /// output here): measuring at a tournament's start took seconds.
 const TABLE: [[(u32, u32); 5]; 7] = TABLE_DATA;
@@ -55,7 +55,8 @@ pub fn measure_table(seeds: u32) -> [[(u32, u32); 5]; 7] {
     }
     for row in t.iter_mut() {
         for r in 1..5 {
-            row[r].1 = row[r].1.max(row[r - 1].1);
+            // (always a little more room than the rarity below: a built part's rarity is read from its size)
+            row[r].1 = row[r].1.max(row[r - 1].1 + row[r - 1].1 / 16 + 1);
         }
     }
     t
@@ -161,13 +162,13 @@ mod tests {
 }
 
 const TABLE_DATA: [[(u32, u32); 5]; 7] = [
-    [(36, 83), (41, 83), (43, 94), (44, 104), (46, 114)],
-    [(10, 12), (12, 20), (15, 28), (16, 35), (20, 48)],
-    [(10, 20), (12, 20), (14, 30), (16, 35), (19, 44)],
-    [(14, 43), (16, 55), (18, 74), (20, 88), (22, 102)],
-    [(14, 42), (16, 54), (18, 76), (20, 90), (22, 102)],
-    [(3, 4), (5, 6), (7, 13), (9, 20), (11, 26)],
-    [(9, 9), (11, 11), (13, 13), (15, 15), (25, 25)],
+    [(41, 80), (42, 125), (43, 145), (44, 155), (59, 165)],
+    [(10, 30), (22, 45), (26, 63), (27, 71), (31, 76)],
+    [(12, 30), (17, 45), (20, 54), (27, 63), (31, 72)],
+    [(22, 38), (26, 47), (32, 53), (35, 57), (39, 68)],
+    [(22, 39), (26, 47), (32, 53), (35, 57), (39, 72)],
+    [(4, 4), (5, 12), (8, 18), (17, 25), (18, 33)],
+    [(9, 38), (19, 41), (20, 44), (25, 58), (43, 92)],
 ];
 
 #[cfg(test)]

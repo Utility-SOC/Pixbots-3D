@@ -56,6 +56,7 @@ pub mod shield;
 pub mod shots;
 pub mod signature;
 pub mod smoke;
+pub mod solid;
 pub mod stock;
 pub mod story;
 pub mod tables;

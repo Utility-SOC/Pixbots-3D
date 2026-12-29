@@ -95,6 +95,8 @@ struct RawComp {
 #[derive(Deserialize, Default)]
 struct RawFile {
     #[serde(default)]
+    version: serde_json::Value,
+    #[serde(default)]
     display_name: String,
     #[serde(default)]
     components: BTreeMap<String, RawComp>,
@@ -121,6 +123,10 @@ fn sane(c: &RawComp) -> bool {
         && blocks.is_none_or(|b| b.iter().flatten().all(|v| near(*v)))
 }
 
+/// The version a build is saved with. From 7 on a maker's parts are laid out to fold into bodies; older ones are refitted as they are read
+/// (`partgen::refit_build`). Pixbots-G's own files are 6 and hold no maker's parts.
+pub const LAYOUT: i64 = 7;
+
 pub fn parse_build(json: &str) -> Result<Build, String> {
     let raw: RawFile = serde_json::from_str(json).map_err(|e| format!("bad build json: {e}"))?;
     if raw.components.len() > MOST_PARTS || !raw.components.values().all(sane) {
@@ -136,7 +142,9 @@ pub fn parse_build(json: &str) -> Result<Build, String> {
     if parts.is_empty() {
         return Err("build has no components".into());
     }
-    Ok(Build { name: raw.display_name, parts })
+    let build = Build { name: raw.display_name, parts };
+    let old = raw.version.as_i64().unwrap_or(0) < LAYOUT;
+    Ok(if old { crate::partgen::refit_build(&build) } else { build })
 }
 
 /// One component into a part. A Drone Bay's `drone_loadout` is read one level deep (a bay inside a drone is plain), and a bay without one gets the starter.

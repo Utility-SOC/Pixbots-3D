@@ -2,25 +2,26 @@
 //!
 //! A drop only says which slot, what rarity, and carries a seed; the field of hexes is made here when it is fitted. Every part keeps its slot's plumbing exactly
 //! (the link hexes, the Energy Intake or Torso Return, on the same coordinates as the stock part, so the energy can still get in and out) joined by a skeleton
-//! of hexes, then grows outward one neighbour at a time. What the maker is decides which neighbour is next:
+//! of hexes, then grows outward one neighbour at a time. The hexes fold into cubes (`solid.rs`), and the next one is always the one that lies deepest in
+//! the maker's own solid, so every field folds into a body:
 //!
-//! | maker | pattern |
+//! | maker | solid |
 //! |---|---|
-//! | Farsight | a long needle, a barrel of hexes in a line |
-//! | Aegis | a dense, compact disc: a plated block |
-//! | Shadow | a ring with a hollow middle, a ziggurat of stepped hexes |
-//! | Velocity | a lean ellipse, long and sleek |
-//! | Keeneye | a rosette: spokes from the centre like a radar dish |
-//! | Prime | a plain rectangular brick |
-//! | Gridwork | a honeycomb lattice with deliberate holes |
-//! | Heartwood | ragged and branching, a tree |
+//! | Farsight | a tall barrel |
+//! | Aegis | a broad block with cut corners |
+//! | Shadow | facets meeting in edges, hollow beside the middle |
+//! | Velocity | a tall, narrow ellipsoid |
+//! | Keeneye | a smooth pod |
+//! | Prime | a crate |
+//! | Gridwork | a mitred cube on a honeycomb of holes |
+//! | Heartwood | a rough, round trunk |
 //!
 //! A part gets two hexes more per rarity step. Everything is a pure function of (slot, rarity, maker, seed): the same drop is always the same part.
 
 use crate::model::{BodySlot, Part};
+use crate::solid::Shape;
 use crate::stock::MAKERS;
 use pixbots_core::hex::HexCoord;
-use pixbots_dmath::Det as _;
 use std::collections::HashSet;
 
 /// Display names, in bay order (`stock::NAMES`).
@@ -38,7 +39,12 @@ const TEMPLATE: &str = include_str!("../../../config/builds/starter.json");
 /// Was this part made by `generate` (its name is a maker's name and a slot)? The body follows a generated part's layout row by row; an authored stock part
 /// keeps its box-filled look.
 pub fn is_generated(p: &Part) -> bool {
-    MAKER_NAMES.iter().any(|m| p.name.strip_prefix(m).is_some_and(|rest| rest.starts_with(' ')))
+    maker_of(p).is_some()
+}
+
+/// The maker of a generated part (an index into `MAKER_NAMES`).
+pub fn maker_of(p: &Part) -> Option<usize> {
+    MAKER_NAMES.iter().position(|m| p.name.strip_prefix(m).is_some_and(|rest| rest.starts_with(' ')))
 }
 
 /// A loot drop's slot number (0 torso, 1 left arm, 2 right arm, 3 left leg, 4 right leg, 5 head, 7 backpack) as a body slot.
@@ -62,10 +68,6 @@ pub fn stock(slot: BodySlot) -> Option<Part> {
 
 fn template(slot: BodySlot) -> Option<Part> {
     crate::load::parse_build(TEMPLATE).ok()?.parts.into_iter().find(|p| p.slot == slot)
-}
-
-fn xy(h: HexCoord) -> (f32, f32) {
-    (h.q as f32 + h.r as f32 * 0.5, h.r as f32 * 0.866_025_4)
 }
 
 /// A small deterministic number in 0..1 for (seed, hex).
@@ -96,88 +98,23 @@ fn line(a: HexCoord, b: HexCoord) -> Vec<HexCoord> {
         .collect()
 }
 
-/// What the growth knows about the shape so far.
-struct Ctx {
-    centre: (f32, f32),
-    /// Unit vector along the part's long axis (between its furthest-apart sinks).
-    axis: (f32, f32),
-    seed: u32,
-    /// The radius a disc of the final size would have (a ring is drawn at it).
-    radius: f32,
-}
-
-/// How much the maker dislikes growing into `h` (lower is better). `nn` is how many of `h`'s neighbours the shape already holds.
-/// (The user, 2026-12-04, on the previewed shapes: the five makers below were janky once the hex grid became cube faces: needles one hex wide,
-/// rings that were not rings, blobs for a tree. Aegis, Velocity and Prime stay as they were.)
-fn cost(maker: usize, h: HexCoord, c: &Ctx, nn: usize) -> f32 {
-    let (x, y) = xy(h);
-    let (dx, dy) = (x - c.centre.0, y - c.centre.1);
-    let dist = (dx * dx + dy * dy).sqrt();
-    let along = dx * c.axis.0 + dy * c.axis.1;
-    let perp = -dx * c.axis.1 + dy * c.axis.0;
-    let noise = jitter(c.seed, h);
-    match maker {
-        0 => (along / 6.5).powi(2) + (perp / 1.7).powi(2) + noise * 0.05, // farsight: a slim barrel, three rows thick, never a one-hex plank
-        1 => dist + noise * 0.1,                                          // aegis: a compact disc
-        2 => (dist - c.radius * 0.95).abs() * 1.2 + if nn < 2 { 0.6 } else { 0.0 } + noise * 0.05, // shadow: a real ring with a thick wall
-        3 => (along / 3.0).powi(2) + (perp / 1.0).powi(2) + noise * 0.05, // velocity: a lean ellipse
-        4 => {
-            // keeneye: short fat spokes along the three axes through the centre, the rosette kept tight
-            let spoke = |ang: f32| (-dx * ang.dsin() + dy * ang.dcos()).abs();
-            spoke(0.0).min(spoke(std::f32::consts::FRAC_PI_3)).min(spoke(2.0 * std::f32::consts::FRAC_PI_3)) * 0.9 + dist * 0.55 + noise * 0.05
-        }
-        5 => dx.abs().max(dy.abs() * 1.15) + noise * 0.05, // prime: a brick
-        6 => {
-            // gridwork: a honeycomb, every third hex of the triangular lattice a hole
-            let hole = (h.q + 2 * h.r).rem_euclid(3) == 0;
-            dist * 0.5 + if hole { 6.0 } else { 0.0 } + noise * 0.05
-        }
-        // heartwood: branches, no fat clumps, a short reach
-        _ => noise * 1.1 + dist * 0.35 + if nn >= 3 { 1.2 } else { 0.0 } - if nn == 1 { 0.3 } else { 0.0 },
-    }
-}
-
-/// Grow `set` (a connected field) to `n` hexes the way `maker` builds: one neighbour at a time. `sinks` give the long axis.
-fn grow(mut set: Vec<HexCoord>, sinks: &[HexCoord], n: usize, maker: usize, seed: u32) -> Vec<HexCoord> {
-    // the long axis: between the two sinks furthest apart (a part with one sink points along its own spread)
-    let (mut best, mut axis) = (0.0f32, (1.0f32, 0.0f32));
-    for a in sinks {
-        for b in sinks {
-            let (ax, ay) = xy(*a);
-            let (bx, by) = xy(*b);
-            let d = ((bx - ax).powi(2) + (by - ay).powi(2)).sqrt();
-            if d > best {
-                best = d;
-                axis = ((bx - ax) / d, (by - ay) / d);
-            }
+/// The hex a maker adds next: of all that touch the field, the one its solid wants most. Never one of `not`.
+fn next(set: &[HexCoord], not: &HashSet<HexCoord>, shape: &Shape, seed: u32) -> Option<HexCoord> {
+    let taken: HashSet<HexCoord> = set.iter().copied().collect();
+    let mut pick: Option<(f32, HexCoord)> = None;
+    for c in set.iter().flat_map(|h| (0..6).map(|d| h.neighbor(d))).filter(|c| !taken.contains(c) && !not.contains(c)) {
+        let k = shape.cost(c, jitter(seed, c));
+        if pick.is_none_or(|(b, bh)| k < b || (k == b && (c.q, c.r) < (bh.q, bh.r))) {
+            pick = Some((k, c));
         }
     }
-    let mut taken: HashSet<HexCoord> = set.iter().copied().collect();
+    pick.map(|p| p.1)
+}
+
+/// Grow `set` (a connected field) to `n` hexes in the maker's solid, one neighbour at a time.
+fn grow(mut set: Vec<HexCoord>, n: usize, not: &HashSet<HexCoord>, shape: &Shape, seed: u32) -> Vec<HexCoord> {
     while set.len() < n {
-        let (mut sx, mut sy) = (0.0, 0.0);
-        for h in &set {
-            let (x, y) = xy(*h);
-            sx += x;
-            sy += y;
-        }
-        let ctx =
-            Ctx { centre: (sx / set.len() as f32, sy / set.len() as f32), axis, seed, radius: ((n as f32 / std::f32::consts::PI).sqrt() * 0.95).max(1.9) };
-        let mut pick: Option<(f32, HexCoord)> = None;
-        for h in &set {
-            for d in 0..6 {
-                let c = h.neighbor(d);
-                if taken.contains(&c) {
-                    continue;
-                }
-                let nn = (0..6).filter(|d| taken.contains(&c.neighbor(*d))).count();
-                let k = cost(maker, c, &ctx, nn);
-                if pick.is_none_or(|(b, bh)| k < b || (k == b && (c.q, c.r) < (bh.q, bh.r))) {
-                    pick = Some((k, c));
-                }
-            }
-        }
-        let Some((_, h)) = pick else { break };
-        taken.insert(h);
+        let Some(h) = next(&set, not, shape, seed) else { break };
         set.push(h);
     }
     set
@@ -187,9 +124,90 @@ fn grow(mut set: Vec<HexCoord>, sinks: &[HexCoord], n: usize, maker: usize, seed
 pub fn enlarge(part: &Part, extra: usize, maker: usize, seed: u32) -> Part {
     let mut p = part.clone();
     let n = (p.hexes.len() + extra).min(MAX_HEXES.max(p.hexes.len()));
-    p.hexes = grow(p.hexes.clone(), &p.fixed_sinks, n, maker % MAKERS, seed);
+    let shape = Shape::of(p.slot, maker % MAKERS, &p.hexes);
+    p.hexes = grow(p.hexes.clone(), n, &HashSet::new(), &shape, seed);
     p.hexes.sort_by_key(|h| (h.r, h.q));
     p
+}
+
+/// The hexes further out than a torso's links on their lines: the limbs hang there, so nothing is laid beyond one.
+fn beyond_links(p: &Part) -> HashSet<HexCoord> {
+    if p.slot != BodySlot::Torso {
+        return HashSet::new();
+    }
+    let links = p.tiles.iter().filter(|t| crate::flow::is_link(&t.tile_type));
+    links
+        .flat_map(|t| {
+            let k0 = t.coord.q.abs().max(t.coord.r.abs()).max((t.coord.q + t.coord.r).abs());
+            (1..=12).map(move |k| ray_hex(dir_of(t.coord), k0 + k))
+        })
+        .collect()
+}
+
+/// A part laid out before 2026-12-29, when a maker's parts were flat pictures, on a field that folds into a body. Every tile keeps its hex, so
+/// the energy runs as it did; only the empty hexes move, and there are never fewer of them. With `all`, no old hex is given up either.
+fn refit(old: &Part, all: bool) -> Option<Part> {
+    let maker = maker_of(old).filter(|_| old.blocks.is_none() && !old.hexes.is_empty())?;
+    let field: HashSet<HexCoord> = old.hexes.iter().copied().collect();
+    let mut keep: Vec<HexCoord> = Vec::new();
+    let wanted = old.fixed_sinks.iter().copied().chain(old.tiles.iter().flat_map(|t| t.cells())).chain(old.hexes.iter().copied().filter(|_| all));
+    for goal in wanted.filter(|h| field.contains(h)) {
+        // the shortest way there through the old field from what is kept already
+        let mut from: std::collections::HashMap<HexCoord, HexCoord> = keep.iter().map(|h| (*h, *h)).collect();
+        let mut todo: std::collections::VecDeque<HexCoord> = keep.iter().copied().collect();
+        while let Some(h) = todo.pop_front().filter(|_| !from.contains_key(&goal)) {
+            for n in (0..6).map(|d| h.neighbor(d)).filter(|n| field.contains(n)) {
+                if let std::collections::hash_map::Entry::Vacant(e) = from.entry(n) {
+                    e.insert(h);
+                    todo.push_back(n);
+                }
+            }
+        }
+        let mut at = goal;
+        while !keep.contains(&at) {
+            keep.push(at);
+            match from.get(&at) {
+                Some(h) => at = *h,
+                None => break,
+            }
+        }
+    }
+    let n = old.hexes.len().max(generate(old.slot, old.rarity, maker, 1).map_or(0, |p| p.hexes.len()));
+    let shape = Shape::of(old.slot, maker, &keep);
+    let mut p = old.clone();
+    p.hexes = grow(keep, n, &beyond_links(old), &shape, 1);
+    p.hexes.sort_by_key(|h| (h.r, h.q));
+    Some(p)
+}
+
+/// A whole bot from before 2026-12-29 with its makers' parts refitted. No weapon, shield or engine may lose energy by it: if giving up empty
+/// hexes would cost any, the old hexes stay and new ones only join them, and a bot that even that would weaken keeps its fields.
+pub fn refit_build(old: &crate::model::Build) -> crate::model::Build {
+    if !old.parts.iter().any(|p| is_generated(p) && p.blocks.is_none()) {
+        return old.clone();
+    }
+    let energy = |b: &crate::model::Build| {
+        let mut sums: std::collections::BTreeMap<(BodySlot, String), f64> = Default::default();
+        for o in crate::flow::simulate_build(b).outputs {
+            *sums.entry((o.part, format!("{:?}", o.kind))).or_default() += o.magnitude;
+        }
+        sums
+    };
+    let before = energy(old);
+    let mut now = old.clone();
+    for i in 0..old.parts.len() {
+        for all in [false, true] {
+            let Some(p) = refit(&old.parts[i], all) else { break };
+            let mut trial = now.clone();
+            trial.parts[i] = p;
+            let after = energy(&trial);
+            if before.iter().all(|(k, v)| after.get(k).copied().unwrap_or(0.0) >= v * 0.999) {
+                now = trial;
+                break;
+            }
+        }
+    }
+    now
 }
 
 #[cfg(test)]
@@ -246,7 +264,7 @@ fn chassis(base: &Part, n: usize, maker: usize, seed: u32) -> (Vec<HexCoord>, Ve
             }
         }
     }
-    let field = grow(skeleton.clone(), &base.fixed_sinks, n.max(skeleton.len()), maker, seed);
+    let field = grow(skeleton.clone(), n.max(skeleton.len()), &HashSet::new(), &Shape::of(BodySlot::Torso, maker, &skeleton), seed);
     let set: HashSet<HexCoord> = field.iter().copied().collect();
     let at = dirs
         .iter()
@@ -303,35 +321,24 @@ fn grown(slot: BodySlot, rarity: u8, maker: usize, seed: u32) -> Option<Part> {
     }
     let Some(below) = generate(slot, rarity - 1, maker, seed) else { return Some(p) };
     // a torso's links stay on the far end of their lines (the limbs hang there): nothing is kept or added beyond one
-    let beyond: Vec<HexCoord> = if slot == BodySlot::Torso {
-        p.tiles
-            .iter()
-            .filter(|t| crate::flow::is_link(&t.tile_type))
-            .flat_map(|t| {
-                let (d, k0) = (dir_of(t.coord), t.coord.q.abs().max(t.coord.r.abs()).max((t.coord.q + t.coord.r).abs()));
-                (1..=12).map(move |k| ray_hex(d, k0 + k))
-            })
-            .collect()
-    } else {
-        Vec::new()
-    };
+    let beyond = beyond_links(&p);
     for h in &below.hexes {
         if !p.hexes.contains(h) && !beyond.contains(h) {
             p.hexes.push(*h);
         }
     }
-    // the cubes do not always follow the hexes (the chest fill follows the shape), so add a hex at a time, at the top first, until it is
+    // joined, it still gains what a rarity step gives
+    let step = HEXES_PER_RARITY + if slot == BodySlot::Backpack && rarity >= 4 { MYTHIC_BACKPACK_BONUS } else { 0 };
+    p.hexes = grow(std::mem::take(&mut p.hexes), below.hexes.len() + step, &beyond, &Shape::of(slot, maker, &below.hexes), seed);
+    // the cubes do not always follow the hexes (the chest fill follows the shape), so add a hex at a time until it is
     // bigger than the rarity below
     let need = volume_of(&below);
+    let shape = Shape::of(slot, maker, &p.hexes);
     for _ in 0..40 {
         if volume_of(&p) > need {
             break;
         }
-        let mut free: Vec<HexCoord> =
-            p.hexes.iter().flat_map(|h| (0..6).map(move |d| h.neighbor(d))).filter(|n| !p.hexes.contains(n) && !beyond.contains(n)).collect();
-        free.sort_by_key(|h| (h.r, h.q.abs(), h.q));
-        free.dedup();
-        let Some(h) = free.first().copied() else { break };
+        let Some(h) = next(&p.hexes, &beyond, &shape, seed) else { break };
         p.hexes.push(h);
     }
     Some(p)
@@ -410,7 +417,7 @@ fn generate_one(slot: BodySlot, rarity: u8, maker: usize, seed: u32) -> Option<P
     }
     let skeleton = set.clone();
     let n = want.clamp(skeleton.len(), MAX_HEXES.max(skeleton.len()));
-    let mut set = grow(set, &sinks, n, maker, seed);
+    let mut set = grow(set, n, &HashSet::new(), &Shape::of(slot, maker, &skeleton), seed);
     set.sort_by_key(|h| (h.r, h.q));
     let mut tiles: Vec<crate::model::Tile> = base.tiles.into_iter().filter(|t| plumbing(&t)).collect();
     if let Some(sign) = arm_sign {
@@ -458,12 +465,6 @@ mod tests {
             }
         }
         seen.len() == all.len()
-    }
-
-    fn mean_dist(p: &Part) -> f32 {
-        let pts: Vec<(f32, f32)> = p.hexes.iter().map(|h| xy(*h)).collect();
-        let (cx, cy) = (pts.iter().map(|p| p.0).sum::<f32>() / pts.len() as f32, pts.iter().map(|p| p.1).sum::<f32>() / pts.len() as f32);
-        pts.iter().map(|p| ((p.0 - cx).powi(2) + (p.1 - cy).powi(2)).sqrt()).sum::<f32>() / pts.len() as f32
     }
 
     #[test]
@@ -560,42 +561,31 @@ mod tests {
         }
     }
 
-    /// How many of the field's hexes have all six neighbours in it (the fat middle of a shape).
-    fn inner(p: &Part) -> usize {
-        p.hexes.iter().filter(|h| (0..6).all(|d| p.hexes.contains(&h.neighbor(d)))).count()
+    /// The body a part folds to on its own: its hexes' cubes and the armour between them.
+    fn body(p: &Part) -> HashSet<[i32; 3]> {
+        let maker = maker_of(p).unwrap();
+        p.hexes.iter().map(|h| crate::mesh::fold_cell(*h)).chain(crate::solid::armour(p.slot, maker, &p.hexes)).collect()
     }
 
     #[test]
-    fn the_reworked_makers_read_as_what_they_are_at_every_rarity() {
-        // limbs and packs: they have no link layout of their own to fight the growth (a torso's links decide its shape, see the module notes)
-        for slot in [BodySlot::LeftArm, BodySlot::RightArm, BodySlot::Backpack] {
-            for rarity in 0..=4u8 {
-                let get = |m: usize| generate(slot, rarity, m, 7).unwrap();
-                // Shadow: a ring, so the ring has a hole in it (an empty hex at least four of whose neighbours are in the field)
-                let shadow = get(2);
-                let hollow = shadow
-                    .hexes
-                    .iter()
-                    .flat_map(|h| (0..6).map(move |d| h.neighbor(d)))
-                    .filter(|n| !shadow.hexes.contains(n))
-                    .any(|n| (0..6).filter(|d| shadow.hexes.contains(&n.neighbor(*d))).count() >= 4);
-                assert!(hollow || rarity < 2, "{slot:?} r{rarity}: Shadow has no hollow middle");
-                // Gridwork: a honeycomb with its holes
-                let grid = get(6);
-                let holes = grid
-                    .hexes
-                    .iter()
-                    .flat_map(|h| (0..6).map(move |d| h.neighbor(d)))
-                    .filter(|n| !grid.hexes.contains(n))
-                    .filter(|n| (0..6).filter(|d| grid.hexes.contains(&n.neighbor(*d))).count() >= 4)
-                    .count();
-                assert!(holes >= 1 || rarity < 2, "{slot:?} r{rarity}: Gridwork has no deliberate holes");
-                // Heartwood: branches, not a clump: far less fat middle than the compact disc of Aegis
-                let (tree, disc) = (get(7), get(1));
-                assert!(inner(&tree) <= inner(&disc), "{slot:?} r{rarity}: Heartwood is as thick as a disc ({} vs {})", inner(&tree), inner(&disc));
-                assert!(connected(&tree.hexes), "{slot:?} r{rarity}: Heartwood is in pieces");
-                for m in 0..MAKERS {
-                    assert!(connected(&get(m).hexes), "{slot:?} r{rarity}: {} is in pieces", MAKER_NAMES[m]);
+    fn every_field_folds_into_a_deep_body_and_not_a_sheet() {
+        for maker in 0..MAKERS {
+            for rarity in 0..5u8 {
+                for seed in 0..4 {
+                    for slot in [BodySlot::Torso, BodySlot::Backpack] {
+                        let p = generate(slot, rarity, maker, seed).unwrap();
+                        let cells = body(&p);
+                        let size = [0, 1, 2].map(|k| cells.iter().map(|c| c[k]).max().unwrap() - cells.iter().map(|c| c[k]).min().unwrap() + 1);
+                        assert!(
+                            size[2] >= if slot == BodySlot::Torso { 3 } else { 2 } && size[2] * 2 >= size[0],
+                            "{} {slot:?} r{rarity}: {size:?} is flat",
+                            MAKER_NAMES[maker]
+                        );
+                        assert!(size[0] <= size[1] + 4, "{} {slot:?} r{rarity}: {size:?} is a crossbar", MAKER_NAMES[maker]);
+                        // seen from the front it is a body, not a cross
+                        let front: HashSet<[i32; 2]> = cells.iter().map(|c| [c[0], c[1]]).collect();
+                        assert!(front.len() as i32 * 2 >= size[0] * size[1], "{} {slot:?} r{rarity}: {} of {size:?}", MAKER_NAMES[maker], front.len());
+                    }
                 }
             }
         }
@@ -614,20 +604,41 @@ mod tests {
     }
 
     #[test]
-    fn a_makers_pattern_reads_in_its_shape() {
-        let t = |m| generate(BodySlot::LeftArm, 4, m, 7).unwrap();
-        // Aegis is the most compact, Farsight and Velocity are stretched
-        let dists: Vec<f32> = (0..MAKERS).map(|m| mean_dist(&t(m))).collect();
-        let compact = dists.iter().cloned().fold(f32::MAX, f32::min);
-        assert!((dists[1] - compact).abs() < 0.25, "Aegis is among the tightest: {dists:?}");
-        assert!(dists[0] > dists[1] + 0.25 && dists[3] > dists[1] + 0.2, "Farsight and Velocity are long: {dists:?}");
-        // Prime's brick fills its bounding box far better than Heartwood's ragged tree
-        let fill = |p: &Part| {
-            let (q0, q1) = (p.hexes.iter().map(|h| h.q).min().unwrap(), p.hexes.iter().map(|h| h.q).max().unwrap());
-            let (r0, r1) = (p.hexes.iter().map(|h| h.r).min().unwrap(), p.hexes.iter().map(|h| h.r).max().unwrap());
-            p.hexes.len() as f32 / (((q1 - q0 + 1) * (r1 - r0 + 1)) as f32)
+    fn a_makers_solid_reads_in_its_shape() {
+        let share = |m: usize| {
+            let cells = body(&generate(BodySlot::Backpack, 4, m, 7).unwrap());
+            let size = [0, 1, 2].map(|k| cells.iter().map(|c| c[k]).max().unwrap() - cells.iter().map(|c| c[k]).min().unwrap() + 1);
+            (cells.len() as f32 / size.iter().product::<i32>() as f32, size[1] as f32 / size[0] as f32)
         };
-        assert!(fill(&t(5)) > fill(&t(7)), "a brick is fuller than a ragged tree");
+        let all: Vec<(f32, f32)> = (0..MAKERS).map(share).collect();
+        assert!(all[5].0 > all[3].0 && all[5].0 > all[2].0, "a crate fills its box, an ellipsoid and facets do not: {all:?}");
+        assert!(all[3].1 > all[1].1 && all[0].1 > all[1].1, "Velocity and Farsight stand tall, Aegis is broad: {all:?}");
+    }
+
+    /// Every bot file the repository has from before 2026-12-29, and an old field drawn the flat way.
+    #[test]
+    fn an_old_part_is_refitted_without_losing_a_tile_a_hex_or_any_energy() {
+        let mine = crate::load_build(concat!(env!("CARGO_MANIFEST_DIR"), "/../../config/builds/starter.json")).unwrap();
+        let mut old = mine.clone();
+        for p in &mut old.parts {
+            // a flat row of hexes added to the side, as the needles and branches of the old layouts were
+            p.name = format!("Heartwood {}", slot_word(p.slot));
+            let end = *p.hexes.iter().max_by_key(|h| (h.q, h.r)).unwrap();
+            p.hexes.extend((1..=5).map(|k| HexCoord::new(end.q + k, end.r)));
+        }
+        let text = crate::save::to_json(&old);
+        assert_eq!(crate::parse_build(&text).unwrap(), old, "a bot saved today is read as it is");
+        let v6 = text.replacen(&format!("\"version\": {}", crate::load::LAYOUT), "\"version\": 6", 1);
+        let new = crate::parse_build(&v6).unwrap();
+        assert_ne!(new, old);
+        let out = |b: &crate::model::Build| crate::flow::simulate_build(b).outputs.iter().map(|o| o.magnitude).sum::<f64>();
+        assert!(out(&new) >= out(&old) * 0.999);
+        for (a, b) in old.parts.iter().zip(&new.parts) {
+            assert_eq!((&a.tiles, &a.fixed_sinks, a.rarity, &a.name), (&b.tiles, &b.fixed_sinks, b.rarity, &b.name), "{:?}", a.slot);
+            assert!(b.hexes.len() >= a.hexes.len() && connected(&b.hexes), "{:?}", a.slot);
+            assert!(a.tiles.iter().flat_map(|t| t.cells()).filter(|h| a.hexes.contains(h)).all(|h| b.hexes.contains(&h)));
+        }
+        assert_eq!(crate::parse_build(&crate::save::to_json(&new)).unwrap(), new, "once is enough");
     }
 
     #[test]
@@ -771,14 +782,25 @@ mod autofill_tests {
         assert!(is_generated(&generate(BodySlot::Torso, 3, 0, 1).unwrap()));
         let mine = crate::load_build(concat!(env!("CARGO_MANIFEST_DIR"), "/../../config/builds/starter.json")).unwrap();
         assert!(!mine.parts.iter().any(is_generated), "the stock starter is authored");
-        // the same needle-shaped chassis, generated and then renamed as if authored: the generated one fills row by row, so it has fewer cubes than the box fill
-        let needle = generate(BodySlot::Torso, 4, 0, 5).unwrap();
-        let mut boxed = needle.clone();
+        // the same sleek chassis, generated and then renamed as if authored: the first is its maker's solid, the second the stock box
+        let sleek = generate(BodySlot::Torso, 4, 3, 5).unwrap();
+        let mut boxed = sleek.clone();
         boxed.name = "authored torso".into();
-        let cubes = |p: &Part| {
+        let cells = |p: &Part| {
             let b = crate::share::graft(&mine, p);
-            crate::mesh::fold_layout(&b, &crate::chassis::Style::standard()).1.len()
+            let at = b.parts.iter().position(|q| q.slot == BodySlot::Torso).unwrap();
+            let placed = crate::mesh::fold_layout(&b, &crate::chassis::Style::standard()).0;
+            placed[at].iter().map(|(_, c)| *c).collect::<std::collections::BTreeSet<_>>()
         };
-        assert!(cubes(&needle) < cubes(&boxed), "{} vs {}", cubes(&needle), cubes(&boxed));
+        let (solid, stock) = (cells(&sleek), cells(&boxed));
+        assert_ne!(solid, stock);
+        // the solid is rounded: it leaves the corners of its own bounds empty, front and back
+        let hi = |k: usize| solid.iter().map(|c| c[k]).max().unwrap();
+        let lo = |k: usize| solid.iter().map(|c| c[k]).min().unwrap();
+        for x in [lo(0), hi(0)] {
+            for z in [lo(2), hi(2)] {
+                assert!(!solid.contains(&[x, lo(1), z]), "a corner at {x}, {z}");
+            }
+        }
     }
 }

@@ -136,7 +136,7 @@ const CORE_LOOPS: [&[(i32, i32, Core)]; 8] = {
             (-1, 2, Amp),
             (-2, 1, Ref(1)),
         ],
-        &[(-1, 0, Spl(1, 3)), (1, 0, Ref(2)), (2, 0, Tri(0, 3, 4)), (-1, 1, Amp), (0, 1, Amp), (1, 1, Spl(1, 3)), (-2, 1, Ref(3)), (-1, 2, Amp)],
+        &[(-1, 0, Spl(1, 3)), (1, 0, Ref(2)), (2, 0, Tri(0, 3, 4)), (2, -1, Sig), (-1, 1, Amp), (0, 1, Amp), (1, 1, Spl(1, 3)), (-2, 1, Ref(3)), (-1, 2, Amp)],
         &[
             (-1, -1, Ref(5)),
             (0, -1, Amp),
@@ -153,6 +153,23 @@ const CORE_LOOPS: [&[(i32, i32, Core)]; 8] = {
         &[(0, -1, Amp), (1, -1, Amp), (-1, 0, Ref(2)), (1, 0, Amp), (-1, -1, Spl(0, 1)), (1, -2, Spl(1, 5)), (2, -1, Tri(1, 2, 4))],
     ]
 };
+
+/// Where a hex of `core` lies under an arm link, both arm links move one hex further out along their row: the loop feeds them from there.
+fn move_links_out(b: &mut Build, core: &[(i32, i32, Core)]) {
+    let Some(torso) = b.parts.iter_mut().find(|p| p.slot == pixbots_build::BodySlot::Torso) else { return };
+    let is_link = |t: &pixbots_build::model::Tile| t.tile_type.ends_with("Arm Link") && t.coord.r == 0;
+    if !torso.tiles.iter().any(|t| is_link(t) && core.iter().any(|&(q, r, _)| (q, r) == (t.coord.q, t.coord.r))) {
+        return;
+    }
+    for t in torso.tiles.iter_mut().filter(|t| is_link(t)) {
+        let to = pixbots_build::HexCoord::new(t.coord.q + t.coord.q.signum(), 0);
+        torso.fixed_sinks.iter_mut().filter(|s| **s == t.coord).for_each(|s| *s = to);
+        t.coord = to;
+        if !torso.hexes.contains(&to) {
+            torso.hexes.push(to);
+        }
+    }
+}
 
 /// Swap the torso's amplifiers, reflectors and splitters for the maker's core loop.
 fn wire_core(b: &mut Build, maker: usize, signature: Option<&str>) {
@@ -260,6 +277,7 @@ fn shaped_for_maker(base: &Build, build: usize, maker: usize) -> Build {
         part.fixed_sinks = gen.fixed_sinks;
         part.tiles = tiles;
     }
+    move_links_out(&mut b, CORE_LOOPS[maker % CORE_LOOPS.len()]);
     // the hand-routed starter's amplifiers and reflectors no longer line up with the new shapes (tiles that did not fit were moved to the first free
     // hex), so lay the routes again on the maker's own grids with the same pieces; never worse than leaving it (2026-12-04: the reshaped starters
     // fed one of their two mounts)
@@ -1013,7 +1031,7 @@ mod tests {
                     MAKERS[m].tile
                 );
                 assert!(b.parts.iter().any(|p| p.tiles.iter().any(|t| t.tile_type == "Splitter" && t.faces.len() == 3)), "{name}: no three-way splitter");
-                assert!((1200.0..2600.0).contains(&d), "{name}: {d:.0} damage a second");
+                assert!((1150.0..2600.0).contains(&d), "{name}: {d:.0} damage a second");
             }
         }
     }

@@ -221,11 +221,23 @@ const SHELL_LEAST: usize = 6;
 /// off `bare`. Columns within two of each other on one layer are one stretch. Laid out for the whole part, lost cubes too.
 fn lay_shells(bare: &mut Vec<Cell>, sticking: &[Cell], cells: &HashSet<Cell>) -> Vec<(Vec<[i32; 2]>, i32, i32)> {
     let mut layers: BTreeMap<i32, BTreeSet<[i32; 2]>> = BTreeMap::new();
-    // a pack wears one shell over all its folds, from the deepest one to the body
-    let pack = (cells.iter().all(|c| c[2] > 0)).then(|| cells.iter().map(|c| c[2]));
-    let pack = pack.and_then(|z| z.clone().min().zip(z.max()));
-    for c in sticking.iter().filter(|c| !cells.contains(&[c[0], c[1], c[2] + 1])) {
-        layers.entry(pack.map_or(c[2], |(_, far)| far)).or_default().insert([c[0], c[1]]);
+    // a pack wears one shell over its body, from the last broad layer to the front; a lone cube further out stands out of it
+    let pack = cells.iter().all(|c| c[2] > 0).then(|| {
+        let mut deep: BTreeMap<i32, usize> = BTreeMap::new();
+        cells.iter().for_each(|c| *deep.entry(c[2]).or_default() += 1);
+        let broad = deep.values().max().copied().unwrap_or(0).div_ceil(2);
+        let far = deep.iter().rev().find(|(_, n)| **n >= broad).map_or(0, |(z, _)| *z);
+        (deep.keys().next().copied().unwrap_or(0), far)
+    });
+    if let Some((near, far)) = pack {
+        let columns: BTreeSet<[i32; 2]> = cells.iter().filter(|c| c[2] == far || c[2] + 1 == far).map(|c| [c[0], c[1]]).collect();
+        // (its thick part: a column one cube deep is a hex standing out sideways)
+        let thick = |c: &[i32; 2]| (near..=far).filter(|z| cells.contains(&[c[0], c[1], *z])).count() >= 2 || near == far;
+        layers.insert(far, columns.into_iter().filter(thick).collect());
+    } else {
+        for c in sticking.iter().filter(|c| !cells.contains(&[c[0], c[1], c[2] + 1])) {
+            layers.entry(c[2]).or_default().insert([c[0], c[1]]);
+        }
     }
     let mut out = Vec::new();
     for (far, mut left) in layers {

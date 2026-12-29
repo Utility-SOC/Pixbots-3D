@@ -380,6 +380,8 @@ type Cell = [i32; 3];
 struct FoldFrame {
     cells: Vec<(HexCoord, Cell)>,
     attach: Cell,
+    /// The plain cubes of a maker's part, in the same frame.
+    armour: Vec<Cell>,
 }
 
 fn fold_frame(part: &Part) -> FoldFrame {
@@ -388,7 +390,7 @@ fn fold_frame(part: &Part) -> FoldFrame {
         let ai = part.hexes.iter().position(|h| *h == attach_hex(part)).unwrap_or(0);
         let a = blocks[ai];
         let rel = |c: [i32; 3]| -> Cell { [c[0] - a[0], c[1] - a[1], c[2] - a[2]] };
-        return FoldFrame { cells: part.hexes.iter().zip(blocks).map(|(h, c)| (*h, rel(*c))).collect(), attach: [0, 0, 0] };
+        return FoldFrame { cells: part.hexes.iter().zip(blocks).map(|(h, c)| (*h, rel(*c))).collect(), attach: [0, 0, 0], armour: Vec::new() };
     }
     let n = part.hexes.len().max(1) as f32;
     let (mut cx, mut cy) = (0.0, 0.0);
@@ -414,17 +416,10 @@ fn fold_frame(part: &Part) -> FoldFrame {
         })
         .copied()
         .unwrap_or(HexCoord::new(0, 0));
-    let flat = crate::partgen::is_generated(part);
     let c0 = fold_cell(centre);
     let rel = |h: HexCoord| -> Cell {
-        if flat {
-            let dq = h.q - centre.q;
-            let dr = h.r - centre.r;
-            [dq + dr.div_euclid(2), -dr, 0]
-        } else {
-            let c = fold_cell(h);
-            [c[0] - c0[0], c[1] - c0[1], c[2] - c0[2]]
-        }
+        let c = fold_cell(h);
+        [c[0] - c0[0], c[1] - c0[1], c[2] - c0[2]]
     };
     let (mut lo, mut hi) = ([i32::MAX; 3], [i32::MIN; 3]);
     for h in &part.hexes {
@@ -449,51 +444,21 @@ fn fold_frame(part: &Part) -> FoldFrame {
         c
     };
     let (lo2, hi2) = (turn(lo), turn(hi));
-    let attach_rel = turn(rel(attach_hex(part)));
+    let attach_rel_flat = rel(attach_hex(part));
+    let attach_rel = turn(attach_rel_flat);
     let ysgn: i32 = if limb && (hi2[1] - attach_rel[1]) > (attach_rel[1] - lo2[1]) { -1 } else { 1 };
-    let map = |h: HexCoord| -> Cell {
-        let mut c = turn(rel(h));
+    let stand = |mut c: Cell| -> Cell {
+        c = turn(c);
         c[1] *= ysgn;
         c
     };
-    let mut frame = FoldFrame { cells: part.hexes.iter().map(|h| (*h, map(*h))).collect(), attach: map(attach_hex(part)) };
-    if flat && part.slot == BodySlot::Backpack {
-        fold_pack(&mut frame);
+    // a maker's part is armoured in the maker's own solid
+    let armour = crate::partgen::maker_of(part).map_or_else(Vec::new, |m| crate::solid::armour(part.slot, m, &part.hexes));
+    FoldFrame {
+        cells: part.hexes.iter().map(|h| (*h, stand(rel(*h)))).collect(),
+        attach: stand(attach_rel_flat),
+        armour: armour.into_iter().map(|c| stand([c[0] - c0[0], c[1] - c0[1], c[2] - c0[2]])).collect(),
     }
-    frame
-}
-
-/// Widest a backpack stands, in cubes (one less when its own width is even).
-const PACK_WIDE: i32 = 5;
-
-/// A pack is narrow and deep, not a board as wide as the shoulders (the owner, 2026-12-28): the columns past its middle ones fold in behind them,
-/// to and fro, so neighbours stay neighbours. Its middle column goes to x = 0. Real cubes, so what is drawn is what can be hit.
-fn fold_pack(frame: &mut FoldFrame) {
-    let xs = || frame.cells.iter().map(|(_, c)| c[0]);
-    let (Some(lo), Some(hi)) = (xs().min(), xs().max()) else { return };
-    let n = hi - lo + 1;
-    if n <= PACK_WIDE {
-        return;
-    }
-    let wide = PACK_WIDE - (n - PACK_WIDE) % 2;
-    let (left, half) = (lo + (n - wide) / 2, wide / 2);
-    let fold = |c: Cell| -> Cell {
-        let x = c[0] - left;
-        // how many columns past the edge, on which side
-        let (past, right) = if x < 0 { (-x - 1, false) } else { (x - wide, true) };
-        let (x, z) = if past < 0 {
-            (x, 0)
-        } else {
-            let (turn, step) = (past / half, past % half);
-            let from_edge = if turn % 2 == 0 { step } else { half - 1 - step };
-            (if right { wide - 1 - from_edge } else { from_edge }, turn + 1)
-        };
-        [x - half, c[1], c[2] + z]
-    };
-    for (_, c) in &mut frame.cells {
-        *c = fold(*c);
-    }
-    frame.attach = fold(frame.attach);
 }
 
 /// Which way a part leaves the torso (cube axis direction).
@@ -657,7 +622,7 @@ pub(crate) fn fold_layout(build: &Build, style: &crate::chassis::Style) -> (Vec<
         placed[ti] = frames[ti].cells.clone();
         occupied.extend(frames[ti].cells.iter().map(|(_, c)| *c));
         // Free armour in the torso's centre so the body reads thick (never burying a module's last exposed face).
-        // Generated maker parts keep their own 2D silhouette instead of filling a solid core or rectangular chest slab.
+        // A maker's torso is armoured in the maker's solid instead of a core block and a rectangular chest.
         let torso_gen = crate::partgen::is_generated(&build.parts[ti]);
         let tile_cells: HashSet<Cell> = frames[ti].cells.iter().filter(|(h, _)| build.parts[ti].tiles.iter().any(|t| t.coord == *h)).map(|(_, c)| *c).collect();
         let k = if build.parts[ti].blocks.is_some() || torso_gen { -1 } else { style.torso_core };
@@ -696,13 +661,10 @@ pub(crate) fn fold_layout(build: &Build, style: &crate::chassis::Style) -> (Vec<
                 }
             }
         } else if torso_gen && build.parts[ti].blocks.is_none() {
-            // Extrude the 2D silhouette 1 cube deep in -Z without bridging any holes or spokes.
-            let base: Vec<Cell> = frames[ti].cells.iter().map(|(_, c)| *c).collect();
-            for c in base {
-                let back = [c[0], c[1], c[2] - 1];
-                if !occupied.contains(&back) && !would_bury_tile(back, &tile_cells, &occupied) {
-                    occupied.insert(back);
-                    placed[ti].push((HexCoord::new(i32::MAX, i32::MAX), back));
+            for c in &frames[ti].armour {
+                if !occupied.contains(c) && !would_bury_tile(*c, &tile_cells, &occupied) {
+                    occupied.insert(*c);
+                    placed[ti].push((HexCoord::new(i32::MAX, i32::MAX), *c));
                 }
             }
         }
@@ -757,6 +719,16 @@ pub(crate) fn fold_layout(build: &Build, style: &crate::chassis::Style) -> (Vec<
                 link_cell[1] = placed[ti].iter().map(|(_, c)| c[1]).max().unwrap_or(link_cell[1]);
             }
         }
+        // On a maker's torso the head stands on the middle of the shoulders and the pack hangs from the upper back.
+        let makers = torso_idx.filter(|ti| crate::partgen::is_generated(&build.parts[*ti]) && build.parts[*ti].blocks.is_none());
+        if let Some(ti) = makers {
+            let top = placed[ti].iter().filter(|(_, c)| c[0] == 0 && c[2] == 0).map(|(_, c)| c[1]).max().unwrap_or(0);
+            match part.slot {
+                BodySlot::Head => link_cell = [0, top, 0],
+                BodySlot::Backpack => link_cell = [0, top - 1, 0],
+                _ => {}
+            }
+        }
         let dir = leave_dir(part.slot);
         let mut d = [link_cell[0] + dir[0], link_cell[1] + dir[1], link_cell[2] + dir[2]];
         let mut guard = 0;
@@ -804,15 +776,15 @@ pub(crate) fn fold_layout(build: &Build, style: &crate::chassis::Style) -> (Vec<
             let side: Cell = match part.slot {
                 BodySlot::LeftArm => [-1, 0, 0],
                 BodySlot::RightArm => [1, 0, 0],
+                BodySlot::Head if makers.is_some() => [0, 1, 0],
                 BodySlot::Head => [0, 0, 1],
+                BodySlot::Backpack if crate::partgen::is_generated(part) => [0, 0, 1],
                 BodySlot::Backpack => [0, 1, 0],
                 _ => [1, 0, 0],
             };
-            // (a folded pack hangs on the bot's middle line; a strut joins it to its link)
-            let across = if part.slot == BodySlot::Backpack && hi[2] > lo[2] && crate::partgen::is_generated(part) { 0 } else { d[0] - a[0] };
             let mut slide = 0;
             loop {
-                let off = [across + side[0] * slide, d[1] - a[1] + side[1] * slide, d[2] - a[2] + side[2] * slide];
+                let off = [d[0] - a[0] + side[0] * slide, d[1] - a[1] + side[1] * slide, d[2] - a[2] + side[2] * slide];
                 let clash = frames[i].cells.iter().any(|(_, c)| {
                     let n = [c[0] + off[0], c[1] + off[1], c[2] + off[2]];
                     occupied.contains(&n) || leg_neighbourhood.contains(&n)
@@ -828,6 +800,25 @@ pub(crate) fn fold_layout(build: &Build, style: &crate::chassis::Style) -> (Vec<
         let own: HashSet<Cell> = placed[i].iter().map(|(_, c)| *c).collect();
         for c in connect(&own, &occupied, &leg_neighbourhood) {
             placed[i].push((HexCoord::new(i32::MAX, i32::MAX), c)); // no tile: structure + greebling
+        }
+        // On a maker's torso a collar of plate lies under the head (never round it: the face shows), so the head does not hang on one cube.
+        if let Some(ti) = makers.filter(|_| part.slot == BodySlot::Head) {
+            let low = placed[i].iter().map(|(_, c)| c[1]).min().unwrap_or(0);
+            let head: HashSet<Cell> = placed[i].iter().map(|(_, c)| *c).collect();
+            let feet: Vec<Cell> = head.iter().filter(|c| c[1] == low).copied().collect();
+            let mut collar: Vec<Cell> = feet
+                .iter()
+                .flat_map(|f| (0..18).map(move |k| [f[0] + k % 3 - 1, f[1] - 1 - k / 9, f[2] + k / 3 % 3 - 1]))
+                .filter(|c| !occupied.contains(c) && !head.contains(c))
+                .collect();
+            collar.sort_unstable();
+            collar.dedup();
+            for c in collar {
+                if !would_bury_tile(c, &head, &occupied) {
+                    occupied.insert(c);
+                    placed[ti].push((HexCoord::new(i32::MAX, i32::MAX), c));
+                }
+            }
         }
         // Legs: stretch the shank (rows below the middle drop by `leg_stretch`, the gap is filled with copies of the middle row), then give
         // the leg a thigh (top row filled across) and a foot (bottom row filled across plus a toe forward). The lowest cube is the new ground.
@@ -871,18 +862,25 @@ pub(crate) fn fold_layout(build: &Build, style: &crate::chassis::Style) -> (Vec<
                 }
             }
         }
+        let armour_on = |placed: &mut Vec<(HexCoord, Cell)>, occupied: &mut HashSet<Cell>, tiles: &HashSet<Cell>| {
+            for c in &frames[i].armour {
+                let c = [c[0] + off[0], c[1] + off[1], c[2] + off[2]];
+                if !occupied.contains(&c) && !leg_neighbourhood.contains(&c) && !would_bury_tile(c, tiles, occupied) {
+                    occupied.insert(c);
+                    placed.push((HexCoord::new(i32::MAX, i32::MAX), c));
+                }
+            }
+        };
+        if part.slot == BodySlot::Backpack && !built {
+            let tiles: HashSet<Cell> = placed[i].iter().filter(|(h, _)| part.tiles.iter().any(|t| t.coord == *h)).map(|(_, c)| *c).collect();
+            armour_on(&mut placed[i], &mut occupied, &tiles);
+        }
         // Chunky limbs and head: fill the part's bounding box with free armour (arms keep clear of the legs).
         if style.fill_limbs && !shaped_leg && !built && (is_limb(part.slot) || part.slot == BodySlot::Head) {
             let real: Vec<Cell> = placed[i].iter().filter(|(h, _)| h.q != i32::MAX).map(|(_, c)| *c).collect();
             let tile_cells_here: HashSet<Cell> = placed[i].iter().filter(|(h, _)| part.tiles.iter().any(|t| t.coord == *h)).map(|(_, c)| *c).collect();
             if crate::partgen::is_generated(part) {
-                for c in real {
-                    let back = [c[0], c[1], c[2] - 1];
-                    if !occupied.contains(&back) && !leg_neighbourhood.contains(&back) && !would_bury_tile(back, &tile_cells_here, &occupied) {
-                        occupied.insert(back);
-                        placed[i].push((HexCoord::new(i32::MAX, i32::MAX), back));
-                    }
-                }
+                armour_on(&mut placed[i], &mut occupied, &tile_cells_here);
             } else {
                 // each row (a height) fills across its own extent, so the limb's outline is the layout's, row by row, not one block
                 for (y, rx0, rx1, rz0, rz1) in fill_rows(&real, false) {
@@ -1844,29 +1842,21 @@ mod tests {
     }
 
     #[test]
-    fn a_wide_pack_folds_narrow_and_deep_and_stays_in_one_piece() {
-        let mut folded = 0;
+    fn a_makers_bot_has_its_head_on_top_its_pack_behind_and_is_one_piece() {
         for maker in 0..8 {
             for rarity in 0..5 {
-                for seed in 0..6 {
-                    let Some(p) = crate::partgen::generate(BodySlot::Backpack, rarity, maker, seed) else { continue };
-                    let f = fold_frame(&p);
-                    let cells: std::collections::HashSet<Cell> = f.cells.iter().map(|(_, c)| *c).collect();
-                    let ext = |k: usize| cells.iter().map(|c| c[k]).max().unwrap() - cells.iter().map(|c| c[k]).min().unwrap() + 1;
-                    assert_eq!(cells.len(), p.hexes.len(), "two hexes on one cube");
-                    assert!(cells.contains(&f.attach));
-                    assert!(ext(0) <= PACK_WIDE, "{maker} {rarity} {seed}: {} wide", ext(0));
-                    folded += (ext(2) > 1) as i32;
-                    // on a bot it is joined to the body, however ragged its layout
-                    let mut b =
-                        parse_build(r#"{"components":{"1":{"slot_type":1,"valid_hexes":[{"q":0,"r":0},{"q":1,"r":0},{"q":0,"r":1}],"tiles":[]}}}"#).unwrap();
-                    b.parts.push(p);
-                    let (placed, occupied) = fold_layout(&b, &crate::chassis::Style::standard());
-                    assert_eq!(placed.iter().map(Vec::len).sum::<usize>(), occupied.len(), "cubes overlap");
-                }
+                let parts = crate::displacement::SLOTS.iter().filter_map(|s| crate::partgen::generate(*s, rarity, maker, 1)).collect();
+                let b = Build { name: "b".into(), parts };
+                let (placed, occupied) = fold_layout(&b, &crate::chassis::Style::standard());
+                assert_eq!(placed.iter().map(Vec::len).sum::<usize>(), occupied.len(), "{maker} r{rarity}: cubes overlap");
+                assert_eq!(face_components(&occupied), 1, "{maker} r{rarity} is in pieces");
+                let of = |slot: BodySlot| &placed[b.parts.iter().position(|p| p.slot == slot).unwrap()];
+                let mean = |slot: BodySlot, k: usize| of(slot).iter().map(|(_, c)| c[k] as f32).sum::<f32>() / of(slot).len() as f32;
+                let (torso, head, pack) = (BodySlot::Torso, BodySlot::Head, BodySlot::Backpack);
+                assert!(mean(head, 1) > mean(torso, 1) + 2.0 && mean(head, 2).abs() < 1.5, "{maker} r{rarity}: the head");
+                assert!(mean(pack, 2) > mean(torso, 2) + 1.5 && mean(pack, 0).abs() < 1.0, "{maker} r{rarity}: the pack");
             }
         }
-        assert!(folded > 40, "only {folded} packs were wide enough to fold");
     }
 
     #[test]
