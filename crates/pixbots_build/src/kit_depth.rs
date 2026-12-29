@@ -29,6 +29,12 @@ pub struct Swell {
 }
 
 const EVEN: Line = &[(-1.0, 1.0), (1.0, 1.0)];
+/// Up a pack: it slopes out from the waist, is fullest behind the shoulders and falls away to the top, so it is no upright box.
+const PACK: Line = &[(-1.0, 0.0), (-0.35, 1.0), (0.3, 1.0), (1.0, 0.0)];
+const PACK_ROUND: Line = &[(-1.0, 0.0), (-0.75, 0.5), (-0.4, 0.88), (0.0, 1.0), (0.4, 0.9), (0.75, 0.55), (1.0, 0.0)];
+/// Across a pack: bevelled sides.
+const BEVEL: Line = &[(-1.0, 0.45), (-0.5, 1.0), (0.5, 1.0), (1.0, 0.45)];
+const BEVEL_ROUND: Line = &[(-1.0, 0.35), (-0.7, 0.75), (-0.35, 0.95), (0.0, 1.0), (0.35, 0.95), (0.7, 0.75), (1.0, 0.35)];
 const ROUND: Line = &[(-1.0, 0.1), (-0.8, 0.6), (-0.5, 0.87), (0.0, 1.0), (0.5, 0.87), (0.8, 0.6), (1.0, 0.1)];
 const SLAB: Line = &[(-1.0, 0.25), (-0.7, 1.0), (0.7, 1.0), (1.0, 0.25)];
 const PANEL: Line = &[(-1.0, 0.15), (-0.45, 1.0), (0.45, 1.0), (1.0, 0.15)];
@@ -75,10 +81,14 @@ pub fn swell_of(edges: Edges, slot: BodySlot, b: &Bounds, pack: bool) -> Option<
             Some(Swell {
                 keep: b.lo[2],
                 front: 0.0,
-                back: 1.6 * (3.0 / deep).clamp(0.3, 1.0) / own,
-                // (evenly: its shell has a shape of its own, and its flat planes stay flat)
-                across: EVEN,
-                up: EVEN,
+                back: 3.8 * (4.0 / deep).clamp(0.3, 1.0) / own,
+                // (a maker of right angles keeps its sides square)
+                across: match face {
+                    None => BEVEL_ROUND,
+                    Some(Face::Slab) => EVEN,
+                    Some(_) => BEVEL,
+                },
+                up: if round { PACK_ROUND } else { PACK },
                 curved: round,
             })
         }

@@ -221,8 +221,11 @@ const SHELL_LEAST: usize = 6;
 /// off `bare`. Columns within two of each other on one layer are one stretch. Laid out for the whole part, lost cubes too.
 fn lay_shells(bare: &mut Vec<Cell>, sticking: &[Cell], cells: &HashSet<Cell>) -> Vec<(Vec<[i32; 2]>, i32, i32)> {
     let mut layers: BTreeMap<i32, BTreeSet<[i32; 2]>> = BTreeMap::new();
+    // a pack wears one shell over all its folds, from the deepest one to the body
+    let pack = (cells.iter().all(|c| c[2] > 0)).then(|| cells.iter().map(|c| c[2]));
+    let pack = pack.and_then(|z| z.clone().min().zip(z.max()));
     for c in sticking.iter().filter(|c| !cells.contains(&[c[0], c[1], c[2] + 1])) {
-        layers.entry(c[2]).or_default().insert([c[0], c[1]]);
+        layers.entry(pack.map_or(c[2], |(_, far)| far)).or_default().insert([c[0], c[1]]);
     }
     let mut out = Vec::new();
     for (far, mut left) in layers {
@@ -244,7 +247,7 @@ fn lay_shells(bare: &mut Vec<Cell>, sticking: &[Cell], cells: &HashSet<Cell>) ->
             group.sort_unstable();
             // as deep as every column goes without a break
             let goes = |c: &[i32; 2]| (0..).take_while(|k| cells.contains(&[c[0], c[1], far - k])).count() as i32;
-            let near = far + 1 - group.iter().map(goes).min().unwrap_or(1).max(1);
+            let near = pack.map_or_else(|| far + 1 - group.iter().map(goes).min().unwrap_or(1).max(1), |(near, _)| near);
             bare.retain(|c| !((near..=far).contains(&c[2]) && group.binary_search(&[c[0], c[1]]).is_ok()));
             out.push((group, near, far));
         }

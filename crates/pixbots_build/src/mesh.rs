@@ -456,7 +456,44 @@ fn fold_frame(part: &Part) -> FoldFrame {
         c[1] *= ysgn;
         c
     };
-    FoldFrame { cells: part.hexes.iter().map(|h| (*h, map(*h))).collect(), attach: map(attach_hex(part)) }
+    let mut frame = FoldFrame { cells: part.hexes.iter().map(|h| (*h, map(*h))).collect(), attach: map(attach_hex(part)) };
+    if flat && part.slot == BodySlot::Backpack {
+        fold_pack(&mut frame);
+    }
+    frame
+}
+
+/// Widest a backpack stands, in cubes (one less when its own width is even).
+const PACK_WIDE: i32 = 5;
+
+/// A pack is narrow and deep, not a board as wide as the shoulders (the owner, 2026-12-28): the columns past its middle ones fold in behind them,
+/// to and fro, so neighbours stay neighbours. Its middle column goes to x = 0. Real cubes, so what is drawn is what can be hit.
+fn fold_pack(frame: &mut FoldFrame) {
+    let xs = || frame.cells.iter().map(|(_, c)| c[0]);
+    let (Some(lo), Some(hi)) = (xs().min(), xs().max()) else { return };
+    let n = hi - lo + 1;
+    if n <= PACK_WIDE {
+        return;
+    }
+    let wide = PACK_WIDE - (n - PACK_WIDE) % 2;
+    let (left, half) = (lo + (n - wide) / 2, wide / 2);
+    let fold = |c: Cell| -> Cell {
+        let x = c[0] - left;
+        // how many columns past the edge, on which side
+        let (past, right) = if x < 0 { (-x - 1, false) } else { (x - wide, true) };
+        let (x, z) = if past < 0 {
+            (x, 0)
+        } else {
+            let (turn, step) = (past / half, past % half);
+            let from_edge = if turn % 2 == 0 { step } else { half - 1 - step };
+            (if right { wide - 1 - from_edge } else { from_edge }, turn + 1)
+        };
+        [x - half, c[1], c[2] + z]
+    };
+    for (_, c) in &mut frame.cells {
+        *c = fold(*c);
+    }
+    frame.attach = fold(frame.attach);
 }
 
 /// Which way a part leaves the torso (cube axis direction).
@@ -771,9 +808,11 @@ pub(crate) fn fold_layout(build: &Build, style: &crate::chassis::Style) -> (Vec<
                 BodySlot::Backpack => [0, 1, 0],
                 _ => [1, 0, 0],
             };
+            // (a folded pack hangs on the bot's middle line; a strut joins it to its link)
+            let across = if part.slot == BodySlot::Backpack && hi[2] > lo[2] && crate::partgen::is_generated(part) { 0 } else { d[0] - a[0] };
             let mut slide = 0;
             loop {
-                let off = [d[0] - a[0] + side[0] * slide, d[1] - a[1] + side[1] * slide, d[2] - a[2] + side[2] * slide];
+                let off = [across + side[0] * slide, d[1] - a[1] + side[1] * slide, d[2] - a[2] + side[2] * slide];
                 let clash = frames[i].cells.iter().any(|(_, c)| {
                     let n = [c[0] + off[0], c[1] + off[1], c[2] + off[2]];
                     occupied.contains(&n) || leg_neighbourhood.contains(&n)
@@ -1802,6 +1841,32 @@ mod tests {
         }
         assert!(clashes.is_empty(), "cubes overlap: {:?}", clashes);
         assert_eq!(face_components(&occupied), 1, "bot is not one face-connected structure");
+    }
+
+    #[test]
+    fn a_wide_pack_folds_narrow_and_deep_and_stays_in_one_piece() {
+        let mut folded = 0;
+        for maker in 0..8 {
+            for rarity in 0..5 {
+                for seed in 0..6 {
+                    let Some(p) = crate::partgen::generate(BodySlot::Backpack, rarity, maker, seed) else { continue };
+                    let f = fold_frame(&p);
+                    let cells: std::collections::HashSet<Cell> = f.cells.iter().map(|(_, c)| *c).collect();
+                    let ext = |k: usize| cells.iter().map(|c| c[k]).max().unwrap() - cells.iter().map(|c| c[k]).min().unwrap() + 1;
+                    assert_eq!(cells.len(), p.hexes.len(), "two hexes on one cube");
+                    assert!(cells.contains(&f.attach));
+                    assert!(ext(0) <= PACK_WIDE, "{maker} {rarity} {seed}: {} wide", ext(0));
+                    folded += (ext(2) > 1) as i32;
+                    // on a bot it is joined to the body, however ragged its layout
+                    let mut b =
+                        parse_build(r#"{"components":{"1":{"slot_type":1,"valid_hexes":[{"q":0,"r":0},{"q":1,"r":0},{"q":0,"r":1}],"tiles":[]}}}"#).unwrap();
+                    b.parts.push(p);
+                    let (placed, occupied) = fold_layout(&b, &crate::chassis::Style::standard());
+                    assert_eq!(placed.iter().map(Vec::len).sum::<usize>(), occupied.len(), "cubes overlap");
+                }
+            }
+        }
+        assert!(folded > 40, "only {folded} packs were wide enough to fold");
     }
 
     #[test]
