@@ -1438,7 +1438,8 @@ pub(crate) fn build_fold_ranges(
                 m.verts.append(&mut dress);
                 m.verts.extend_from_slice(loose);
                 if m.slot == BodySlot::Backpack && !flat {
-                    bolt_on(build, style, &ctx, m, start);
+                    let left = build.parts.iter().position(|p| p.slot == m.slot).map(|i| placed[i].iter().map(|(h, _)| *h).collect()).unwrap_or_default();
+                    bolt_on(build, style, &ctx, &left, m, start);
                 }
             }
         }
@@ -1469,8 +1470,9 @@ pub(crate) fn build_fold_ranges(
     out
 }
 
-/// Put the maker's thrusters, wings and shoulder weapons on a backpack that wears its kit from vertex `start` on.
-fn bolt_on(build: &Build, style: &Style, ctx: &crate::kit::KitCtx, m: &mut PartMesh, start: usize) {
+/// Put the maker's thrusters, wings and shoulder weapons on a backpack that wears its kit from vertex `start` on. `left`: the hexes of the pack
+/// that are not shot off; a weapon goes with its own.
+fn bolt_on(build: &Build, style: &Style, ctx: &crate::kit::KitCtx, left: &HashSet<HexCoord>, m: &mut PartMesh, start: usize) {
     use crate::kit_pack::{Gun, GunKind};
     let Some(part) = build.parts.iter().find(|p| p.slot == BodySlot::Backpack) else { return };
     let Some(kit) = style.kits.slots[BodySlot::Backpack as usize - 1].and_then(crate::kit::by_id) else { return };
@@ -1478,6 +1480,7 @@ fn bolt_on(build: &Build, style: &Style, ctx: &crate::kit::KitCtx, m: &mut PartM
     let guns: Vec<Gun> = part
         .tiles
         .iter()
+        .filter(|t| left.contains(&t.coord))
         .filter_map(|t| {
             let kind = match t.tile_type.as_str() {
                 "Lance Mount" => GunKind::Lance,
@@ -2301,6 +2304,28 @@ mod hip_tests {
             }
             assert!(bridge[2] > bridge[0] && bridge[3] > bridge[2], "maker {maker}: {bridge:?}");
         }
+    }
+
+    #[test]
+    fn a_weapon_on_the_pack_goes_when_its_cube_is_shot_off() {
+        let ch = Chassis { style: Style { kits: crate::kit::KitSet::parse("prime"), ..Style::standard() }, ..Chassis::standard() };
+        let mut b = maker_bot(5, 2, 2);
+        let i = b.parts.iter().position(|p| p.slot == BodySlot::Backpack).unwrap();
+        // a generated pack has its plumbing only: mount something on a free hex
+        let pack = &mut b.parts[i];
+        let hex = *pack.hexes.iter().find(|h| pack.tiles.iter().all(|t| t.coord != **h)).unwrap();
+        pack.tiles.push(Tile { coord: hex, ..pack.tiles[0].clone() });
+        let k = pack.tiles.len() - 1;
+        let mut drawn = |tile: &str, shot: bool| {
+            b.parts[i].tiles[k].tile_type = tile.into();
+            let (placed, occupied) = fold_layout(&b, &ch.style);
+            let low = occupied.iter().map(|c| c[1]).min().unwrap();
+            let cell = placed[i].iter().find(|(h, _)| *h == hex).unwrap().1;
+            let dead = HashSet::from_iter(shot.then_some([cell[0], cell[1] - low, cell[2]]));
+            build_meshes_masked(&b, &ch, &dead).iter().find(|m| m.slot == BodySlot::Backpack).unwrap().verts.len()
+        };
+        assert!(drawn("Lance Mount", false) > drawn("Amplifier", false), "it carries a lance and shows it");
+        assert_eq!(drawn("Lance Mount", true), drawn("Amplifier", true), "the mount is gone, and the lance with it");
     }
 
     #[test]
