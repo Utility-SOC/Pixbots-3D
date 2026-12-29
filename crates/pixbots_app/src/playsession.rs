@@ -3,7 +3,7 @@
 //! Each line on stdin is one request; each answer is one line on stdout starting `PLAY ` and then JSON (the game's own log lines go to stdout
 //! too, so a reader takes only the `PLAY ` lines). The world is the KPI bench's own (`kpi::bench_world`): the game's
 //! systems, enemy roster and wave curve, on a throwaway save. Requests:
-//! - `{"op":"new","build":"starter","seed":7,"difficulty":"medium"}`: a fresh run, waiting before wave 1 (difficulty: easy, medium,
+//! - `{"op":"new","build":"starter","seed":7,"difficulty":"medium"}`: a fresh run of a stock build or a share code, waiting before wave 1 (difficulty: easy, medium,
 //!   spicy_medium, hard, spicy_hard, why)
 //! - `{"op":"next_wave"}`: start the next wave (the confirm button)
 //! - `{"op":"step","ticks":60,"do":"..."}`: advance up to 3600 ticks (60 s) doing one thing, then report what happened. `do` is one of:
@@ -84,7 +84,9 @@ impl Session {
     pub fn new(build_name: &str, seed: u64, diff: Difficulty, roster: &crate::enemies::Roster) -> Result<Session, String> {
         let build = crate::resolve_build(Some(build_name)).ok_or(format!("no build {build_name:?}"))?;
         let world = crate::kpi::bench_world(seed, &build, roster, diff, false, false);
-        Ok(Session { world, build: build_name.to_string(), seed })
+        // (every answer names the build: a share code can be thousands of letters long)
+        let name = if pixbots_build::share::looks_like_code(build_name) { "share code" } else { build_name };
+        Ok(Session { world, build: name.to_string(), seed })
     }
 
     /// Player 0's commands go in with sequence 0, which the world never drops as stale, so they and the autopilot's can take turns.
@@ -330,6 +332,26 @@ mod tests {
         let r = crate::enemies::Roster::load(1, true, 1, true);
         assert!(!r.templates.is_empty(), "the enemy designs load");
         r
+    }
+
+    #[test]
+    fn a_share_code_plays_like_the_same_build_by_name_and_is_not_repeated() {
+        let r = roster();
+        let play = |build: &str| {
+            let mut s = None;
+            let (v, _) = handle(&mut s, &json!({ "op": "new", "build": build, "seed": 7 }).to_string(), &r);
+            assert_eq!(v["ok"], true, "{v}");
+            handle(&mut s, r#"{"op":"next_wave"}"#, &r);
+            let (mut v, _) = handle(&mut s, r#"{"op":"step","ticks":600,"do":"autopilot"}"#, &r);
+            let name = v["result"]["state"]["build"].take();
+            (name, v)
+        };
+        let code = pixbots_build::share::encode(&crate::resolve_build(Some("starter")).unwrap());
+        let (by_name, by_code) = (play("starter"), play(&code));
+        assert_eq!((by_name.0, by_code.0), (json!("starter"), json!("share code")));
+        assert_eq!(by_name.1, by_code.1, "the same fight");
+        let (v, _) = handle(&mut None, r#"{"op":"new","build":"PXB1-nonsense"}"#, &r);
+        assert_eq!(v["ok"], false, "{v}");
     }
 
     #[test]
