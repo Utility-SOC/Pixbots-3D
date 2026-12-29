@@ -55,8 +55,21 @@ pub struct Role {
 
 const EMBEDDED_ROLES: &str = include_str!("../../../config/tables/enemy_roles.json");
 
+/// The largest number a role may have, and the largest in the other number tables: far past any use, and small enough that the sums of a fight
+/// stay finite (1e308 is a fine number in a file and infinite in the game).
+const MOST_IN_A_ROLE: f64 = 1.0e6;
+const MOST_IN_A_TABLE: f64 = 1.0e9;
+/// The worst aim, in radians: half a turn is as wrong as an aim can be (a billion froze the game, which turns an angle back one turn at a time).
+const WORST_AIM: f64 = 3.2;
+
 fn num(v: &Value, k: &str) -> Result<f64, String> {
-    v.get(k).and_then(|x| x.as_f64()).ok_or_else(|| format!("missing number \"{k}\""))
+    let n = v.get(k).and_then(|x| x.as_f64()).ok_or_else(|| format!("missing number \"{k}\""))?;
+    let most = if k == "aim_noise" { WORST_AIM } else { MOST_IN_A_ROLE };
+    if (0.0..=most).contains(&n) {
+        Ok(n)
+    } else {
+        Err(format!("\"{k}\" must be from 0 to {most}"))
+    }
 }
 
 fn parse_role(v: &Value) -> Result<Role, String> {
@@ -74,6 +87,12 @@ fn parse_role(v: &Value) -> Result<Role, String> {
     let elem = r.get("elem").and_then(|e| e.as_u64());
     if elem.is_some_and(|e| e > 10) {
         return Err(err("elem must be 0 to 10".into()));
+    }
+    for k in ["shield", "heal", "jam"] {
+        let inside = |x: &Value| x.as_f64().is_none_or(|n| (0.0..=MOST_IN_A_ROLE).contains(&n));
+        if v.get(k).is_some_and(|x| !x.as_array().map_or_else(|| inside(x), |a| a.iter().all(inside))) {
+            return Err(err(format!("\"{k}\" must be from 0 to {MOST_IN_A_ROLE}")));
+        }
     }
     for k in ["mounts", "reflectors", "amplifiers"] {
         if num(r, k).map_err(err)? > 100.0 {
@@ -176,14 +195,16 @@ pub fn check_waves(text: &str) -> Result<(), String> {
 const EMBEDDED_WEAPONS: &str = include_str!("../../../config/tables/weapons.json");
 
 /// Read a numbers table into its tuning struct with serde: a name left out keeps its built-in value (so a mod can change one number), a name
-/// the struct does not have is an error that says it (no silent writes), keys starting with `_` are notes, and every number must be finite and
-/// zero or more. Each table's own rules (shares at most 1, floors) are checked after.
+/// the struct does not have is an error that says it (no silent writes), keys starting with `_` are notes, and every number must be from zero to
+/// `MOST_IN_A_TABLE`. Each table's own rules (shares at most 1, floors) are checked after.
 fn numbers<T: serde::de::DeserializeOwned>(v: &Value) -> Result<T, String> {
     fn check(v: &Value, at: &str) -> Result<(), String> {
         match v {
-            Value::Number(n) => {
-                n.as_f64().filter(|f| f.is_finite() && *f >= 0.0).map(|_| ()).ok_or_else(|| format!("\"{at}\" must be a number of zero or more"))
-            }
+            Value::Number(n) => n
+                .as_f64()
+                .filter(|f| (0.0..=MOST_IN_A_TABLE).contains(f))
+                .map(|_| ())
+                .ok_or_else(|| format!("\"{at}\" must be a number from zero to a billion")),
             Value::Array(a) => a.iter().try_for_each(|x| check(x, at)),
             _ => Err(format!("\"{at}\" must be a number (or a list of numbers)")),
         }
@@ -695,6 +716,30 @@ mod tests {
         let mut v: Value = serde_json::from_str(EMBEDDED_ROLES).unwrap();
         v["roles"][0]["recipe"]["maker"] = Value::from(9);
         assert!(check_roles(&v.to_string()).unwrap_err().contains("maker 9"));
+    }
+
+    #[test]
+    fn numbers_no_fight_can_use_are_refused_by_name() {
+        let good: Value = serde_json::from_str(EMBEDDED_ROLES).unwrap();
+        let role = |at: &str, x: Value| {
+            let mut v = good.clone();
+            *v.pointer_mut(&format!("/roles/0{at}")).unwrap() = x;
+            check_roles(&v.to_string())
+        };
+        for (at, x) in [("/ai/aim_noise", 1.0e9), ("/ai/burst_on", 4294967295.0), ("/ai/preferred_range", 1.0e308), ("/ai/strafe", -1.0), ("/shield", 1.0e308)]
+        {
+            assert!(role(at, x.into()).unwrap_err().contains(at.rsplit('/').next().unwrap()), "{at} {x}");
+        }
+        assert!(role("/ai/aim_noise", 1.0.into()).is_ok(), "a very bad shot is allowed");
+        for (check, name) in [
+            (check_weapons as fn(&str) -> Result<(), String>, "arc_range"),
+            (check_shots, "soft_anchor"),
+            (check_tiles, "level_step"),
+            (check_loot, "boost_base"),
+        ] {
+            assert!(check(&format!("{{\"{name}\": 1e308}}")).unwrap_err().contains(name), "{name}");
+            assert!(check(&format!("{{\"{name}\": 1e6}}")).is_ok(), "{name}");
+        }
     }
 
     #[test]

@@ -279,9 +279,15 @@ fn type_multiplier(tile_type: &str, rarity: u8) -> f32 {
     }
 }
 
+/// A chance that climbs with the wave from `start`, at least `least` and never over `most`. The ceiling wins over both: a mod that sets a ceiling of
+/// zero means "never" (`clamp` stops the game when the ceiling is under the floor).
+fn climbing(least: f32, start: f32, per_wave: f32, wave: u32, most: f32) -> f32 {
+    (start + per_wave * wave as f32).max(least).min(most)
+}
+
 /// The Mythic rate that climbs with the wave (first Mythic around wave 30).
 pub fn mythic_rate(wave: u32) -> f32 {
-    (loot_tuning().mythic_per_wave * wave as f32).clamp(DROP_RATES[4], loot_tuning().mythic_max)
+    climbing(DROP_RATES[4], 0.0, loot_tuning().mythic_per_wave, wave, loot_tuning().mythic_max)
 }
 
 /// Chance of a rarity roll improving a dropped tile (G `boosted_rarity`): a tier, rarely two. Pure.
@@ -308,7 +314,8 @@ pub fn boosted_rarity(rarity: u8, wave: u32, r1: f32, r2: f32) -> u8 {
     if rarity >= MYTHIC {
         return rarity;
     }
-    let chance = (loot_tuning().boost_base + loot_tuning().boost_per_wave * wave as f32).clamp(loot_tuning().boost_base, loot_tuning().boost_max);
+    let t = loot_tuning();
+    let chance = climbing(t.boost_base, t.boost_base, t.boost_per_wave, wave, t.boost_max);
     if r1 >= chance {
         return rarity;
     }
@@ -453,6 +460,19 @@ pub fn procedural_component(rng: &mut Rng, rarity: u8, prefix: &'static str) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_ceiling_under_the_floor_means_never_and_does_not_stop_the_game() {
+        assert_eq!(climbing(BOOST_BASE, BOOST_BASE, BOOST_PER_WAVE, 40, 0.0), 0.0);
+        assert_eq!(climbing(DROP_RATES[4], 0.0, MYTHIC_PER_WAVE, 1, 0.0), 0.0);
+        for wave in [0, 1, 7, 40, 200, 10_000] {
+            assert_eq!(
+                climbing(BOOST_BASE, BOOST_BASE, BOOST_PER_WAVE, wave, BOOST_MAX),
+                (BOOST_BASE + BOOST_PER_WAVE * wave as f32).clamp(BOOST_BASE, BOOST_MAX)
+            );
+            assert_eq!(climbing(DROP_RATES[4], 0.0, MYTHIC_PER_WAVE, wave, MYTHIC_MAX), (MYTHIC_PER_WAVE * wave as f32).clamp(DROP_RATES[4], MYTHIC_MAX));
+        }
+    }
 
     #[test]
     fn splitters_come_more_often_and_finer_as_the_waves_climb() {

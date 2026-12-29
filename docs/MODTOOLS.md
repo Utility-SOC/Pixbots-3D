@@ -44,6 +44,8 @@ target/release/pixbots --validate-mods                   # the game's own check 
 
 With no mod, each table's built-in default is exactly the number the game always used (tested), so nothing moves.
 
+Numbers have limits, so that no table can stop the game: 0 to a billion in `tiles`, `loot`, `weapons` and `shots`, and 0 to a million in `enemy_roles` (`aim_noise` at most 3.2, half a turn). Some have tighter limits of their own; the check names the number. A table with a number outside its limits is not used, and the game says so.
+
 ## Mods
 A mod is a folder `mods/<name>/` (next to the game's `config/`, or in the player's data folder under `mods/`) with a `mod.json` (`{"name": "...", "version": "1"}`) and files laid out like `config/`. A file in a mod **replaces the file of the same path** in `config/`; the last mod in the load order wins (`mods/order.txt`, one folder name a line, otherwise alphabetical). A mod that does not parse is skipped with a message, so a broken mod cannot crash the game. `docs/mod_example/` is a small one.
 
