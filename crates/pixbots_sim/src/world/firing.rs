@@ -162,6 +162,18 @@ impl World {
             .collect()
     }
 
+    /// Whether bot `i` still has a gun (a bot with no packet mounts at all fires the classic way and always counts; an Orbiting Array is no gun).
+    pub(super) fn armed(&self, i: usize) -> bool {
+        self.mounts[i].is_empty()
+            || self.mounts[i].iter().any(|m| {
+                m.special != crate::weapons::SPECIAL_ORBIT
+                    && match (m.muzzle.mount, self.bodies[i].as_ref()) {
+                        (Some((g, c)), Some(b)) => b.is_attached(g, c),
+                        _ => true,
+                    }
+            })
+    }
+
     pub(super) fn update_aim_ranges(&mut self) {
         for i in 0..self.mechs.len() {
             let m = self.mechs[i];
@@ -566,15 +578,7 @@ impl World {
         if i == 0 {
             self.melee_cd = (self.melee_cd - DT).max(0.0);
             // every gun shot off: the trigger shoves instead (a bot with no packet mounts at all fires the classic way, never shoves)
-            let armed = self.mounts[0].is_empty()
-                || self.mounts[0].iter().any(|m| {
-                    m.special != crate::weapons::SPECIAL_ORBIT
-                        && match (m.muzzle.mount, self.bodies[0].as_ref()) {
-                            (Some((g, c)), Some(b)) => b.is_attached(g, c),
-                            _ => true,
-                        }
-                });
-            if held && !armed {
+            if held && !self.armed(0) {
                 self.melee(0);
                 return;
             }

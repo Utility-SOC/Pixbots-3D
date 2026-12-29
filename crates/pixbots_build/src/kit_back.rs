@@ -328,7 +328,7 @@ fn curved(kit: &str, columns: &[[i32; 2]], line: &Outline, [front, back]: [f32; 
 }
 
 /// Add a triangle, wound so that it is seen from the side it faces.
-fn lay(out: &mut Vec<Vertex>, mut t: [Vertex; 3], faces: V3) {
+pub(crate) fn lay(out: &mut Vec<Vertex>, mut t: [Vertex; 3], faces: V3) {
     let e = |k: usize| [0, 1, 2].map(|i| t[k].pos[i] - t[0].pos[i]);
     let g = cross(e(1), e(2));
     if g[0] * faces[0] + g[1] * faces[1] + g[2] * faces[2] < 0.0 {
@@ -351,7 +351,7 @@ fn colour_of_patch(kit: &str, smooth: bool, t: &[Node; 3], col: [V3; 3]) -> Opti
 }
 
 /// The plane through three points, turned to look along `to`.
-fn facing(p: [V3; 3], to: V3) -> V3 {
+pub(crate) fn facing(p: [V3; 3], to: V3) -> V3 {
     let e = |k: usize| [0, 1, 2].map(|i| p[k][i] - p[0][i]);
     let (a, b) = (e(1), e(2));
     let g = unit(cross(a, b));

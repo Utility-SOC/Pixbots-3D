@@ -393,6 +393,13 @@ impl World {
                 let stance = self.tactics.squad_stance.get(i).copied().flatten();
                 let mut p_eff = *p;
                 let mut floor = self.tactics.retreat_floor;
+                if !self.armed(i) {
+                    // nothing left to shoot with: it walks up to its target (the player's fire shoves then) instead of standing off for ever
+                    let close = AiParams { preferred_range: 6.0, ..*p };
+                    let tm = self.mechs[t];
+                    let nav = self.sight_blocked(i, t).then(|| self.goal_dir(i, [tm.pos[0], tm.pos[2]])).flatten();
+                    return crate::ai::command_vs_floor(&self.ai_view(), i, t, &close, self.tick, noise, self.tactics.seq[i], nav, 0.0);
+                }
                 match stance {
                     Some(SquadTactic::Aggressive) => {
                         p_eff.preferred_range *= 0.6;

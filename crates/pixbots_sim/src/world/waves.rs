@@ -741,7 +741,11 @@ impl World {
         }
         if self.zones_enabled && self.zone_state.zones.iter().any(|z| z.owner == crate::zones::ZoneOwner::Enemy) {
             for j in 1..self.mechs.len() {
-                if !self.mechs[j].dead && self.tactics.params.get(j).and_then(|a| a.as_ref()).is_some() && self.zone_state.enemy_buff_at(self.mechs[j].pos) {
+                if !self.mechs[j].dead
+                    && self.armed(j)
+                    && self.tactics.params.get(j).and_then(|a| a.as_ref()).is_some()
+                    && self.zone_state.enemy_buff_at(self.mechs[j].pos)
+                {
                     if let Some(b) = self.bodies.get_mut(j).and_then(|b| b.as_mut()) {
                         let amount = b.max_hp() * crate::zones::ENEMY_REGEN_PER_SEC * DT;
                         self.heal_body(j, amount);

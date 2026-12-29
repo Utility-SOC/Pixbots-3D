@@ -4557,3 +4557,46 @@ fn a_drone_armed_from_its_field_fires_that_shot_and_an_unarmed_one_holds_fire() 
     assert_eq!(run(77.0), Some((WeaponKind::Explosive as u8, 1)), "the drone fires its field's shot: damage, projectile and element");
     assert_eq!(run(0.0), None, "an unarmed drone holds fire");
 }
+
+#[test]
+fn an_enemy_with_no_gun_left_no_longer_mends_or_refills_its_shield() {
+    let (mut w, ids) = flight_world((9, 0), 0.0, &[[0.0, 0.0, -90.0], [10.0, 0.0, -90.0]]);
+    let (healer, friend) = (ids[0], ids[1]);
+    w.director.phase = Phase::Fighting;
+    let mut gun = mount(10.0, WeaponKind::Kinetic, 0, 0.0);
+    gun.muzzle.mount = Some((GROUP_TORSO, [-1, 0, -1])); // the body's first cube
+    w.set_mounts(healer, vec![gun]);
+    w.esys.resize(w.mechs.len(), EnemySys::default());
+    w.esys[healer] = EnemySys { shield_max: 100.0, heal: Some((0.1, 60, 100.0)), ..Default::default() };
+    // one hurt cube on the friend and an empty shield: ten seconds later, was either made good?
+    let mended = |w: &mut World| {
+        w.esys[healer].shield = 0.0;
+        w.esys[healer].idle = 0;
+        let body = w.bodies[friend].as_mut().unwrap();
+        let i = body.living()[0];
+        body.damage(i, 1.0);
+        let before = body.integrity();
+        for _ in 0..600 {
+            w.step_enemy_support();
+        }
+        (w.bodies[friend].as_ref().unwrap().integrity() > before, w.esys[healer].shield > 0.0)
+    };
+    assert_eq!(mended(&mut w), (true, true), "armed, it does both");
+    let body = w.bodies[healer].as_mut().unwrap();
+    body.damage(0, 1e9);
+    assert!(!w.armed(healer) && !w.bodies[healer].as_ref().unwrap().is_dead());
+    assert_eq!(mended(&mut w), (false, false), "its only gun gone, it does neither");
+}
+
+#[test]
+fn a_bot_with_no_gun_left_walks_up_to_its_target() {
+    let close = |guns: bool| {
+        let (mut w, ids) = flight_world((9, 0), 0.0, &[[0.0, 0.0, -90.0]]);
+        let mut gun = mount(10.0, WeaponKind::Kinetic, 0, 0.0);
+        gun.muzzle.mount = Some((GROUP_TORSO, if guns { [-1, 0, -1] } else { [99, 0, 0] }));
+        w.set_mounts(ids[0], vec![gun]);
+        w.tactics.minds[ids[0]] = crate::brain::Mind { mode: crate::brain::Mode::Fight, target: Some(0), ..Default::default() };
+        w.smart_command(ids[0], &AiParams { preferred_range: 90.0, ..AiParams::default() }).throttle
+    };
+    assert_eq!((close(true), close(false)), (0, 127), "armed it holds its range, disarmed it closes in");
+}

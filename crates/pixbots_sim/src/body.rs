@@ -86,6 +86,8 @@ struct Cube {
     /// Leg articulation class: segment (SEG_*) and side (0 left, 1 right); see `LegRig`.
     seg: u8,
     side: u8,
+    /// Whether the bot stands on it: a leg cube below the hip. The hip bridge above is part of the legs too, but no bot stands on that alone.
+    stands: bool,
     /// 0 = not an arm, 1 = left arm, 2 = right arm.
     arm: u8,
 }
@@ -145,7 +147,6 @@ impl Body {
             by_cell.insert(c.cell, i);
             hp_max += c.hp;
             head_total += c.head as usize;
-            legs_total += (c.group == GROUP_LEGS) as usize;
             if c.core && core_idx.is_none() {
                 core_idx = Some(i);
             }
@@ -163,6 +164,8 @@ impl Body {
                 };
                 side = (c.cell[0] > r.left_max_x) as u8;
             }
+            let stands = c.group == GROUP_LEGS && (spec.rig.is_none() || seg != SEG_FIXED);
+            legs_total += stands as usize;
             let arm = spec.arms.as_ref().map_or(0, |a| {
                 if a.left.contains(&c.cell) {
                     1
@@ -172,7 +175,7 @@ impl Body {
                     0
                 }
             });
-            cubes.push(Cube { cell: c.cell, group: c.group, hp: c.hp, max_hp: c.hp, core: c.core, head: c.head, alive: true, seg, side, arm });
+            cubes.push(Cube { cell: c.cell, group: c.group, hp: c.hp, max_hp: c.hp, core: c.core, head: c.head, alive: true, seg, side, stands, arm });
         }
         Body {
             alive: cubes.len(),
@@ -356,7 +359,7 @@ impl Body {
         if any {
             self.alive = self.cubes.iter().filter(|c| c.alive).count();
             self.hp_left = self.cubes.iter().filter(|c| c.alive).map(|c| c.hp.max(0.0)).sum();
-            self.legs_alive = self.cubes.iter().filter(|c| c.alive && c.group == GROUP_LEGS).count();
+            self.legs_alive = self.cubes.iter().filter(|c| c.alive && c.stands).count();
             if self.toppled && self.legs_alive > 0 {
                 self.toppled = false;
                 self.drop = 0.0;
@@ -368,6 +371,13 @@ impl Body {
     /// The legs were cut away: the torso has fallen to the ground and the bot crawls.
     pub fn is_toppled(&self) -> bool {
         self.toppled
+    }
+
+    /// The living leg cubes the torso stands on: the top of the hip bridge. With all of them gone the legs fall away.
+    pub fn hip_joint(&self) -> Vec<usize> {
+        let torso = |c: Cell| self.by_cell.get(&c).is_some_and(|&j| self.cubes[j].alive && self.cubes[j].group != GROUP_LEGS);
+        let joint = |c: &Cube| NEIGHBOURS.iter().any(|d| torso([c.cell[0] + d[0], c.cell[1] + d[1], c.cell[2] + d[2]]));
+        (0..self.cubes.len()).filter(|&i| self.cubes[i].alive && self.cubes[i].group == GROUP_LEGS && joint(&self.cubes[i])).collect()
     }
 
     /// How far (metres) the remaining body has dropped now that its legs are gone.
@@ -453,7 +463,7 @@ impl Body {
         c.alive = false;
         self.alive -= 1;
         self.head_alive -= c.head as usize;
-        self.legs_alive -= (c.group == GROUP_LEGS) as usize;
+        self.legs_alive -= c.stands as usize;
     }
 
     /// The living cubes of `group` that face a blast coming along `axis` (0 x, 1 y, 2 z) from the `sign` side: in every line of cubes
@@ -828,5 +838,21 @@ mod tests {
             }
             assert_eq!(a.cubes.iter().map(|c| c.alive).collect::<Vec<_>>(), b.cubes.iter().map(|c| c.alive).collect::<Vec<_>>());
         }
+    }
+
+    #[test]
+    fn a_bot_left_with_only_its_hip_bridge_falls_and_one_leg_still_holds_it_up() {
+        // torso over a three-wide bridge, a leg two cubes long at each end
+        let mut cubes = vec![cube([0, 3, 0], GROUP_TORSO, 40.0, true, false)];
+        cubes.extend([-1, 0, 1].map(|x| cube([x, 2, 0], GROUP_LEGS, 40.0, false, false)));
+        cubes.extend([(-1, 1), (-1, 0), (1, 1), (1, 0)].map(|(x, y)| cube([x, y, 0], GROUP_LEGS, 40.0, false, false)));
+        let rig = LegRig { ankle: CUBE * 0.5, knee: CUBE, hip: CUBE * 2.0, pivot_z: 0.0, left_max_x: -1 };
+        let mut b = Body::from_spec(&BodySpec { cubes, rig: Some(rig), arms: None });
+        let at = |b: &Body, c: Cell| (0..b.cube_count()).find(|&i| b.cube_cell(i).1 == c).unwrap();
+        b.damage(at(&b, [-1, 1, 0]), 100.0);
+        assert!(!b.is_toppled(), "it hops on the other leg");
+        b.damage(at(&b, [1, 1, 0]), 100.0);
+        assert!(b.is_toppled() && !b.is_dead() && b.is_attached(GROUP_LEGS, [0, 2, 0]), "both legs gone, the bridge still on");
+        assert_eq!(b.drop_height(), CUBE * 2.0, "it lies on its bridge");
     }
 }

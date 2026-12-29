@@ -56,7 +56,12 @@ pub fn can_see(me: &MechState, o: &MechState, solid: &[Pillar]) -> bool {
     if d > SIGHT_RANGE || (crate::ai::hidden(o) && d > crate::ai::detect_range(o)) {
         return false;
     }
-    let eye = |m: &MechState| [m.pos[0], m.pos[1] + 12.0 * m.s() - m.drop, m.pos[2]];
+    // a standing bot's chest; a fallen one's torso where it lies, never under the table (a small bot falls further than its chest was high, and
+    // was then invisible to enemies standing beside it: the wave never ended)
+    let eye = |m: &MechState| {
+        let up = if m.drop > 0.0 { (m.aim_y * m.s() - m.drop).max(1.0) } else { 12.0 * m.s() };
+        [m.pos[0], m.pos[1] + up, m.pos[2]]
+    };
     env_hit(eye(me), eye(o), solid).is_none()
 }
 
@@ -216,5 +221,16 @@ mod tests {
         let mut m = Mind::briefed([100.0, 100.0]);
         m.update([0.0, 0.0], None, || [0.0, 0.0]);
         assert_eq!((m.mode, m.goal()), (Mode::Chase, Some([100.0, 100.0])));
+    }
+
+    #[test]
+    fn a_fallen_bot_is_still_seen() {
+        // a small bot whose legs are gone: its body lies on the table, lower than its standing chest was high
+        let me = MechState { scale: 0.43, ..Default::default() };
+        let fallen = MechState { pos: [0.0, 0.0, -10.0], scale: 0.43, toppled: true, drop: 6.0, aim_y: 23.0, ..Default::default() };
+        assert!(can_see(&me, &fallen, &[]), "an enemy 10 m away in the open");
+        assert!(can_see(&fallen, &me, &[]), "and it still sees");
+        let bare = MechState { aim_y: 0.0, ..fallen };
+        assert!(can_see(&me, &bare, &[]), "however little is left");
     }
 }

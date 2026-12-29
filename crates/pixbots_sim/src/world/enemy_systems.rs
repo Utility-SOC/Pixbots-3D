@@ -296,12 +296,13 @@ impl World {
     }
 
     /// Enemy shields refill after a few quiet seconds; healers pulse and mend every living ally in reach (themselves too).
+    /// An enemy whose guns were all shot off does neither: a last one that could not fight but kept mending itself held the wave open for ever.
     pub(super) fn step_enemy_support(&mut self) {
         if !self.esys.iter().any(|e| e.active()) {
             return;
         }
         for j in 1..self.esys.len().min(self.mechs.len()) {
-            if self.mechs[j].dead || !self.esys[j].active() {
+            if self.mechs[j].dead || !self.esys[j].active() || !self.armed(j) {
                 continue;
             }
             let e = &mut self.esys[j];

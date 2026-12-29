@@ -268,7 +268,8 @@ pub fn command_vs_floor(
 
     // Aim at the target's centre (with noise) using the aim-point controls: deltas toward the wanted yaw / pitch.
     // heights scale with the bot (a 0.43-scale bot's chest is 5 m up, not 12): aim from its real chest at the target's real middle
-    let chest_y = m.pos[1] + 12.0 * m.s() - m.drop;
+    // (its aim rays start at this height even when it has fallen, see `MechState::eye`: taking the fall off sent every shot over the target's head)
+    let chest_y = m.pos[1] + 12.0 * m.s();
     // a learned lesson: lead a strafing player (aim where it will be when the shot arrives)
     let aim_bearing = if params.lead > 0.0 {
         let tt = dist / crate::projectile::SHOT_SPEED * params.lead;
@@ -406,5 +407,17 @@ mod tests {
         assert!(command_for(&[facing, target], 0, &p, 0, (0.0, 0.0), 1, None).buttons & BTN_FIRE_1 == 0);
         facing.torso_yaw = 0.0;
         assert!(command_for(&[facing, mech(0.0, -5000.0, 0)], 0, &p, 0, (0.0, 0.0), 1, None).buttons & BTN_FIRE_1 == 0, "out of range");
+    }
+
+    #[test]
+    fn a_fallen_bot_aims_at_its_target_and_not_over_its_head() {
+        let mut me = mech(0.0, 0.0, 1);
+        (me.scale, me.drop, me.toppled) = (0.43, 6.0, true);
+        let mut foe = mech(0.0, -40.0, 0);
+        (foe.scale, foe.aim_y) = (0.43, 12.0);
+        // aim rays start at the standing chest's height (`MechState::eye`), and the target's middle is level with it
+        let p = AiParams { preferred_range: 40.0, ..Default::default() };
+        let cmd = command_vs(&[me, foe], 0, 1, &p, 0, (0.0, 0.0), 1, None);
+        assert_eq!(cmd.torso_pitch, 0, "level");
     }
 }

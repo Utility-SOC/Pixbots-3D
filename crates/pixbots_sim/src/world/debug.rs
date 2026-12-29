@@ -143,22 +143,14 @@ impl World {
         (ms.iter().filter(|m| m.muzzle.mount.is_none_or(|(g, c)| body.is_attached(g, c))).count(), ms.len())
     }
 
-    /// Debug aid: destroy a "spine" cube of bot `j` (a single cube whose loss topples it without killing it). Returns whether one was found.
+    /// Debug aid: cut through the hips of bot `j` (every leg cube the torso stands on), which topples it without killing it. Returns whether it fell.
     pub fn debug_cut_spine(&mut self, j: usize) -> bool {
         let Some(body) = self.bodies.get(j).and_then(|b| b.as_ref()) else { return false };
-        let mut found = None;
-        for i in 0..body.cube_count() {
-            let mut test = body.clone();
-            let d = test.damage(i, 1.0e6);
-            if d.destroyed.is_some() && test.is_toppled() && !test.is_dead() {
-                found = Some(i);
-                break;
-            }
-        }
-        let Some(i) = found else { return false };
         let pos = [self.mechs[j].pos[0], self.mechs[j].pos[1] + 6.0, self.mechs[j].pos[2]];
-        let dmg = self.bodies[j].as_mut().map(|b| b.damage(i, 1.0e6)).unwrap_or_default();
-        self.after_damage(j, pos, dmg, true);
-        true
+        for i in body.hip_joint() {
+            let dmg = self.bodies[j].as_mut().map(|b| b.damage(i, 1.0e6)).unwrap_or_default();
+            self.after_damage(j, pos, dmg, true);
+        }
+        self.mechs[j].toppled
     }
 }

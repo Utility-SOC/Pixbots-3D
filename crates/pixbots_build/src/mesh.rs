@@ -4,10 +4,11 @@
 //! The block depths and colours below are VISUAL stand-ins keyed on tile category/rarity/name. They are not game rules
 //! (no weapon or stat comes from here); real per-tile weight and element tint arrive when the tile rules are ported.
 
-use crate::chassis::Chassis;
+use crate::chassis::{Chassis, Style};
 use crate::model::{BodySlot, Build, Part, Tile};
 use pixbots_core::hex::HexCoord;
 use pixbots_dmath::Det as _;
+use std::collections::HashSet;
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -43,8 +44,14 @@ pub struct LegJoints {
     pub pivot_z: f32,
 }
 
-/// Marks pelvis cubes (they live in a leg's part but belong to the hips, not to the thigh).
-const PELVIS: HexCoord = HexCoord { q: i32::MAX, r: i32::MAX - 1 };
+/// Marks the hip bridge's cubes (each leg's half of the block both legs hang from), plated on the best legs.
+const HIP: HexCoord = HexCoord { q: i32::MAX, r: i32::MAX - 4 };
+const HIP_PLATE: HexCoord = HexCoord { q: i32::MAX, r: i32::MAX - 5 };
+/// Marks the blanks under a short leg: drawn only.
+const BLANK: HexCoord = HexCoord { q: i32::MAX, r: i32::MAX - 6 };
+/// Marks the waist's cubes (the bottom of the torso, which the legs hang on) and the plate a better torso wears over them.
+const WAIST_PLATE: HexCoord = HexCoord { q: i32::MAX, r: i32::MAX - 3 };
+const WAIST: HexCoord = HexCoord { q: i32::MAX, r: i32::MAX - 1 };
 /// Marks shape ornaments (shoulder caps, crests, horns): synthetic cubes drawn in the palette's accent colour.
 const ACCENT: HexCoord = HexCoord { q: i32::MAX, r: i32::MAX - 2 };
 
@@ -678,27 +685,11 @@ pub(crate) fn fold_layout(build: &Build, style: &crate::chassis::Style) -> (Vec<
         if Some(i) == torso_idx {
             continue;
         }
-        // Once the legs are down, fill the pelvis between them and the torso.
+        // Once the legs are down, build what they hang on: the waist, the hip bridge and any blanks.
         if !part.slot.is_leg() && !pelvis_done {
             pelvis_done = true;
-            if style.pelvis {
-                if let Some(ti) = torso_idx {
-                    let tmin = placed[ti].iter().map(|(_, c)| c[1]).min().unwrap_or(0);
-                    let leg_top = (0..build.parts.len()).filter(|j| build.parts[*j].slot.is_leg()).flat_map(|j| placed[j].iter().map(|(_, c)| c[1])).max();
-                    if let Some(lt) = leg_top {
-                        let owner = (0..build.parts.len()).find(|j| build.parts[*j].slot.is_leg()).unwrap_or(ti);
-                        for y in (lt + 1)..tmin {
-                            for x in -(2 + style.stance)..=(2 + style.stance) {
-                                for z in -1..=1 {
-                                    let c = [x, y, z];
-                                    if occupied.insert(c) {
-                                        placed[owner].push((PELVIS, c));
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
+            if let Some(ti) = torso_idx.filter(|_| style.pelvis) {
+                build_hips(build, ti, style, &mut placed, &mut occupied);
             }
         }
         // The torso Link tile for this slot says where the part plugs in; the part's Intake/Return tile is its other end.
@@ -769,7 +760,7 @@ pub(crate) fn fold_layout(build: &Build, style: &crate::chassis::Style) -> (Vec<
             // Legs stand side by side under the torso, at the same ground level, centred front to back.
             let torso_min_y = torso_idx.map(|ti| placed[ti].iter().map(|(_, c)| c[1]).min().unwrap_or(0)).unwrap_or(0);
             let ox = if part.slot == BodySlot::LeftLeg { -1 - hi[0] - style.stance } else { 1 - lo[0] + style.stance };
-            [ox, torso_min_y - 1 - style.hip_rise - hi[1], -((lo[2] + hi[2]) / 2)]
+            [ox, torso_min_y - 1 - bridge_rows(build, style) - hi[1], -((lo[2] + hi[2]) / 2)]
         } else {
             // Other parts leave the torso at their Link tile and slide until they no longer overlap. Arms must also clear the legs by one
             // full cube (no face contact), so they slide outward: the shoulders end up wider than the stance.
@@ -1099,6 +1090,94 @@ fn module_details(out: &mut Vec<Vertex>, p: [f32; 3], cell: Cell, t: &Tile, occu
     }
 }
 
+/// How many rows the hip bridge has: one, two when either leg is Rare or better.
+fn bridge_rows(build: &Build, style: &Style) -> i32 {
+    let best = build.parts.iter().filter(|p| p.slot.is_leg()).map(|p| p.rarity).max().unwrap_or(0);
+    style.hip_rise + i32::from(style.pelvis && best >= 2)
+}
+
+/// What holds the legs on, from the top down (the owner, 2026-12-29: a bot used to hang both legs on one cube, and a single shot took them off):
+/// - the **waist**, part of the torso: its lowest rows, filled out to a solid block up to the first row broad enough to carry it. From Rare up the
+///   torso brings its own plate over the waist: the front, then the back too (Legendary), then the sides (Mythic);
+/// - the **hip bridge**, part of both legs (each has its own half): a second row from Rare, deeper from Legendary, plated at Mythic;
+/// - **blanks** under the shorter of two unequal legs, down to the ground: drawn, and nothing else (no health, weight or hit box).
+fn build_hips(build: &Build, torso: usize, style: &Style, placed: &mut [Vec<(HexCoord, Cell)>], occupied: &mut HashSet<Cell>) {
+    let legs: Vec<usize> = (0..build.parts.len()).filter(|j| build.parts[*j].slot.is_leg()).collect();
+    // (the struts that join each leg to the torso are not leg here: they reach the torso, and would leave no gap to fill)
+    let real = |cells: &[(HexCoord, Cell)]| cells.iter().filter(|(h, _)| h.q != i32::MAX).map(|(_, c)| c[1]).max();
+    let Some(leg_top) = legs.iter().filter_map(|j| real(&placed[*j])).max() else { return };
+    let torso_low = placed[torso].iter().map(|(_, c)| c[1]).min().unwrap_or(0);
+    let half = 2 + style.stance;
+    for &leg in &legs {
+        let rarity = build.parts[leg].rarity;
+        let (deep, tag) = (if rarity >= 3 { 2 } else { 1 }, if rarity >= 4 { HIP_PLATE } else { HIP });
+        // the left leg's half, or the right's with the middle; a lone leg has it all
+        let mine = |x: i32| legs.len() == 1 || if build.parts[leg].slot == BodySlot::LeftLeg { x < 0 } else { x >= 0 };
+        for y in leg_top + 1..torso_low {
+            for x in (-half..=half).filter(|x| mine(*x)) {
+                for z in -deep..=deep {
+                    if occupied.insert([x, y, z]) {
+                        placed[leg].push((tag, [x, y, z]));
+                    }
+                }
+            }
+        }
+        let foot = |j: usize| placed[j].iter().map(|(_, c)| c[1]).min().unwrap_or(0);
+        let (sole, ground) = (foot(leg), legs.iter().map(|j| foot(*j)).min().unwrap_or(0));
+        let under: Vec<Cell> = placed[leg].iter().filter(|(_, c)| c[1] == sole).flat_map(|(_, c)| (ground..sole).map(|y| [c[0], y, c[2]])).collect();
+        for c in under {
+            if occupied.insert(c) {
+                placed[leg].push((BLANK, c));
+            }
+        }
+    }
+    // (a torso built block by block stays as it was built)
+    let part = &build.parts[torso];
+    if part.blocks.is_some() {
+        return;
+    }
+    let row = |y: i32| (-half..=half).flat_map(move |x| (-1..=1).map(move |z| [x, y, z]));
+    let carries = |y: i32| row(y).filter(|c| occupied.contains(c)).count() >= WAIST_CARRIES;
+    let top = (torso_low..torso_low + 2).find(|y| carries(*y)).unwrap_or(torso_low + 2);
+    let tiles: HashSet<Cell> = placed[torso].iter().filter(|(h, _)| part.tiles.iter().any(|t| t.coord == *h)).map(|(_, c)| *c).collect();
+    for y in torso_low..=top {
+        for c in row(y) {
+            if !occupied.contains(&c) && !would_bury_tile(c, &tiles, occupied) {
+                occupied.insert(c);
+                placed[torso].push((WAIST, c));
+            }
+        }
+        // plate goes on the outside of whatever is there
+        let mut plate = |from: Cell, axis: usize, way: i32| {
+            let mut c = from;
+            while occupied.contains(&c) {
+                c[axis] += way;
+            }
+            if !would_bury_tile(c, &tiles, occupied) {
+                occupied.insert(c);
+                placed[torso].push((WAIST_PLATE, c));
+            }
+        };
+        for x in -half..=half {
+            if part.rarity >= 2 {
+                plate([x, y, -1], 2, -1);
+            }
+            if part.rarity >= 3 {
+                plate([x, y, 1], 2, 1);
+            }
+        }
+        if part.rarity >= 4 {
+            for z in -1..=1 {
+                plate([-half, y, z], 0, -1);
+                plate([half, y, z], 0, 1);
+            }
+        }
+    }
+}
+
+/// How many of a row's cubes must be there for the waist to hang on it.
+const WAIST_CARRIES: usize = 9;
+
 /// Joint heights shared by both legs (from the legs' own cubes, not the pelvis or the connecting strut): the foot is the lowest row, the
 /// thigh the highest, the knee splits the rest. Also the last x cell of the left leg, to tell the legs apart.
 fn shared_leg_joints(build: &Build, placed: &[Vec<(HexCoord, Cell)>], ymin: i32, style: &crate::chassis::Style) -> Option<(LegJoints, i32)> {
@@ -1151,9 +1230,17 @@ pub(crate) fn build_fold_ranges(
         // Destroyed cubes (cells as the sim reports them, y measured up from the lowest cube) vanish; their neighbours become exposed.
         let dead: std::collections::HashSet<Cell> = dead_rel.iter().map(|c| [c[0], c[1] + ymin, c[2]]).collect();
         for v in placed.iter_mut() {
-            v.retain(|(_, c)| !dead.contains(c));
+            // blanks go with the foot they stand under
+            let feet: HashSet<Cell> = v.iter().filter(|(h, _)| *h != BLANK).map(|(_, c)| *c).collect();
+            let lost = |c: &Cell| (1..32).map(|up| [c[0], c[1] + up, c[2]]).find(|c| feet.contains(c)).is_none_or(|c| dead.contains(&c));
+            v.retain(|(h, c)| {
+                let gone = if *h == BLANK { lost(c) } else { dead.contains(c) };
+                if gone {
+                    occupied.remove(c);
+                }
+                !gone
+            });
         }
-        occupied.retain(|c| !dead.contains(c));
     }
     // cubes that are gone, and the living ones beside them: their edges are burnt
     let gone: std::collections::HashSet<Cell> = dead_rel.iter().map(|c| [c[0], c[1] + ymin, c[2]]).collect();
@@ -1194,6 +1281,11 @@ pub(crate) fn build_fold_ranges(
             }
             // a three-hex tile's other hexes are part of it (drawn in its colour, without the anchor's details)
             match part.tile_index_at(*h).map(|k| &part.tiles[k]) {
+                // plate is armour, kit or not
+                _ if *h == WAIST_PLATE || *h == HIP_PLATE => {
+                    cuboid_faces_ao(&mut verts, p, [inset, inset, inset], style.palette.secondary, exposed(*c), *c, &occupied);
+                }
+                _ if *h == BLANK => cuboid_faces_ao(&mut verts, p, [inset, inset, inset], UNDER_KIT, exposed(*c), *c, &occupied),
                 // under a maker's kit the workings are a plain dark frame (the user, 2026-12-13: no markers or muzzles showing through a kit)
                 _ if has_kit && !flat => cuboid_faces_ao(&mut verts, p, [inset, inset, inset], UNDER_KIT, exposed(*c), *c, &occupied),
                 Some(t) if t.coord != *h => {
@@ -1231,7 +1323,7 @@ pub(crate) fn build_fold_ranges(
                 }
                 None => {
                     // Untouched structure: an armoured cube in the shape's colours, dressed according to the look.
-                    let base = if *h == PELVIS {
+                    let base = if *h == WAIST || *h == HIP {
                         [0.30, 0.33, 0.38]
                     } else if *h == ACCENT {
                         style.palette.accent
@@ -1345,6 +1437,9 @@ pub(crate) fn build_fold_ranges(
                 swell.apply(&mut dress, &b);
                 m.verts.append(&mut dress);
                 m.verts.extend_from_slice(loose);
+                if m.slot == BodySlot::Backpack && !flat {
+                    bolt_on(build, style, &ctx, m, start);
+                }
             }
         }
     }
@@ -1372,6 +1467,33 @@ pub(crate) fn build_fold_ranges(
         }
     }
     out
+}
+
+/// Put the maker's thrusters, wings and shoulder weapons on a backpack that wears its kit from vertex `start` on.
+fn bolt_on(build: &Build, style: &Style, ctx: &crate::kit::KitCtx, m: &mut PartMesh, start: usize) {
+    use crate::kit_pack::{Gun, GunKind};
+    let Some(part) = build.parts.iter().find(|p| p.slot == BodySlot::Backpack) else { return };
+    let Some(kit) = style.kits.slots[BodySlot::Backpack as usize - 1].and_then(crate::kit::by_id) else { return };
+    let Some(pack) = ctx.pack else { return };
+    let guns: Vec<Gun> = part
+        .tiles
+        .iter()
+        .filter_map(|t| {
+            let kind = match t.tile_type.as_str() {
+                "Lance Mount" => GunKind::Lance,
+                "Weapon Mount" => GunKind::Cannon,
+                other if other.contains("Missile") => GunKind::Missiles,
+                _ => return None,
+            };
+            Some(Gun { kind, light: t.syn.filter(|s| *s > 0).map_or([0.75, 0.16, 0.12], element_tint) })
+        })
+        .take(2)
+        .collect();
+    let back = crate::kit_pack::surface(&m.verts[start..], &pack);
+    let p = style.palette;
+    let col = if p != crate::chassis::Palette::STEEL { [p.primary, p.secondary, p.accent] } else { crate::kit_cover::colours(kit.palette) };
+    let at = crate::kit_pack::Place { pack, back, torso: ctx.torso, head: ctx.head };
+    crate::kit::with_edges(kit_edges(style, BodySlot::Backpack), || crate::kit_pack::rig(kit.id, &at, part.rarity, &guns, col, &mut m.verts));
 }
 
 /// How the kit on a slot is cut (sharp ridges stand further off the cubes than slabs do).
@@ -1567,12 +1689,13 @@ fn head_face(out: &mut Vec<Vertex>, cells: &[(HexCoord, Cell)], occupied: &std::
 /// Each part's cube count in the laid-out bot (its displacement: armour fill and struts included), with its slot.
 pub fn part_volumes(build: &Build, chassis: &Chassis) -> Vec<(BodySlot, usize)> {
     let (placed, _) = fold_layout(build, &chassis.style);
-    build.parts.iter().zip(placed.iter()).map(|(p, cells)| (p.slot, cells.len())).collect()
+    build.parts.iter().zip(placed.iter()).map(|(p, cells)| (p.slot, cells.iter().filter(|(h, _)| *h != BLANK).count())).collect()
 }
 
 /// Total cube count of the laid-out bot (armour fill and struts included): the "mass" the torso has to carry.
 pub fn bot_mass(build: &Build, chassis: &Chassis) -> usize {
-    fold_layout(build, &chassis.style).1.len()
+    let (placed, occupied) = fold_layout(build, &chassis.style);
+    occupied.len() - placed.iter().flatten().filter(|(h, _)| *h == BLANK).count()
 }
 
 /// Where a first-person camera sits (metres, bot-local): just in front of the head's front-most cube, or above the torso if there is no head.
@@ -1643,6 +1766,8 @@ pub fn muzzles(build: &Build, chassis: &Chassis) -> Vec<pixbots_sim::Muzzle> {
 
 /// Hit points by cube kind (placeholder balance, to tune): armour fill is cheap, modules cost more, the reactor core is the tough heart.
 const HP_ARMOUR: f32 = 45.0;
+/// The plate over a better torso's waist.
+const HP_PLATE: f32 = 90.0;
 const HP_MODULE: f32 = 90.0;
 const HP_CORE: f32 = 150.0;
 
@@ -1654,11 +1779,12 @@ pub fn body_spec(build: &Build, chassis: &Chassis) -> pixbots_sim::BodySpec {
     let mut cubes = Vec::with_capacity(occupied.len());
     for (i, part) in build.parts.iter().enumerate() {
         let group = if part.slot.is_leg() { pixbots_sim::GROUP_LEGS } else { pixbots_sim::GROUP_TORSO };
-        for (h, c) in &placed[i] {
+        for (h, c) in placed[i].iter().filter(|(h, _)| *h != BLANK) {
             let tile = part.tiles.iter().find(|t| t.coord == *h);
             let (hp, core) = match tile {
                 Some(t) if t.tile_type == "Core Reactor" => (HP_CORE, true),
                 Some(_) => (HP_MODULE, false),
+                None if *h == WAIST_PLATE || *h == HIP_PLATE => (HP_PLATE, false),
                 None => (HP_ARMOUR, false),
             };
             // the head's real modules are the cockpit: destroy them all and the bot dies
@@ -1729,7 +1855,7 @@ mod ao_tests {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::load::parse_build;
 
@@ -2008,7 +2134,29 @@ mod tests {
         assert_eq!(unique.len(), spec.cubes.len(), "no two cubes share a cell");
     }
 
-    /// Do real builds have a "spine" (a cube whose loss drops the legs and topples the torso without killing the bot)? Prints what it finds.
+    /// How many single cubes would topple this body, and the body with its hips cut through: every leg cube the torso stands on.
+    pub(crate) fn spine(spec: &pixbots_sim::BodySpec) -> (usize, pixbots_sim::Body) {
+        let kill = |body: &mut pixbots_sim::Body, i: usize| while body.damage(i, 1000.0).dealt > 0.0 {};
+        let single = (0..spec.cubes.len())
+            .filter(|i| !spec.cubes[*i].core)
+            .filter(|i| {
+                let mut body = pixbots_sim::Body::from_spec(spec);
+                kill(&mut body, *i);
+                body.is_toppled() && !body.is_dead()
+            })
+            .count();
+        let torso: std::collections::HashSet<[i32; 3]> = spec.cubes.iter().filter(|c| c.group != pixbots_sim::GROUP_LEGS).map(|c| c.cell).collect();
+        let beside =
+            |c: &[i32; 3]| (0..6).any(|k| torso.contains(&[c[0] + [1, -1, 0, 0, 0, 0][k], c[1] + [0, 0, 1, -1, 0, 0][k], c[2] + [0, 0, 0, 0, 1, -1][k]]));
+        let mut body = pixbots_sim::Body::from_spec(spec);
+        for (i, c) in spec.cubes.iter().enumerate() {
+            if c.group == pixbots_sim::GROUP_LEGS && beside(&c.cell) {
+                kill(&mut body, i);
+            }
+        }
+        (single, body)
+    }
+
     #[test]
     fn stock_builds_can_be_toppled_by_cutting_the_spine() {
         let ch = Chassis::standard();
@@ -2017,28 +2165,12 @@ mod tests {
             let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../config/enemies/{name}.json"));
             let Ok(b) = crate::load::load_build(p.to_str().unwrap()) else { continue };
             let spec = body_spec(&b, &ch);
-            let (mut cuts, mut armed_after) = (0usize, 0usize);
-            for c in spec.cubes.iter().filter(|c| !c.core) {
-                let mut body = pixbots_sim::Body::from_spec(&spec);
-                let idx = (0..spec.cubes.len()).find(|&i| spec.cubes[i].cell == c.cell && spec.cubes[i].group == c.group).unwrap();
-                let mut d = pixbots_sim::Damage::default();
-                for _ in 0..20 {
-                    d = body.damage(idx, 100.0);
-                    if d.destroyed.is_some() {
-                        break;
-                    }
-                }
-                if body.is_toppled() && !body.is_dead() {
-                    cuts += 1;
-                    if muzzles(&b, &ch).iter().any(|m| m.mount.map(|(g, cell)| body.is_attached(g, cell)).unwrap_or(false)) {
-                        armed_after += 1;
-                    }
-                    let _ = d;
-                }
-            }
-            assert!(cuts > 0, "{name} has a spine: some single cube's loss topples it without killing it");
-            assert!(armed_after > 0, "{name} still has a working gun after being toppled");
-            report.push(format!("{name}: {cuts} single cubes topple it ({armed_after} leave it armed)"));
+            let (cuts, body) = spine(&spec);
+            assert_eq!(cuts, 0, "{name}: no single cube's loss topples it (the owner, 2026-12-29)");
+            assert!(body.is_toppled() && !body.is_dead(), "{name}: with the hips cut through it falls, and lives");
+            let armed = muzzles(&b, &ch).iter().any(|m| m.mount.is_some_and(|(g, cell)| body.is_attached(g, cell)));
+            assert!(armed, "{name} still has a working gun after being toppled");
+            report.push(name);
         }
         println!("SPINE {}", report.join(" | "));
     }
@@ -2095,5 +2227,100 @@ mod tests {
             |verts: &[Vertex]| verts.iter().any(|v| (v.color[0] - 0.75).abs() < 0.01 && (v.color[1] - 0.16).abs() < 0.01 && (v.color[2] - 0.12).abs() < 0.01);
         assert!(has_muzzle_colour(&bare_torso.verts), "bare bot draws weapon muzzle");
         assert!(!has_muzzle_colour(&kitted_torso.verts), "body kit hides weapon muzzle");
+    }
+}
+
+#[cfg(test)]
+mod hip_tests {
+    use super::*;
+
+    /// How many leg cubes still hang on the reactor with `gone` shot away.
+    fn legs_left(spec: &pixbots_sim::BodySpec, gone: Option<Cell>) -> usize {
+        let all: std::collections::HashMap<Cell, u8> = spec.cubes.iter().filter(|c| Some(c.cell) != gone).map(|c| (c.cell, c.group)).collect();
+        let root = spec.cubes.iter().find(|c| c.core).unwrap().cell;
+        let (mut seen, mut stack) = (HashSet::from([root]), vec![root]);
+        while let Some(c) = stack.pop() {
+            for (k, d) in [(0, 1), (0, -1), (1, 1), (1, -1), (2, 1), (2, -1)] {
+                let mut n = c;
+                n[k] += d;
+                if all.contains_key(&n) && seen.insert(n) {
+                    stack.push(n);
+                }
+            }
+        }
+        seen.iter().filter(|c| all[*c] == pixbots_sim::GROUP_LEGS).count()
+    }
+
+    #[test]
+    fn no_single_cube_holds_both_legs_on() {
+        let starter = crate::load_build(concat!(env!("CARGO_MANIFEST_DIR"), "/../../config/builds/starter.json")).unwrap();
+        let mut bots = vec![("starter".to_string(), starter)];
+        for maker in 0..8 {
+            for rarity in 0..5 {
+                let parts = crate::displacement::SLOTS.iter().filter_map(|s| crate::partgen::generate(*s, rarity, maker, 1)).collect();
+                bots.push((format!("maker {maker} rarity {rarity}"), Build { name: "hips".into(), parts }));
+            }
+        }
+        let mut weak = Vec::new();
+        for (name, b) in &bots {
+            let spec = body_spec(b, &Chassis::standard());
+            let whole = legs_left(&spec, None);
+            for c in spec.cubes.iter().filter(|c| !c.core) {
+                let lost = whole - legs_left(&spec, Some(c.cell));
+                if lost * 2 > whole {
+                    weak.push(format!("{name}: {:?} drops {lost} of {whole}", c.cell));
+                }
+            }
+        }
+        assert!(weak.is_empty(), "{weak:#?}");
+    }
+
+    fn maker_bot(maker: usize, rarity: u8, right_leg: u8) -> Build {
+        let of = |s: &BodySlot| if *s == BodySlot::RightLeg { right_leg } else { rarity };
+        Build { name: "hips".into(), parts: crate::displacement::SLOTS.iter().filter_map(|s| crate::partgen::generate(*s, of(s), maker, 1)).collect() }
+    }
+
+    #[test]
+    fn a_waist_of_torso_cubes_stands_on_a_bridge_both_legs_share_and_rarer_parts_are_thicker() {
+        for maker in 0..8 {
+            let mut bridge = Vec::new();
+            for rarity in 0..5 {
+                let b = maker_bot(maker, rarity, rarity);
+                let (placed, _) = fold_layout(&b, &Style::standard());
+                let cells = |slot: BodySlot| &placed[b.parts.iter().position(|p| p.slot == slot).unwrap()];
+                let torso: HashSet<Cell> = cells(BodySlot::Torso).iter().map(|(_, c)| *c).collect();
+                let halves = [BodySlot::LeftLeg, BodySlot::RightLeg]
+                    .map(|s| cells(s).iter().filter(|(h, _)| *h == HIP || *h == HIP_PLATE).map(|(_, c)| *c).collect::<Vec<Cell>>());
+                assert!(halves.iter().all(|h| h.len() >= 5), "maker {maker} rarity {rarity}: a half of the bridge in each leg");
+                let joint = halves.iter().flatten().filter(|c| torso.contains(&[c[0], c[1] + 1, c[2]])).count();
+                assert!(joint >= 5, "maker {maker} rarity {rarity}: the waist meets the bridge on {joint} cubes");
+                bridge.push(halves.iter().map(|h| h.len()).sum::<usize>());
+                let plate: Vec<Cell> = cells(BodySlot::Torso).iter().filter(|(h, _)| *h == WAIST_PLATE).map(|(_, c)| *c).collect();
+                let on = [plate.iter().any(|c| c[2] <= -2), plate.iter().any(|c| c[2] >= 2), plate.iter().any(|c| c[0].abs() >= 3)];
+                assert_eq!(on, [rarity >= 2, rarity >= 3, rarity >= 4], "maker {maker} rarity {rarity}: plate in front, behind, at the sides");
+            }
+            assert!(bridge[2] > bridge[0] && bridge[3] > bridge[2], "maker {maker}: {bridge:?}");
+        }
+    }
+
+    #[test]
+    fn a_short_leg_stands_on_blanks_that_are_only_drawn() {
+        let mut seen = 0;
+        for maker in 0..8 {
+            let b = maker_bot(maker, 0, 4);
+            let ch = Chassis::standard();
+            let (placed, occupied) = fold_layout(&b, &ch.style);
+            let sole = |s: BodySlot| {
+                let i = b.parts.iter().position(|p| p.slot == s).unwrap();
+                placed[i].iter().map(|(_, c)| c[1]).min().unwrap()
+            };
+            assert_eq!(sole(BodySlot::LeftLeg), sole(BodySlot::RightLeg), "maker {maker}: both legs reach the ground");
+            let blanks: Vec<Cell> = placed.iter().flatten().filter(|(h, _)| *h == BLANK).map(|(_, c)| *c).collect();
+            seen += blanks.len();
+            let spec = body_spec(&b, &ch);
+            assert_eq!(spec.cubes.len() + blanks.len(), occupied.len(), "no hit box");
+            assert_eq!(bot_mass(&b, &ch), spec.cubes.len(), "no weight");
+        }
+        assert!(seen > 0, "some maker's Mythic leg is longer than its Common one");
     }
 }

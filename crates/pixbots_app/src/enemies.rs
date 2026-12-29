@@ -108,8 +108,8 @@ pub fn cloaks(role: &str, wave: u32) -> bool {
 
 /// Generated enemies have solid bodies (more cubes, and plate all round) and route their energy better than the flat ones the waves were
 /// tuned with: each cube holds this share of its hit points and each gun does this share of its damage, so a wave is as hard as it was
-/// (measured 2026-12-29, 24 seeds: the starter lasts 8.8 waves, 8.3 before).
-const SOLID_HP: f32 = 0.6;
+/// (measured 2026-12-29 with the waist and hip bridge, 32 seeds: the starter lasts 9.5 waves, 8.9 before them; it was 0.6 until then).
+const SOLID_HP: f32 = 0.45;
 const SOLID_GUNS: f32 = 0.8;
 
 /// An enemy from a build that is already routed (the routing is the slow part and does not depend on rarity): its body, muzzles, mobility, AI and weapons.

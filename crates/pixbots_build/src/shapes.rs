@@ -110,11 +110,6 @@ impl Shape {
             _ => 0.65, // hulk
         }
     }
-
-    /// Whether one well-placed hit can sever the legs and topple it. The hulk's thick torso joins its hips across too many cubes for that.
-    pub fn single_hit_topple(&self) -> bool {
-        self.id != "hulk"
-    }
 }
 
 pub fn by_id(id: &str) -> Option<Shape> {
@@ -267,30 +262,11 @@ mod tests {
             let ch = Chassis::shaped(shape.id, Look::Plain);
             for (name, b) in &all_builds {
                 let spec = body_spec(b, &ch);
-                let mut cuts = 0;
-                let mut armed = 0;
-                let muz = crate::mesh::muzzles(b, &ch);
-                for (k, c) in spec.cubes.iter().enumerate().filter(|(_, c)| !c.core) {
-                    let mut body = pixbots_sim::Body::from_spec(&spec);
-                    for _ in 0..20 {
-                        if body.damage(k, 100.0).destroyed.is_some() {
-                            break;
-                        }
-                    }
-                    let _ = c;
-                    if body.is_toppled() && !body.is_dead() {
-                        cuts += 1;
-                        if muz.iter().any(|m| m.mount.is_some_and(|(g, cell)| body.is_attached(g, cell))) {
-                            armed += 1;
-                        }
-                    }
-                }
-                if shape.single_hit_topple() {
-                    assert!(cuts > 0, "{} / {name}: some single cube's loss topples it without killing it", shape.id);
-                    assert!(armed > 0, "{} / {name}: still armed after the topple", shape.id);
-                } else {
-                    assert_eq!(cuts, 0, "{} / {name}: documented as hard to topple", shape.id);
-                }
+                let (cuts, body) = crate::mesh::tests::spine(&spec);
+                assert_eq!(cuts, 0, "{} / {name}: no single cube's loss topples it", shape.id);
+                assert!(body.is_toppled() && !body.is_dead(), "{} / {name}: cut through the hips, it falls and lives", shape.id);
+                let armed = crate::mesh::muzzles(b, &ch).iter().any(|m| m.mount.is_some_and(|(g, cell)| body.is_attached(g, cell)));
+                assert!(armed, "{} / {name}: still armed after the topple", shape.id);
             }
         }
     }
