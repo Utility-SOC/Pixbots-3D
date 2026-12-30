@@ -59,6 +59,15 @@ impl App {
             || self.carrier_command_cursor()
     }
 
+    /// A screen that needed the pointer has closed (the garage, a menu, a scene) and the mouse is still loose. Only a click used to take it
+    /// back, so a player who fires with a key aimed a whole fight with the pointer wandering over it (the user, 2026-12-30).
+    pub(crate) fn wants_the_mouse_back(&self) -> bool {
+        let playing = self.args.shots.shot.is_none() && self.args.bench.seconds.is_none();
+        let focused = self.gl.as_ref().and_then(|g| g.window.as_ref()).is_some_and(|w| w.has_focus());
+        let since_last_try = self.input.captured_at.map(|t| t.elapsed().as_secs_f32());
+        playing && !self.needs_free_cursor() && aim::take_mouse(self.input.want_capture, self.input.captured, focused, since_last_try)
+    }
+
     pub(crate) fn handle_menu_outcome(&mut self, outcome: menu::Outcome, el: &ActiveEventLoop) {
         match outcome {
             menu::Outcome::Resume => {

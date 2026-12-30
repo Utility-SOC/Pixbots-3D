@@ -115,6 +115,10 @@ impl App {
     pub(super) fn inspect_garage(&mut self, snap: Option<&pixbots_sim::Snapshot>, dt: Duration) {
         // Garage inspector: with the plates laid flat, whatever the crosshair is over is raised and described.
         self.flat.roll_pick = None;
+        if let Some(g) = self.gl.as_ref() {
+            // (the system's own pointer shows while the mouse is not captured: a crosshair under it would be a second cursor)
+            g.scene.set_pointer_shown(g.window.is_some() && !self.input.captured);
+        }
         if let (Some(g), Some(roll), Some(sn)) = (self.gl.as_ref(), self.flat.roll.as_ref(), snap) {
             let mut text = None;
             if self.flat.unroll >= 0.98 && self.story.cutscene.is_none() && !self.flat.on {

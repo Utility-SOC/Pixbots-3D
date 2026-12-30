@@ -530,6 +530,8 @@ pub struct Renderer {
     /// The garage inspector: what the crosshair is over (title, detail), or None.
     inspector: RefCell<Option<(String, String)>>,
     garage_cursor: Cell<Option<[f32; 2]>>,
+    /// The system's pointer is on screen: the garage's own crosshair is not drawn.
+    pointer_shown: Cell<bool>,
     note: RefCell<Option<(String, f32)>>,
     loot_ui: RefCell<crate::hud::LootHud>,
     /// The fire groups panel: (line, held) for each group in use.
@@ -670,6 +672,7 @@ impl Renderer {
             workbench: RefCell::new(None),
             inspector: RefCell::new(None),
             garage_cursor: Cell::new(None),
+            pointer_shown: Cell::new(false),
             note: RefCell::new(None),
             loot_ui: RefCell::new(Default::default()),
             fire_groups: RefCell::new(Vec::new()),
@@ -716,6 +719,11 @@ impl Renderer {
     pub fn set_inspector(&self, text: Option<(String, String)>, cursor: Option<[f32; 2]>) {
         *self.inspector.borrow_mut() = text;
         self.garage_cursor.set(cursor);
+    }
+
+    /// Whether the system's own pointer shows; the garage then leaves its crosshair out, so there is one cursor and not two.
+    pub fn set_pointer_shown(&self, shown: bool) {
+        self.pointer_shown.set(shown);
     }
 
     /// Frank's sticky note (text, opacity), or None.
@@ -1110,7 +1118,7 @@ impl Renderer {
         let s = crate::hud::ui_scale(size.1 as f32);
         let (lw, lh) = (size.0 as f32 / s, size.1 as f32 / s);
         self.hud.draw_lines(gl, lw, lh, &f.lines);
-        if let Some([cx, cy]) = self.garage_cursor.get() {
+        if let Some([cx, cy]) = self.garage_cursor.get().filter(|_| !self.pointer_shown.get()) {
             self.hud.draw_garage_cross(gl, lw, lh, [cx / s, cy / s]);
         }
     }
@@ -1911,6 +1919,7 @@ impl Renderer {
             } else {
                 None
             },
+            pointer_shown: self.pointer_shown.get(),
             game: hud_view::run_status(snap, m),
             banner: if hud_on { hud_view::banner(snap, self.flat.borrow().is_some(), self.carrier_bar.borrow().is_some()) } else { None },
             fuel: if m.jump_capable { Some(m.fuel) } else { None },

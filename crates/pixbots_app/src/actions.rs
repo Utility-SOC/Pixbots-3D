@@ -28,7 +28,8 @@ pub enum Action {
     ToggleHud,
     HudColor,
     ThrottleMode,
-    AimMode,
+    /// (was `AimMode`, on V: a new name, so that the V in an older keys.txt is not read back)
+    FreeCursor,
     MouseCapture,
     Confirm,
     HealPulse,
@@ -84,7 +85,7 @@ pub const ALL_ACTIONS: [Action; 53] = [
     Action::ToggleHud,
     Action::HudColor,
     Action::ThrottleMode,
-    Action::AimMode,
+    Action::FreeCursor,
     Action::MouseCapture,
     Action::Confirm,
     Action::HealPulse,
@@ -142,7 +143,7 @@ impl Action {
             Action::ToggleHud => "Toggle HUD",
             Action::HudColor => "HUD colour (amber / green)",
             Action::ThrottleMode => "Throttle mode (engine power / direct)",
-            Action::AimMode => "Aim mode (free cursor / aim point)",
+            Action::FreeCursor => "Free cursor aiming on / off (the torso keeps turning)",
             Action::MouseCapture => "Capture / release the mouse",
             Action::Confirm => "Confirm (start the next wave / restart)",
             Action::HealPulse => "Heal pulse (needs a Heal Beacon)",
@@ -209,7 +210,6 @@ impl Default for Bindings {
                 (Action::ToggleHud, KeyCode::KeyH),
                 (Action::HudColor, KeyCode::KeyC),
                 (Action::ThrottleMode, KeyCode::KeyR),
-                (Action::AimMode, KeyCode::KeyV),
                 (Action::MouseCapture, KeyCode::F2),
                 (Action::Confirm, KeyCode::Enter),
                 (Action::HealPulse, KeyCode::KeyZ),
@@ -436,14 +436,26 @@ mod tests {
     use super::*;
 
     #[test]
-    fn every_action_has_a_default_key_and_no_two_share() {
+    fn every_action_but_the_free_cursor_has_a_default_key_and_no_two_share() {
         let b = Bindings::default();
         let mut seen: Vec<KeyCode> = Vec::new();
-        for a in ALL_ACTIONS {
+        assert_eq!(b.key_for(Action::FreeCursor), None, "pressed by accident it feels like a broken mouse");
+        for a in ALL_ACTIONS.into_iter().filter(|a| *a != Action::FreeCursor) {
             let k = b.key_for(a).unwrap_or_else(|| panic!("{:?} unbound", a));
             assert!(!seen.contains(&k), "{:?} shares a key", a);
             seen.push(k);
         }
+    }
+
+    #[test]
+    fn an_older_key_file_does_not_bring_the_free_cursor_back_but_a_chosen_key_is_kept() {
+        let mut b = Bindings::default();
+        b.apply_text("AimMode=KeyV\nForward=KeyW\n");
+        assert_eq!(b.action_for(KeyCode::KeyV), None);
+        b.bind(Action::FreeCursor, KeyCode::KeyV).unwrap();
+        let mut c = Bindings::default();
+        c.apply_text(&b.encode());
+        assert_eq!(c.key_for(Action::FreeCursor), Some(KeyCode::KeyV));
     }
 
     #[test]

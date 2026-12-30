@@ -399,6 +399,8 @@ pub struct HudFrame {
     /// A seeded run's name ("DAILY 2026-11-23", "SEED 42"), top left.
     pub run_label: Option<String>,
     pub garage_cross: Option<[f32; 2]>,
+    /// The system's pointer is already at `garage_cross`: the crosshair is left out.
+    pub pointer_shown: bool,
     /// A sticky note from Frank: (text, opacity 0..1).
     pub note: Option<(String, f32)>,
     /// Jumpjet fuel (0..1) when the bot has jumpjets.
@@ -597,6 +599,14 @@ mod tests {
             let [x0, y0, x1, y1] = bounds(&c);
             assert!(c.layers.len() > 20 && x0 >= -1.0 && y0 >= -1.0 && x1 <= w + 1.0 && y1 <= h + 1.0, "{w}x{h}: {x0} {y0} {x1} {y1}");
         }
+    }
+
+    #[test]
+    fn the_garage_has_one_cursor_not_two() {
+        let mut f = HudFrame { garage_cross: Some([300.0, 200.0]), ..Default::default() };
+        assert!(!paint(1280.0, 720.0, &f).layers.is_empty(), "no system pointer: the crosshair is the cursor");
+        f.pointer_shown = true;
+        assert!(paint(1280.0, 720.0, &f).layers.is_empty(), "the system pointer is the cursor");
     }
 
     #[test]

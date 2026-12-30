@@ -199,6 +199,7 @@ impl App {
                 },
                 mouse_dx: 0.0,
                 mouse_dy: 0.0,
+                hand: aim::HandTurn::default(),
                 sens: if start_sens == DEFAULT_SENS { load_sens().unwrap_or(DEFAULT_SENS) } else { start_sens },
                 pad: gamepad::Pad::new(),
                 pad_held: Vec::new(),

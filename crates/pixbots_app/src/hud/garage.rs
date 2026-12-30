@@ -635,7 +635,7 @@ pub(super) fn inspector(out: &mut Canvas, f: &HudFrame) {
 
 /// Drawn last, over the tiles and panels, or the hexes would hide it
 pub(super) fn crosshair(out: &mut Canvas, f: &HudFrame) {
-    let Some(pos) = f.garage_cross else { return };
+    let (Some(pos), false) = (f.garage_cross, f.pointer_shown) else { return };
     garage_cross(out, pos);
 }
 

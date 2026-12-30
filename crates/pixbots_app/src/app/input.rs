@@ -443,7 +443,8 @@ impl App {
             Action::SensUp | Action::SensDown => {
                 let f = if action == Action::SensUp { 1.25 } else { 0.8 };
                 self.input.sens = (self.input.sens * f).clamp(menu::SENS_MIN, menu::SENS_MAX);
-                println!("[input] torso sensitivity {:.1} mrad/px", self.input.sens);
+                println!("[input] torso sensitivity {:.2} mrad/px", self.input.sens);
+                self.hud.toasts.push((format!("MOUSE SENSITIVITY {:.2}", self.input.sens), 0, 0.0));
             }
             Action::CameraNext => {
                 // Choosing a camera view leaves the free camera and the garage view (they override the drive views).
@@ -467,17 +468,19 @@ impl App {
                 let on = self.input.want_capture;
                 self.set_capture(on);
             }
-            Action::AimMode => {
+            Action::FreeCursor => {
                 self.input.cursor_mode = !self.input.cursor_mode;
                 self.input.cursor = [0.0, 0.0];
-                println!(
-                    "[aim] {}",
-                    if self.input.cursor_mode {
-                        "joystick cursor: the torso turns for as long as the cursor is off centre"
-                    } else {
-                        "aim point: the mouse moves a world-locked aim, the torso catches up"
-                    }
-                );
+                let (log, toast) = if self.input.cursor_mode {
+                    (
+                        "free cursor: the torso turns for as long as the cursor is off centre",
+                        "FREE CURSOR ON: THE TORSO KEEPS TURNING WHILE THE CURSOR IS OFF CENTRE. SAME KEY FOR NORMAL AIM",
+                    )
+                } else {
+                    ("aim point: the mouse moves a world-locked aim, the torso catches up", "FREE CURSOR OFF: NORMAL AIM")
+                };
+                println!("[aim] {log}");
+                self.hud.toasts.push((toast.to_string(), 0, 0.0));
             }
             Action::ThrottleMode => {
                 self.input.cruise = !self.input.cruise;

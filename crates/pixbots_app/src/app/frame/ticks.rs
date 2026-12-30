@@ -123,6 +123,12 @@ impl App {
             self.time.acc += dt.as_secs_f64().min(0.25);
         } else {
             self.time.acc = 0.0; // the pause menu: the game stands still
+            if !self.in_garage() && self.photo.is_none() {
+                // the hand moves the pointer there, not the aim: kept, it would all be thrown at the torso on the first tick after
+                // (the garage and photo mode read it themselves, later in the frame)
+                self.input.mouse_dx = 0.0;
+                self.input.mouse_dy = 0.0;
+            }
         }
         // debug grants (F4 panel) land at once, paused or not: they used to wait for a sim tick, and the garage now stops the sim, so a tile or
         // part granted in the garage never arrived (2026-11-28)

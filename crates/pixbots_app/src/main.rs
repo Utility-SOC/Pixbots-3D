@@ -6,6 +6,7 @@
 //!        pixbots --calibrate                               (print canary ms, to set CAL_REF_MS)
 
 mod actions;
+mod aim;
 mod app;
 mod archenemy;
 mod args;
@@ -99,13 +100,8 @@ const OLD_DEFAULT_SENS: [f32; 2] = [5.0, 1.5];
 /// Right mouse button = hold for the zoom window (an inset magnified view along the aim). Mouse sensitivity drops a little while it is up.
 const ZOOM_SENS_DROP: f32 = 0.4;
 
-/// Mouse movement (pixels this tick) to the quantised torso turn the sim receives (milliradians, clamped to the i16 command field).
 fn glam_zero() -> glam::Vec3 {
     glam::Vec3::ZERO
-}
-
-fn mouse_to_torso(dx: f32, sens: f32) -> i16 {
-    (dx * sens).clamp(-30_000.0, 30_000.0) as i16
 }
 
 /// Seconds the garage plates take to roll up into the mech (and back).
@@ -779,21 +775,12 @@ mod tests {
             assert!(!b.iter().any(|l| l == other), "{other} is not on a Farsight tournament's boards");
         }
     }
-
-    #[test]
-    fn higher_sensitivity_turns_the_torso_more_and_is_clamped() {
-        assert!(mouse_to_torso(100.0, 5.0) > mouse_to_torso(100.0, 2.0));
-        assert_eq!(mouse_to_torso(100.0, 5.0), 500);
-        assert_eq!(mouse_to_torso(-100.0, 5.0), -500);
-        assert_eq!(mouse_to_torso(1e9, 5.0), 30_000);
-    }
 }
 
 /// (id, the key it names, what it says) of the one-time control tips.
-const CONTROL_TIPS: [(&str, Option<Action>, &str); 6] = [
+const CONTROL_TIPS: [(&str, Option<Action>, &str); 5] = [
     ("zoom", None, "ROLL THE WHEEL, OR HOLD THE MIDDLE BUTTON AND SLIDE, TO ZOOM. TAP IT TO FIRE EVERYTHING"),
     ("torso_lock", Some(Action::TorsoLock), "LOCK THE TORSO TO THE LEGS AND DRIVE LIKE A TANK"),
-    ("aim_mode", Some(Action::AimMode), "SWITCH BETWEEN AIMING WITH A FREE CURSOR AND STEERING THE AIM"),
     ("throttle", Some(Action::ThrottleMode), "SWITCH THE THROTTLE: ENGINE POWER THAT STAYS SET, OR DIRECT"),
     ("free_camera", Some(Action::FreeCam), "FREE CAMERA: LOOK AROUND YOUR BOT WHILE IT WALKS"),
     ("photo", Some(Action::PhotoMode), "PHOTO MODE: THE GAME STANDS STILL FOR A PICTURE"),
