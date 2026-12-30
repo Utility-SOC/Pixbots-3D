@@ -44,5 +44,8 @@ NEEDS
   later), OpenGL 3.3, ALSA for sound.
   Made and tested on an Intel HD 4000 laptop: if it runs there, it runs.
 
+The libraries and fonts the game is built with, and their licences, are in
+THIRD_PARTY_LICENCES.txt.
+
 This is an early alpha. Nothing is for sale in the game and nothing ever
 will be: every paint and kit is earned.

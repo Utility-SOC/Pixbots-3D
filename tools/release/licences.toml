@@ -1,0 +1,9 @@
+# For `cargo about`, run by tools/licence_file.py: which licences it may print, in the order it picks when a library offers a choice.
+# Being on this list says only that the library is in the game today. Whether a new licence may come in is the owner's decision.
+accepted = ["MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "Zlib", "OFL-1.1", "ISC", "Unicode-3.0", "Ubuntu-font-1.0"]
+targets = ["x86_64-unknown-linux-gnu", "x86_64-pc-windows-gnu", "x86_64-pc-windows-msvc"]
+ignore-build-dependencies = true
+ignore-dev-dependencies = true
+# one licence lies four folders down (tracing-core); without a limit this takes minutes
+max-depth = 5
+private = { ignore = true }

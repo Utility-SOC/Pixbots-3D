@@ -8,6 +8,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 version="${1:-0.1.0-alpha.$(date +%Y%m%d)}"
 out=target/dist
+python3 -I tools/licence_file.py
 mkdir -p "$out"
 
 pack() { # pack TARGET_LABEL BUILD_DIR EXE_SUFFIX
@@ -21,6 +22,7 @@ pack() { # pack TARGET_LABEL BUILD_DIR EXE_SUFFIX
   for b in pixbots pixbots_modtools pixbots_host pixbots_tools; do cp "$from/$b$ext" "$dir/"; done
   cp docs/MODTOOLS.md "$dir/MODTOOLS.md"
   cp crates/pixbots_app/assets/unifont/LICENSE.txt "$dir/UNIFONT-LICENSE.txt"
+  cp tools/release/THIRD_PARTY_LICENCES.txt "$dir/"
   cp -r config "$dir/config"
   cp tools/release/README.txt "$dir/README.txt"
   if [[ "$exe" == *.exe ]]; then

@@ -30,6 +30,8 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y clang libasound2-dev libx11-dev libxkbcommon-dev libwayland-dev libgl1-mesa-dev libudev-dev
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --all -- --check
+      - name: every library we ship is in the licence file of the zips
+        run: python3 -I tools/licence_file.py
       - run: cargo clippy --release --workspace --all-targets -- -D warnings
   test:
     runs-on: ubuntu-latest
@@ -111,6 +113,7 @@ jobs:
           for bin in pixbots pixbots_modtools pixbots_host pixbots_tools; do cp "target/release/$bin$ext" "dist/$dir/"; done
           cp docs/MODTOOLS.md "dist/$dir/MODTOOLS.md"
           cp crates/pixbots_app/assets/unifont/LICENSE.txt "dist/$dir/UNIFONT-LICENSE.txt"
+          cp tools/release/THIRD_PARTY_LICENCES.txt "dist/$dir/"
           cp -r config "dist/$dir/"
           cp tools/release/README.txt "dist/$dir/README.txt"
           if [[ "${{ runner.os }}" == Windows ]]; then

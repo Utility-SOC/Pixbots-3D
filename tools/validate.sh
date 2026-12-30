@@ -314,6 +314,7 @@ step "23 tools: throwaway saves, stamped and timed shots, scenarios, capture pag
 n=$(cargo test --release -p pixbots_app -- sandbox scenario 2>&1 | grep -oE "[0-9]+ passed" | awk '{s+=$1} END{print s+0}')
 [ "${n:-0}" -ge 4 ] && ok "sandbox and scenario tests ($n passed)" || bad "sandbox/scenario tests ($n)"
 python3 -I tools/contact_sheet.py --self-test >/dev/null && python3 -I tools/check_rules.py --self-test >/dev/null && ok "contact sheet and rule checker self-tests" || bad "tool self-tests"
+python3 -I tools/licence_file.py 2>/dev/null | grep -q PASS && ok "every library we ship is in the licence file of the zips" || bad "licence file (tools/licence_file.py)"
 before=$(stat -c %Y "$HOME/.local/share/pixbots3d/learned.json" 2>/dev/null || echo none)
 r=$(env -u PIXBOTS3D_DATA tools/capture.sh --out /tmp/validate_capture --scenario "until fighting; shot start; kill; until wave 6; until fighting; shot next" -- --build starter --stage-plan --start-wave 5 2>&1)
 echo "$r" | grep -q "s_01_next.ppm: .*wave 6, fighting, table industrial" && [ -s /tmp/validate_capture/sheet.png ] && ok "a scenario wins wave 5 and photographs wave 6 on the next table" || bad "scenario capture"
