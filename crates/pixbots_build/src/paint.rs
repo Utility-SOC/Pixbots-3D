@@ -63,15 +63,16 @@ pub struct Livery {
     pub pots: [&'static str; 3],
 }
 
-/// Quick Paint liveries: one per maker (their house colours), then a few of the shop's own.
+/// Quick Paint liveries: one per maker (their house colours), then a few of the shop's own. A maker's pots stand in the order of its kit's own
+/// three colours (`KitDef::palette`), which they replace: Shadow's black plates are its third, Prime's yellow its first.
 pub const LIVERIES: [Livery; 12] = [
     Livery { id: "farsight", name: "FARSIGHT TACTICAL", pots: ["olive", "sand", "ink"] },
     Livery { id: "aegis", name: "AEGIS RANGE", pots: ["navy", "slate", "sun"] },
-    Livery { id: "shadow", name: "SHADOW CELL", pots: ["ink", "gunmetal", "cherry"] },
+    Livery { id: "shadow", name: "SHADOW CELL", pots: ["gold", "grape", "ink"] },
     Livery { id: "velocity", name: "VELOCITY WORKS", pots: ["bone", "sky", "blaze"] },
     Livery { id: "keeneye", name: "KEENEYE DECO", pots: ["teal", "bone", "brass"] },
-    Livery { id: "prime", name: "PRIME CIRCUIT", pots: ["cherry", "bone", "gunmetal"] },
-    Livery { id: "gridwork", name: "GRIDWORK", pots: ["sun", "slate", "ink"] },
+    Livery { id: "prime", name: "PRIME CIRCUIT", pots: ["sun", "gunmetal", "ink"] },
+    Livery { id: "gridwork", name: "GRIDWORK", pots: ["ink", "cherry", "ink"] },
     Livery { id: "heartwood", name: "HEARTWOOD", pots: ["moss", "rust", "gold"] },
     Livery { id: "ember", name: "EMBER", pots: ["blaze", "ink", "sun"] },
     Livery { id: "tidal", name: "TIDAL", pots: ["pond", "navy", "pearl"] },
@@ -289,6 +290,22 @@ mod tests {
     fn every_maker_has_a_livery() {
         for m in crate::stock::NAMES {
             assert!(LIVERIES.iter().any(|l| l.id == m), "no livery for {m}");
+        }
+    }
+
+    /// The owner, 2026-12-31: "the colors for prime and shadow and gridwork are wrong". Prime is construction yellow, charcoal and black; Shadow
+    /// black, violet and gold; Gridwork black and red, its amber glow being the kit's own.
+    #[test]
+    fn prime_shadow_and_gridwork_wear_the_colours_their_kits_were_made_in() {
+        for id in ["prime", "shadow", "gridwork"] {
+            let kit = crate::kit::by_id(id).unwrap();
+            let l = LIVERIES.iter().find(|l| l.id == id).unwrap();
+            for (own, pot) in kit.palette.iter().zip(l.pots) {
+                let Some(own) = own else { continue };
+                let rgb = POTS[pot_index(pot).unwrap()].rgb.map(|c| c as f32 / 255.0);
+                let off = (0..3).map(|k| (own[k] - rgb[k]).abs()).fold(0.0, f32::max);
+                assert!(off < 0.2, "{id}: {pot} is not the kit's {own:?}");
+            }
         }
     }
 
