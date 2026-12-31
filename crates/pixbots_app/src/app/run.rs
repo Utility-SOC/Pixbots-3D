@@ -28,67 +28,7 @@ impl App {
         let Some((wave, phase, in_match, won)) = self.link.last_snap.as_ref().map(|s| (s.game.wave, s.game.phase, s.game.in_match, s.game.match_won)) else {
             return;
         };
-        if self.bay.exhibition_active {
-            if !in_match {
-                if let Some(won) = won {
-                    self.bay.exhibition_active = false;
-                    self.args.rules.carrier_mode = false;
-                    self.args.rules.carrier_duel = false;
-                    self.world.pilot_unit(None);
-                    self.world.set_carrier_duel(false);
-                    self.world.set_carrier_mode(false);
-                    self.world.set_table_override(None);
-                    self.input.want_capture = true;
-                    self.set_capture(true);
-                    self.world.set_wave_hold(false);
-                    if won {
-                        self.world.haul_mut().scrap += 500;
-                        self.hud.toasts.push(("CARRIER EXHIBITION WON! +500 SCRAP (SPECIAL PRIZE TBD)".to_string(), 4, 0.0));
-                    } else {
-                        self.hud.toasts.push(("CARRIER EXHIBITION OVER — NO PENALTY, BACK TO THE CAMPAIGN!".to_string(), 2, 0.0));
-                    }
-                }
-            }
-            return;
-        }
         if self.cup.run.is_none() {
-            // Story Carrier Exhibition Tournament after wave 15: player and rival each command a Carrier with point defense; losing has no penalty.
-            if self.story.book.is_some()
-                && self.wave_curve
-                && wave == 15
-                && phase == pixbots_sim::Phase::Cleared
-                && !self.bay.exhibition_done
-                && !self.args.rules.carrier_mode
-                && self.story.cutscene.is_none()
-            {
-                self.bay.exhibition_done = true;
-                self.bay.exhibition_active = true;
-                self.args.rules.carrier_mode = true;
-                self.args.rules.carrier_duel = true;
-                self.input.want_capture = false;
-                self.set_capture(false);
-                // the fleet's loadouts, as the standalone mode's setup screen would give them
-                self.apply_carrier_setup();
-                self.world.set_wave_hold(true);
-                self.world.set_table_override(Some(pixbots_sim::recipes::Family::Coast));
-                self.world.set_carrier_duel(true);
-                self.close_garage();
-                self.world.start_match();
-                self.command.zoom = 800.0;
-                self.command.pan = self
-                    .world
-                    .vehicles()
-                    .iter()
-                    .find(|v| v.team == 0 && v.kind == pixbots_sim::vehicle::VehicleKind::Carrier)
-                    .map_or([0.0, 40.0], |v| [v.pos[0], v.pos[2] - 120.0]);
-                self.command.selected.clear();
-                self.command.squad_sel.clear();
-                self.command.groups = Default::default();
-                self.command.attack = false;
-                self.command.patrol = false;
-                self.hud.toasts.push(("STORY CARRIER EXHIBITION: SINK THE RIVAL CARRIER! (LOSSES DO NOT END YOUR RUN)".to_string(), 4, 0.0));
-                return;
-            }
             // only in a real run (not a screenshot, a timed run or a bench), after a wave cleared, once for each 25th wave
             if self.wave_curve
                 && wave > 0

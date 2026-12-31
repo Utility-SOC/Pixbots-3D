@@ -320,8 +320,6 @@ impl App {
                 dropdown_slot: None,
                 editing_slot: None,
                 stash: None,
-                exhibition_active: false,
-                exhibition_done: false,
             },
             build,
             garage: start_garage,

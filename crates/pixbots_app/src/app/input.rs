@@ -267,12 +267,7 @@ impl App {
             }
         }
         if self.world.rts_pilot().is_none() {
-            if down
-                && !event.repeat
-                && code == winit::keyboard::KeyCode::Enter
-                && !self.bay.exhibition_active
-                && self.link.last_snap.as_ref().is_some_and(|s| s.game.match_won.is_some())
-            {
+            if down && !event.repeat && code == winit::keyboard::KeyCode::Enter && self.link.last_snap.as_ref().is_some_and(|s| s.game.match_won.is_some()) {
                 self.relaunch("--carrier-duel", el);
                 return true;
             }

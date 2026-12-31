@@ -667,8 +667,8 @@ impl NewGame {
                 v.rows.push(("TYPE AN ADDRESS".into(), typed, self.sel == n + 1));
                 v.rows.push(("LOOK AGAIN".into(), String::new(), self.sel == n + 2));
                 v.rows.push(("GAME MODES".into(), "VS CPU BOTS".into(), self.sel == n + 3));
-                v.rows.push(("CARRIER RTS".into(), "SOLO".into(), self.sel == n + 4));
-                v.rows.push(("CARRIER DUEL".into(), "VS A CPU CARRIER".into(), self.sel == n + 5));
+                v.rows.push(("CARRIER RTS".into(), "UNFINISHED".into(), self.sel == n + 4));
+                v.rows.push(("CARRIER DUEL".into(), "UNFINISHED".into(), self.sel == n + 5));
                 v.note = if self.typing {
                     "LETTERS, DIGITS, DOT AND DASH; SEMICOLON FOR A COLON (HOST:PORT). ENTER GO, ESC STOP. ON THE LOBBY'S PORT (47800) IT LISTS THAT LOBBY'S GAMES".into()
                 } else if self.sel == n + 1 {
@@ -677,6 +677,8 @@ impl NewGame {
                     format!("JOIN WITH YOUR NEWEST SAVED BOT ({})", self.servers[self.sel].0)
                 } else if self.sel == n {
                     "CHOOSE WHAT TO PLAY, AND FRIENDS ON YOUR NETWORK JOIN YOU".into()
+                } else if self.sel == n + 4 || self.sel == n + 5 {
+                    "AN EARLY VERSION WITH KNOWN FAULTS. IT IS NOT PART OF THE CAMPAIGN".into()
                 } else if n == 0 {
                     "NO GAMES FOUND ON THIS NETWORK".into()
                 } else {
@@ -958,6 +960,9 @@ mod tests {
         press(&mut g, &[ArrowLeft, Escape]);
         assert_eq!((g.stage, g.sel), (Stage::Lan, 4));
         assert_eq!(press(&mut g, &[ArrowDown, Enter]), Outcome::CarrierMode);
+        let v = g.view().unwrap();
+        assert_eq!((v.rows[5].0.as_str(), v.rows[5].1.as_str()), ("CARRIER RTS", "UNFINISHED"), "said before anyone picks it");
+        assert!(v.note.contains("NOT PART OF THE CAMPAIGN"));
         assert_eq!(press(&mut g, &[ArrowDown, Enter]), Outcome::CarrierDuel);
         press(&mut g, &[Escape]);
         assert_eq!((g.stage, g.title_rows()[g.sel]), (Stage::Title, "MULTIPLAYER"));

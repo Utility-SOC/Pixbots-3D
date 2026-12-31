@@ -303,7 +303,7 @@ struct App {
     frank: FrankState,
     /// The carrier commander's view, selection and orders.
     command: Commander,
-    /// The carrier's setup screen and exhibition match.
+    /// The carrier's setup screen.
     bay: CarrierBay,
     build: Option<pixbots_build::Build>,
     garage: bool,

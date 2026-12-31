@@ -1682,7 +1682,7 @@ mod tests {
     }
 
     #[test]
-    fn losing_the_exhibition_costs_the_run_nothing() {
+    fn a_lost_carrier_duel_costs_no_life() {
         let mut w = World::new(4, 1);
         w.set_lives_enabled(true);
         w.set_carrier_duel(true);

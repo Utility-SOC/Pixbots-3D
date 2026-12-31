@@ -108,7 +108,7 @@ pub(crate) struct Commander {
     pub(crate) pan_keys: [bool; 4],
 }
 
-/// The carrier's setup screen and exhibition match.
+/// The carrier's setup screen.
 pub(crate) struct CarrierBay {
     pub(crate) cfg: pixbots_build::vehicle_bay::CarrierConfig,
     pub(crate) setup_open: bool,
@@ -118,8 +118,6 @@ pub(crate) struct CarrierBay {
     pub(crate) editing_slot: Option<usize>,
     /// The bot's own garage session, put aside while a vehicle's grid is open.
     pub(crate) stash: Option<garage::Session>,
-    pub(crate) exhibition_active: bool,
-    pub(crate) exhibition_done: bool,
 }
 
 /// The flat garage screen: its cursor, its panels and what is open.
