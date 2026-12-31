@@ -310,12 +310,7 @@ impl App {
 
     /// The lesson of the first chapter that follows the one in play in a new game's first wave; none when the fight comes next.
     pub(crate) fn story_lesson_after(&self) -> Option<String> {
-        self.school
-            .lesson
-            .as_ref()
-            .and_then(|l| self.school.course.next_after(&l.lesson.id))
-            .filter(|l| l.chapter == 1 && !self.school.progress.done.contains(&l.id))
-            .map(|l| l.id.clone())
+        self.school.lesson.as_ref().and_then(|l| self.school.course.opening(Some(&l.lesson.id))).map(|l| l.id.clone())
     }
 
     /// The lessons in a new game's first wave: the next one of the first chapter, or the fight (`training_frame` brings the enemy back).

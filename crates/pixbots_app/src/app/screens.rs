@@ -249,7 +249,7 @@ impl App {
                     tr.new_game_start(self.time.run_time, maker, &diff, !self.frank.welcomed);
                 }
                 if self.story.book.is_some() {
-                    if let Some(first) = self.school.course.lessons.iter().find(|l| l.chapter == 1 && !self.school.progress.done.contains(&l.id)) {
+                    if let Some(first) = self.school.course.opening(None) {
                         self.story.training = true;
                         self.school.lesson = training::Run::new(&self.school.course, &first.id);
                         self.school.lesson_base = None;

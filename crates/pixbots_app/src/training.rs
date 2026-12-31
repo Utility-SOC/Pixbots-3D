@@ -86,6 +86,15 @@ impl Course {
         self.lessons.get(i + 1)
     }
 
+    /// The lessons NEW GAME opens with, the whole first chapter: the first one, or the one after `id` (none: the fight comes next). They run in every
+    /// new game, done before or not (the owner, 2026-12-31); `I` skips them, and QUICK START goes straight to the fight.
+    pub fn opening(&self, after: Option<&str>) -> Option<&Lesson> {
+        match after {
+            None => self.lessons.iter().find(|l| l.chapter == 1),
+            Some(id) => self.next_after(id).filter(|l| l.chapter == 1),
+        }
+    }
+
     /// The lesson that teaches what a first-time `topic` in a run is about.
     pub fn lesson_for_topic(&self, topic: &str) -> Option<&Lesson> {
         let id = match topic {
@@ -333,6 +342,22 @@ mod tests {
         assert_eq!(progress(&g, &s), 1.0);
         assert_eq!(goal_line(&g, &s), "WALK 100 M  (100)");
         assert_eq!(progress(&Goal { kind: "twist".into(), n: 0.0 }, &Signals { twisted: true, ..Default::default() }), 1.0);
+    }
+
+    #[test]
+    fn every_new_game_opens_with_the_whole_first_chapter_and_pays_for_it_once() {
+        let c = Course::load();
+        let mut p = Progress::default();
+        for (run, paid) in [(1, 1), (2, 0)] {
+            let (mut at, mut seen, mut pays) = (c.opening(None), Vec::new(), 0);
+            while let Some(l) = at {
+                seen.push(l.id.as_str());
+                pays += p.finish(&c, &l.id).is_some() as u32;
+                at = c.opening(Some(&l.id));
+            }
+            assert_eq!(seen, ["walk", "torso", "jets"], "new game {run}");
+            assert_eq!(pays, paid, "new game {run}");
+        }
     }
 
     #[test]
