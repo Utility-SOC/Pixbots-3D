@@ -1,7 +1,8 @@
 //! The utility tiles' effects in a fight (ported from G, 2026-11-28; the user: "get the rest of the tiles fully implemented"). Each reads the
 //! energy the flow carries into its tiles; as with every accessory, more energy in makes it better (`k = e / (e + HALF_ENERGY)`).
 //! - **Maneuvering Thruster** (G's `thruster_accel_bonus`): quicker to speed up, slow down and turn: up to `THRUSTER_ACCEL` more pick-up.
-//! - **Actuator** (G's speed bonus by energy): a higher top speed, up to `ACTUATOR_SPEED` more. (G's Mythic ramming schools need ramming.)
+//! - **Actuator** (G's speed bonus by energy): a higher top speed: `ACTUATOR_POWERED` by its rarity as soon as energy reaches it (the owner,
+//!   2026-12-31: a starting bot's few points of energy made it 1.6% faster, which nobody can feel), and up to `ACTUATOR_SPEED` more with energy. (G's Mythic ramming schools need ramming.)
 //! - **Anchor** (G's `AnchorTile`): shrugs off an enemy vortex's pull and some of its wringing: `ANCHOR_MAX` at full power.
 //! - **Reactive Plating** (G's counter-hit; no energy needed): a hit from an enemy within `REACTIVE_RANGE` metres (at full bot scale) sends a
 //!   share of the damage back into it, by the best plate's rarity.
@@ -13,6 +14,8 @@ pub const HALF_ENERGY: f64 = 60.0;
 pub const THRUSTER_ACCEL: f32 = 0.8;
 pub const THRUSTER_TURN: f32 = 0.4;
 pub const ACTUATOR_SPEED: f32 = 0.3;
+/// What the best powered Actuator adds to the top speed by rarity, however little energy reaches it.
+pub const ACTUATOR_POWERED: [f32; 5] = [0.10, 0.13, 0.16, 0.20, 0.25];
 pub const ANCHOR_MAX: f32 = 0.8;
 pub const REACTIVE_SHARE: [f32; 5] = [0.3, 0.4, 0.5, 0.65, 0.8];
 pub const REACTIVE_RANGE: f32 = 30.0;
@@ -35,6 +38,14 @@ fn fed(build: &Build, flow: &BuildFlow, kind: &str) -> (f64, usize, u8) {
     (e, n, best)
 }
 
+/// The rarity of the best tile of `kind` that energy reaches.
+fn best_fed(build: &Build, flow: &BuildFlow, kind: &str) -> Option<u8> {
+    let reached = |slot, t: &crate::model::Tile| {
+        flow.parts.iter().find(|f| f.slot == Some(slot)).and_then(|f| f.cell((t.coord.q, t.coord.r))).is_some_and(|c| c.energy > 0.0)
+    };
+    build.parts.iter().flat_map(|p| p.tiles.iter().filter(|t| t.tile_type == kind && reached(p.slot, t))).map(|t| t.rarity).max()
+}
+
 fn k(e: f64) -> f32 {
     (e / (e + HALF_ENERGY)) as f32
 }
@@ -42,9 +53,10 @@ fn k(e: f64) -> f32 {
 /// Movement multipliers: (acceleration, turning, top speed). 1, 1, 1 with none of these tiles.
 pub fn agility(build: &Build, flow: &BuildFlow) -> (f32, f32, f32) {
     let (te, tn, _) = fed(build, flow, "Maneuvering Thruster");
-    let (ae, an, _) = fed(build, flow, "Actuator");
+    let (ae, _, _) = fed(build, flow, "Actuator");
+    let powered = best_fed(build, flow, "Actuator").map_or(0.0, |r| ACTUATOR_POWERED[r.min(4) as usize]);
     let kt = if tn > 0 { k(te) } else { 0.0 };
-    let ka = if an > 0 { k(ae) } else { 0.0 };
+    let ka = k(ae);
     // a Mythic Actuator's style: VELOCITY runs faster, EMBER slower
     let school = build.parts.iter().flat_map(|p| p.tiles.iter()).find(|t| t.tile_type == "Actuator" && t.rarity >= 4).map(|t| t.mode % 3);
     let style = match school {
@@ -52,7 +64,7 @@ pub fn agility(build: &Build, flow: &BuildFlow) -> (f32, f32, f32) {
         Some(1) => 0.9,
         _ => 1.0,
     };
-    (1.0 + THRUSTER_ACCEL * kt, 1.0 + THRUSTER_TURN * kt, (1.0 + ACTUATOR_SPEED * ka) * style)
+    (1.0 + THRUSTER_ACCEL * kt, 1.0 + THRUSTER_TURN * kt, (1.0 + powered + ACTUATOR_SPEED * ka) * style)
 }
 
 /// How much of an enemy vortex's pull the bot ignores (half of that comes off its wringing too); 0 with no Anchor.
@@ -118,6 +130,13 @@ mod tests {
         assert!(a0 > 1.0 && a6 > a0 && t6 > t0 && s6 == 1.0, "thrusters: pick-up and turning, more with more energy");
         let (_, _, s) = of(&rig(3, "Actuator", 1), agility);
         assert!(s > 1.0, "an actuator raises the top speed");
+        for (rarity, least) in ACTUATOR_POWERED.iter().enumerate().take(4) {
+            let (_, _, s) = of(&rig(0, "Actuator", rarity as u8), agility);
+            assert!(s >= 1.0 + least, "a powered actuator of rarity {rarity} is felt: {s}");
+        }
+        let mut dark = rig(0, "Actuator", 3);
+        dark.parts[0].tiles.remove(0); // no reactor
+        assert_eq!(of(&dark, agility).2, 1.0, "with no energy it does nothing");
         assert!(of(&rig(6, "Anchor", 1), anchor) > of(&rig(0, "Anchor", 1), anchor), "an anchor holds harder with more energy");
         assert_eq!(of(&rig(0, "Amplifier", 1), anchor), 0.0);
         assert_eq!(reactive(&rig(0, "Reactive Plating", 4)), Some(REACTIVE_SHARE[4]));
