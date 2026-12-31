@@ -96,6 +96,40 @@ impl World {
         self.stand_down_enemies();
     }
 
+    /// Whether a quiet lesson holds the wave open: its enemies are out of the fight, not shot down, and are not drawn.
+    pub fn in_quiet_lesson(&self) -> bool {
+        self.waves.hold_open
+    }
+
+    /// The lessons are over (finished or skipped): the wave they held open is fought after all. Its enemies come back whole, none of them nearer
+    /// than a wave's enemies start, and the wave is timed from now. Nothing happens when no lesson held the wave.
+    pub fn end_quiet_lesson(&mut self) {
+        if !std::mem::take(&mut self.waves.hold_open) || self.director.phase != Phase::Fighting {
+            return;
+        }
+        let me = self.mechs[0].pos;
+        for j in 1..self.mechs.len() {
+            if !self.mechs[j].dead || self.bodies[j].as_ref().is_some_and(|b| b.is_dead()) {
+                continue;
+            }
+            let mut spot = [self.mechs[j].pos[0], self.mechs[j].pos[2]];
+            let r = self.rng.stream("lesson_end");
+            for _ in 0..24 {
+                let (gx, gz) = self.table.nav.cell_of(spot[0], spot[1]);
+                if (spot[0] - me[0]).dhypot(spot[1] - me[2]) > 200.0 && !self.table.nav.is_solid(gx, gz) {
+                    break;
+                }
+                spot = self.table.layout.random_spot(r);
+            }
+            let m = &mut self.mechs[j];
+            m.dead = false;
+            m.pos = [spot[0], m.pos[1], spot[1]];
+            m.vel = [0.0, 0.0];
+            self.scored[j] = false;
+        }
+        self.waves.tel_start = self.tick;
+    }
+
     /// Bot-local point for a world point, for one of a bot's two rotating groups (legs / torso).
     pub(super) fn world_to_local(m: &MechState, yaw: f32, p: [f32; 3]) -> [f32; 3] {
         let (st, ct) = yaw.dsin_cos();

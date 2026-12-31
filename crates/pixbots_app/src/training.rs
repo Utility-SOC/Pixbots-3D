@@ -276,12 +276,17 @@ pub struct Run {
     pub teacher: String,
     pub signals: Signals,
     pub done: bool,
+    /// The game tick it was done on.
+    pub done_tick: u32,
 }
+
+/// After the last lesson of a new game's first wave the fight starts by itself this many ticks later, for a player who does not press Enter.
+pub const FIGHT_AFTER: u32 = 8 * pixbots_sim::TICK_HZ;
 
 impl Run {
     pub fn new(course: &Course, id: &str) -> Option<Run> {
         let l = course.lesson(id)?.clone();
-        Some(Run { teacher: course.teacher_of(&l), lesson: l, signals: Signals::default(), done: false })
+        Some(Run { teacher: course.teacher_of(&l), lesson: l, signals: Signals::default(), done: false, done_tick: 0 })
     }
 
     /// Check the goal; true the moment it is met.

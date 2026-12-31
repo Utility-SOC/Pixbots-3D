@@ -194,10 +194,12 @@ impl App {
 
     /// Every bot to draw, and the decoys' holograms.
     pub(super) fn bot_draws<'a>(&'a self, sn: &pixbots_sim::Snapshot, carrier_view: bool) -> Vec<BotDraw<'a>> {
+        let quiet = self.world.in_quiet_lesson(); // the enemies a lesson sent away are not on the table to be shot at
         let mut bots: Vec<BotDraw> = sn
             .mechs
             .iter()
             .enumerate()
+            .filter(|(i, m)| *i == 0 || !quiet || !m.dead)
             .filter(|(i, _)| !(*i == 0 && (self.args.shots.lineup.is_some() || carrier_view)))
             .filter_map(|(i, m)| {
                 self.views.get(i).and_then(|v| {

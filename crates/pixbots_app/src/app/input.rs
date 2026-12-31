@@ -297,29 +297,37 @@ impl App {
     /// Enter on a finished lesson: on to the next one.
     pub(crate) fn next_lesson(&mut self, el: &ActiveEventLoop) {
         if self.story.training {
-            let next_ch1 = self
-                .school
-                .lesson
-                .as_ref()
-                .and_then(|l| self.school.course.next_after(&l.lesson.id))
-                .filter(|l| l.chapter == 1 && !self.school.progress.done.contains(&l.id))
-                .map(|l| l.id.clone());
-            if let Some(id) = next_ch1 {
-                self.school.lesson = training::Run::new(&self.school.course, &id);
-                self.school.lesson_base = None;
-            } else {
-                self.story.training = false;
-                self.school.lesson = None;
-                self.school.lesson_base = None;
-                self.hud.toasts.push(("STORY TRAINING COMPLETE — FIGHT ON!".to_string(), 3, 0.0));
-            }
+            self.next_story_lesson();
+            return;
+        }
+        // a finished standalone lesson: Enter goes on to the next one (or back to the list after the last)
+        let next = self.school.lesson.as_ref().and_then(|l| self.school.course.next_after(&l.lesson.id)).map(|l| l.id.clone());
+        match next {
+            Some(id) => self.relaunch_with(&["--lesson", &id], el),
+            None => self.relaunch("--training", el),
+        }
+    }
+
+    /// The lesson of the first chapter that follows the one in play in a new game's first wave; none when the fight comes next.
+    pub(crate) fn story_lesson_after(&self) -> Option<String> {
+        self.school
+            .lesson
+            .as_ref()
+            .and_then(|l| self.school.course.next_after(&l.lesson.id))
+            .filter(|l| l.chapter == 1 && !self.school.progress.done.contains(&l.id))
+            .map(|l| l.id.clone())
+    }
+
+    /// The lessons in a new game's first wave: the next one of the first chapter, or the fight (`training_frame` brings the enemy back).
+    pub(crate) fn next_story_lesson(&mut self) {
+        let next_ch1 = self.story_lesson_after();
+        self.school.lesson_base = None;
+        if let Some(id) = next_ch1 {
+            self.school.lesson = training::Run::new(&self.school.course, &id);
         } else {
-            // a finished standalone lesson: Enter goes on to the next one (or back to the list after the last)
-            let next = self.school.lesson.as_ref().and_then(|l| self.school.course.next_after(&l.lesson.id)).map(|l| l.id.clone());
-            match next {
-                Some(id) => self.relaunch_with(&["--lesson", &id], el),
-                None => self.relaunch("--training", el),
-            }
+            self.story.training = false;
+            self.school.lesson = None;
+            self.hud.toasts.push(("STORY TRAINING COMPLETE — FIGHT ON!".to_string(), 3, 0.0));
         }
     }
 

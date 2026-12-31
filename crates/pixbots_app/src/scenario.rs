@@ -279,7 +279,12 @@ impl crate::App {
                     true
                 }
                 Step::Confirm => {
-                    self.input.confirm_pulse.set(4);
+                    // Enter on a new game's finished lesson belongs to the lesson, as it does for a player
+                    if self.story.training && self.school.lesson.as_ref().is_some_and(|l| l.done) {
+                        self.next_story_lesson();
+                    } else {
+                        self.input.confirm_pulse.set(4);
+                    }
                     true
                 }
                 Step::Hold(a, on) => {

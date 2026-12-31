@@ -502,6 +502,16 @@ impl App {
 
     /// Training: count what the lesson asks for and check its goal; in a normal run, offer each new thing's lesson once (a toast).
     fn training_frame(&mut self) {
+        let tick = self.link.last_snap.as_ref().map_or(0, |s| s.tick);
+        if self.story.training
+            && self.school.lesson.as_ref().is_some_and(|l| l.done && tick.saturating_sub(l.done_tick) > training::FIGHT_AFTER)
+            && self.story_lesson_after().is_none()
+        {
+            self.next_story_lesson(); // the last lesson was done a while ago and nobody pressed Enter
+        }
+        if self.school.lesson.is_none() {
+            self.world.end_quiet_lesson(); // however the lessons ended: the wave they held up is fought now
+        }
         let Some(snap) = self.link.last_snap.as_ref() else { return };
         let Some(me) = snap.mechs.first().copied() else { return };
         if self.school.lesson.is_none() {
@@ -613,6 +623,7 @@ impl App {
         let Some(run) = self.school.lesson.as_mut() else { return };
         run.signals = sig;
         if run.check() {
+            run.done_tick = tick;
             let id = run.lesson.id.clone();
             println!("[training] lesson {id} done");
             self.audio.sfx(pixbots_audio::sfx::Sfx::WaveClear, 0.0, None);
@@ -647,7 +658,10 @@ impl App {
             goal,
             progress: training::progress(&run.lesson.goal, &run.signals),
             done: run.done.then(|| {
-                if last {
+                if self.story.training {
+                    // in a new game's first wave: Enter goes on through the first chapter, then the enemy comes (`next_lesson`)
+                    if self.story_lesson_after().is_some() { "DONE.  ENTER: NEXT LESSON" } else { "DONE.  ENTER: START THE FIGHT" }.to_string()
+                } else if last {
                     "DONE.  ENTER: BACK TO TRAINING".to_string()
                 } else {
                     "DONE.  ENTER: NEXT LESSON    ESC, QUIT: BACK TO TRAINING".to_string()

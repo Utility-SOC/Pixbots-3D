@@ -2974,6 +2974,41 @@ fn arm_hit_boxes_swing_with_the_crawl() {
     assert_eq!(w.body(e).unwrap().cube_cell(hit.0).1, [-2, 2, 0]);
 }
 
+#[test]
+fn the_enemy_a_lesson_sent_away_comes_back_and_can_be_fought_when_the_lessons_end() {
+    let mut w = game_world();
+    let mut seq = 0;
+    press_confirm(&mut w, &mut seq);
+    assert_eq!(w.director().phase, Phase::Fighting);
+    w.quiet_lesson();
+    assert!(w.in_quiet_lesson());
+    let n = w.mechs().len();
+    let me = w.mechs()[0].pos;
+    w.mechs[1].pos = [me[0], 0.0, me[2] - 30.0]; // the lesson walked the player right up to it
+    let still = w.mechs()[1].pos;
+    pass(&mut w, &mut seq, 600);
+    assert_eq!((w.enemies_left(), w.mechs()[1].pos, w.director().phase), (0, still, Phase::Fighting), "nothing disturbs the lesson, and nothing ends it");
+
+    w.end_quiet_lesson();
+    assert!(!w.in_quiet_lesson());
+    assert_eq!((w.enemies_left() as usize, w.mechs().len()), (n - 1, n), "every enemy is back, and no more than there were");
+    let start: Vec<[f32; 3]> = w.mechs().iter().map(|m| m.pos).collect();
+    assert!(start[1..].iter().all(|p| (p[0] - me[0]).dhypot(p[2] - me[2]) > 200.0), "none of them starts on top of the player");
+    pass(&mut w, &mut seq, 60 * 40);
+    assert!((1..n).any(|j| w.mechs()[j].pos != start[j]), "they move");
+    assert!(w.mechs()[0].integrity < 1.0, "and shoot");
+    let whole = w.mechs()[1].integrity;
+    let hit = w.bodies[1].as_mut().unwrap().damage(0, 60.0);
+    w.after_damage(1, [0.0; 3], hit, true);
+    assert!(w.mechs()[1].integrity < whole, "and can be hurt");
+    w.end_quiet_lesson(); // called every frame: it does nothing more
+    for j in 1..n {
+        w.mechs[j].dead = true;
+    }
+    pass(&mut w, &mut seq, 3);
+    assert_eq!((w.director().phase, w.director().wave), (Phase::Cleared, 1), "and beating them wins the wave");
+}
+
 fn plan_world(seed: u64) -> World {
     let mut w = World::new(seed, 1);
     w.set_body(0, &block_spec());
