@@ -269,7 +269,7 @@ impl World {
         self.explode_sized(owner, kind, pos, dmg, style, 1.0);
     }
 
-    /// `explode`, with the burst `size` times as wide (a battleship's shell).
+    /// `explode`, with the burst `size` times as wide (a battleship's shell, an AREA rack's missile).
     pub(super) fn explode_sized(&mut self, owner: usize, kind: WeaponKind, pos: [f32; 3], dmg: f32, style: u8, size: f32) {
         let mut st = kind.stats();
         let vehicle_shell = owner >= FRIENDLY_VEHICLE as usize;
@@ -284,7 +284,7 @@ impl World {
             st.damage = dmg;
         }
         if kind == WeaponKind::Nuclear {
-            return self.explode_nuclear(owner, pos, st.damage, style);
+            return self.explode_nuclear(owner, pos, st.damage, style, size);
         }
         // blasts were sized for full-size bots: with bots shrunk to a miniature (`bot_scale`), an unscaled 24 m burst covered a whole bot and hit
         // every cube of it at full strength (2026-11-27: one boss's gunship emptied three lives in 18 s). The burst shrinks with the bots.
@@ -309,9 +309,9 @@ impl World {
     /// **25 percent** of the damage within a quarter of `R`, **25 percent** within three quarters, and **50 percent within twice `R`** that goes through
     /// structures (cover does not stop it) and through enemies (every cube in the shell is hit). The two inner shells are blocked by structures and break
     /// terrain like any explosion; the long shell does not touch terrain on its way. A bot at the centre takes it all; one at the edge of the long shell takes half.
-    pub(super) fn explode_nuclear(&mut self, owner: usize, pos: [f32; 3], damage: f32, style: u8) {
+    pub(super) fn explode_nuclear(&mut self, owner: usize, pos: [f32; 3], damage: f32, style: u8, size: f32) {
         let ex = WeaponKind::Explosive.stats();
-        let r = ex.radius * (damage / ex.damage).dpowf(0.33).clamp(0.6, 2.5);
+        let r = ex.radius * (damage / ex.damage).dpowf(0.33).clamp(0.6, 2.5) * size;
         self.flying.blasts.push(Blast { pos, radius: r * NUKE_OUTER, kind: WeaponKind::Nuclear });
 
         self.table.ground.explosion_near([pos[0], pos[2]], r * NUKE_OUTER);

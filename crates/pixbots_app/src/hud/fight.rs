@@ -252,12 +252,68 @@ pub(super) fn minimap(out: &mut Canvas, f: &HudFrame) {
         }
     }
     out.fill(dots, [1.0, 0.35, 0.30, 0.9]);
+    if let Some(t) = m.target {
+        let (tx, ty) = at(t[0], t[1]);
+        let mut lock = out.batch();
+        lock.ring(tx.clamp(mx + 5.0, mx + sz - 5.0), ty.clamp(my + 5.0, my + sz - 5.0), 5.0, 1.5, 12);
+        out.fill(lock, [1.0, 0.95, 0.4, 1.0]);
+    }
     let (px, py) = at(m.player[0], m.player[1]);
     let (sn, cs) = m.player[2].sin_cos();
     let mut me = out.batch();
     me.rect(px - 2.5, py - 2.5, 5.0, 5.0);
     me.line(px, py, px + sn * 9.0, py - cs * 9.0, 1.5);
     out.fill(me, [0.95, 0.95, 1.0, 0.95]);
+}
+
+/// An arrow at `(ax, ay)` pointing along `ang` (radians, 0 = right).
+fn arrow(a: &mut Batch, [ax, ay]: [f32; 2], ang: f32) {
+    let (c, s) = (ang.cos(), ang.sin());
+    let (tx, ty) = (ax + c * 16.0, ay + s * 16.0);
+    a.line(ax - c * 16.0, ay - s * 16.0, tx, ty, 3.0);
+    a.line(tx, ty, tx - (c * 0.8 - s * 0.6) * 14.0, ty - (s * 0.8 + c * 0.6) * 14.0, 3.0);
+    a.line(tx, ty, tx - (c * 0.8 + s * 0.6) * 14.0, ty - (s * 0.8 - c * 0.6) * 14.0, 3.0);
+}
+
+/// The enemy the player has locked: brackets round it, its name, distance and health under them; an arrow while it is out of view.
+pub(super) fn target(out: &mut Canvas, f: &HudFrame) {
+    let (w, h) = (out.w, out.h);
+    let (true, Some(t)) = (f.show_reticle, &f.target) else { return };
+    let red = [1.0, 0.36, 0.26, 0.95];
+    let mut b = out.batch();
+    let (cx, below) = if let Some(ang) = t.arrow {
+        arrow(&mut b, t.at, ang);
+        (t.at[0], t.at[1] + 26.0)
+    } else {
+        let r = t.half.clamp(14.0, h * 0.3);
+        let e = r + 2.0;
+        let [x, y] = [t.at[0].clamp(e, (w - e).max(e)), t.at[1].clamp(e, (h - e).max(e))];
+        let k = r * 0.35;
+        for (sx, sy) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
+            let (px, py) = (x + sx * r, y + sy * r);
+            b.line(px, py, px - sx * k, py, 2.0);
+            b.line(px, py, px, py - sy * k, 2.0);
+        }
+        (x, y + r + 8.0)
+    };
+    out.fill(b, red);
+    let text = format!("{}  {:.0} M", t.name, t.dist);
+    let tw = Batch::text_width(&text, 11.0).max(90.0);
+    // the words stay on the screen, wherever the enemy is
+    let (tx, ty) = (cx.clamp(tw * 0.5 + 8.0, (w - tw * 0.5 - 8.0).max(tw * 0.5 + 8.0)), below.min(h - 44.0));
+    let mut l = out.batch();
+    l.text(tx - Batch::text_width(&text, 11.0) * 0.5, ty, 11.0, &text, 1.2);
+    if !t.missiles {
+        let no = "STEALTH: MISSILES CANNOT HOLD IT";
+        l.text((tx - Batch::text_width(no, 9.0) * 0.5).max(4.0), ty + 26.0, 9.0, no, 1.0);
+    }
+    out.fill(l, [1.0, 0.85, 0.78, 0.95]);
+    let mut back = out.batch();
+    back.rect(tx - 45.0, ty + 16.0, 90.0, 5.0);
+    out.fill(back, [0.03, 0.03, 0.06, 0.8]);
+    let mut left = out.batch();
+    left.rect(tx - 45.0, ty + 16.0, 90.0 * t.left.clamp(0.0, 1.0), 5.0);
+    out.fill(left, red);
 }
 
 /// The way to the extraction marker, or the seconds until it is up.
@@ -281,11 +337,7 @@ pub(super) fn extraction(out: &mut Canvas, f: &HudFrame) {
             a.line(ax - 14.0, ay - 30.0, ax, ay - 12.0, 3.0);
             a.line(ax + 14.0, ay - 30.0, ax, ay - 12.0, 3.0);
         } else {
-            let (c, s) = (ang.cos(), ang.sin());
-            let (tx, ty) = (ax + c * 16.0, ay + s * 16.0);
-            a.line(ax - c * 16.0, ay - s * 16.0, tx, ty, 3.0);
-            a.line(tx, ty, tx - (c * 0.8 - s * 0.6) * 14.0, ty - (s * 0.8 + c * 0.6) * 14.0, 3.0);
-            a.line(tx, ty, tx - (c * 0.8 + s * 0.6) * 14.0, ty - (s * 0.8 - c * 0.6) * 14.0, 3.0);
+            arrow(&mut a, [ax, ay], ang);
         }
         out.fill(a, green);
     }

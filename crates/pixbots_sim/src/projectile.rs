@@ -11,6 +11,13 @@ pub const SYNERGIES: usize = 11;
 /// the renderer's view distance, culling and far plane are derived from it so projectiles stay visible for their whole flight.
 pub const MAX_WEAPON_RANGE: f32 = SHOT_SPEED * SHOT_TTL;
 
+/// An enemy a homing shot can go for: a bot by its place in the list (which holds for a wave), or a vehicle by its id.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Prey {
+    Bot(u16),
+    Vehicle(u32),
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Shot {
     pub pos: [f32; 3],
@@ -29,6 +36,13 @@ pub struct Shot {
     pub pierce: u8,
     /// A missile that steers onto the nearest enemy in reach (a Missile Rack set to SEEKING). Hashed only when set.
     pub seek: bool,
+    /// How far beside the middle of its target a seeking missile steers, in the target's radii, to the right of its flight (0: the middle). At
+    /// `weapons::STRAY_MISS` or more it is a close miss: it flies past and does not turn round. Hashed only when it is not 0.
+    pub stray: f32,
+    /// Who a seeking missile goes for, once it has chosen. Hashed only when it has.
+    pub prey: Option<Prey>,
+    /// How much wider than usual it goes off, whatever it is made of (an AREA rack's missile: 0.5 is half as wide again). Hashed only when it is not 0.
+    pub area: f32,
     /// A shot that never steers, whatever it is made of (a radial burst's shots: they go all the way round, they do not curl back onto the target). Hashed only when set.
     pub straight: bool,
     /// Elements whose status it also leaves on a hit, at half strength (a Mythic Resonator's Sync), a bit each.
@@ -143,6 +157,9 @@ mod tests {
             mix: [0; SYNERGIES],
             pierce: 0,
             seek: false,
+            stray: 0.0,
+            prey: None,
+            area: 0.0,
             straight: false,
             procs: 0,
         }; // 5 m per tick, starts 2 m up
@@ -165,6 +182,9 @@ mod tests {
             mix: [0; SYNERGIES],
             pierce: 0,
             seek: false,
+            stray: 0.0,
+            prey: None,
+            area: 0.0,
             straight: false,
             procs: 0,
         };
@@ -194,6 +214,9 @@ mod tests {
             mix: [0; SYNERGIES],
             pierce: 0,
             seek: false,
+            stray: 0.0,
+            prey: None,
+            area: 0.0,
             straight: false,
             procs: 0,
         };

@@ -71,6 +71,9 @@ impl World {
                     mix,
                     pierce: 0,
                     seek: false,
+                    stray: 0.0,
+                    prey: None,
+                    area: 0.0,
                     straight: false,
                     procs: 0,
                 });

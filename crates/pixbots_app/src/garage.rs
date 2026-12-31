@@ -202,7 +202,15 @@ pub struct Session {
     paths_cache: std::cell::RefCell<Option<((BodySlot, u64, usize, u64), Vec<((i32, i32), u8)>)>>,
     /// A chassis link lifted into the player's hand to be moved: (original slot, original hex, tile). Must be placed before switching tiles or returns on close.
     pub held_link: Option<(BodySlot, HexCoord, Tile)>,
+    /// Tiles lifted off the grid, latest last, so that one put back is set as it was: the haul counts only types, rarities and levels, and a
+    /// weapon set to 16x came back as a plain one that fired often and weakly (the owner, 2026-12-31).
+    lifted: Vec<Tile>,
+    /// The tile being dragged from one hex to another: it keeps everything, a Drone Bay's drone included.
+    moving: Option<Tile>,
 }
+
+/// How many lifted tiles the garage remembers.
+const LIFTED_KEPT: usize = 64;
 
 /// How the haul list is ordered on the flat screen.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -290,6 +298,8 @@ impl Session {
             show_paths: true,
             paths_cache: std::cell::RefCell::new(None),
             held_link: None,
+            lifted: Vec::new(),
+            moving: None,
         }
     }
 
@@ -633,7 +643,10 @@ impl Session {
             self.inv_sel = keep;
             return;
         }
+        self.lifted.pop();
+        self.moving = Some(tile.clone());
         self.apply(GarageAction::Place, Some(dst), haul);
+        self.moving = None;
         if self.tile_at(dst).map(|t| (&t.tile_type, t.rarity)) != Some((&tile.tile_type, tile.rarity)) {
             self.apply(GarageAction::Undo, None, haul);
             self.say("it does not fit there");
@@ -779,7 +792,7 @@ impl Session {
                     // the same key steps a tile's mode: a rack's warhead, a Mythic Chopper's split, a Mythic Actuator's ramming style
                     self.editor.set_mode(slot, h, tile.mode + 1).map(|m| match tile.tile_type.as_str() {
                         "Missile Rack" if m == 0 => "missile rack: SEEKING, the missiles steer onto the nearest enemy".to_string(),
-                        "Missile Rack" => "missile rack: AREA, the missiles fly straight and go off in a blast".to_string(),
+                        "Missile Rack" => format!("missile rack: AREA, the missiles fly straight and their blast is {:.0}% wider", pixbots_sim::tune().area_bonus[tile.rarity.min(4) as usize] * 100.0),
                         "Chopper" => format!("chopper: the mount beside it fires {} smaller shots at once", pixbots_build::shots::SPLITS[m as usize % 4]),
                         "Directional Conduit" if m == 1 => "conduit: GATHER, energy from every side goes out its exit face (R turns the exit)".to_string(),
                         "Directional Conduit" => "conduit: PIPE, energy passes straight through it".to_string(),
@@ -961,10 +974,18 @@ impl Session {
                 if self.in_drone() && item.tile_type == "Drone Bay" {
                     return self.say("no drone bay inside a drone");
                 }
-                let mut fresh = Tile::fresh(&item.tile_type, item.rarity);
-                fresh.level = item.level;
-                match self.editor.place(slot, h, fresh) {
+                let same = |t: &Tile| (t.tile_type.as_str(), t.rarity, t.level) == (item.tile_type.as_str(), item.rarity, item.level);
+                let known = self.lifted.iter().rposition(same);
+                let tile = self.moving.take().or_else(|| known.map(|i| self.lifted[i].clone())).unwrap_or_else(|| {
+                    let mut fresh = Tile::fresh(&item.tile_type, item.rarity);
+                    fresh.level = item.level;
+                    fresh
+                });
+                match self.editor.place(slot, h, tile) {
                     Ok(()) => {
+                        if let Some(i) = known {
+                            self.lifted.remove(i);
+                        }
                         haul.take(&item);
                         let n = self.view(haul).len();
                         self.inv_sel = self.inv_sel.min(n.saturating_sub(1));
@@ -994,6 +1015,12 @@ impl Session {
                         haul.give(LootTile::leveled(&tile.tile_type, tile.rarity, tile.level));
                         self.edited();
                         self.say(format!("{} back in the haul", tile.tile_type.to_lowercase()));
+                        if self.lifted.len() >= LIFTED_KEPT {
+                            self.lifted.remove(0);
+                        }
+                        // a lifted Drone Bay is remembered with a new bay's field: its own would let undo copy the drone, and none could not be opened
+                        let loadout = Tile::fresh(&tile.tile_type, tile.rarity).loadout;
+                        self.lifted.push(Tile { loadout, ..tile });
                     }
                     Err(e) => self.say(e.say()),
                 }
@@ -1229,7 +1256,12 @@ impl Session {
             if tile.tile_type == "Weapon Mount" {
                 cfg.push(format!("PATTERN {}", pixbots_sim::FirePattern::from_index(tile.pattern as usize).name()));
             } else {
-                cfg.push(format!("MISSILES {}  N FLIPS IT", if tile.mode == 0 { "SEEKING" } else { "AREA" }));
+                let r = tile.rarity.min(4) as usize;
+                cfg.push(if tile.mode == 0 {
+                    format!("MISSILES SEEKING, {:.0}% PASS CLOSE BY  N FLIPS IT", pixbots_sim::weapons::SEEK_MISS[r] * 100.0)
+                } else {
+                    format!("MISSILES AREA, BLAST {:.0}% WIDER  N FLIPS IT", pixbots_sim::tune().area_bonus[r] * 100.0)
+                });
             }
             match pixbots_build::shots::previews(&self.editor.build, &self.flow).into_iter().find(|p| p.slot == t.0 && p.coord == t.1) {
                 Some(p) => cfg.push(format!("AIM {}", crate::flat::aim_text(p.angle_degrees()))),
@@ -1238,7 +1270,7 @@ impl Session {
             let names: Vec<String> = (0..6).filter(|g| tile.groups >> g & 1 != 0).map(|g| (g + 1).to_string()).collect();
             cfg.push(format!("FIRE GROUPS {}  0 MOVES IT ON  9 SETS THE PART", names.join(" ")));
             cfg.push(match self.editor.build.part(t.0).map(|p| pixbots_build::shots::effective_charge(p, tile)) {
-                Some(c) if c > 1 => format!("CHARGE {c}X"),
+                Some(c) if c > 1 => format!("CHARGE {c}X: SAVES UP {c} SHOTS FOR ONE BIG ONE"),
                 _ if tile.tile_type == "Missile Rack" => "CHARGE OFF  C PACKS 2X, 4X, 8X OR 16X".to_string(),
                 _ => "CHARGE OFF  C NEEDS AN ACCUMULATOR".to_string(),
             });
@@ -2045,6 +2077,51 @@ mod tests {
 
     fn at(q: i32) -> Option<Target> {
         Some((BodySlot::Torso, (q, 0)))
+    }
+
+    #[test]
+    fn a_tile_moved_or_put_back_is_set_as_it_was() {
+        // the owner, 2026-12-31: a rack at 16x fired rarely and hit hard; after some tiles were moved it fired fast and weakly
+        let mut b = part_build();
+        let mut rack = Tile::fresh("Missile Rack", 0);
+        (rack.coord, rack.charge, rack.mode, rack.groups, rack.heading) = (HexCoord::new(3, 0), 16, 1, 0b101, Some(4));
+        b.parts[0].tiles.push(rack);
+        let (mut s, mut h) = (Session::new(b), Haul::default());
+        let set = |s: &Session, q: i32| s.tile_at((BodySlot::Torso, (q, 0))).map(|t| (t.charge, t.mode, t.groups, t.heading));
+        let want = Some((16, 1, 0b101, Some(4)));
+        s.move_tile(at(3).unwrap(), at(4).unwrap(), &mut h);
+        assert_eq!(set(&s, 4), want, "dragged");
+        s.apply(GarageAction::Remove, at(4), &mut h);
+        assert!(s.select(&h, "Missile Rack", 0));
+        s.apply(GarageAction::Place, at(2), &mut h);
+        assert_eq!(set(&s, 2), want, "lifted and put back");
+        // another rack from the haul is a plain one
+        h.give(LootTile::new("Missile Rack", 0));
+        assert!(s.select(&h, "Missile Rack", 0));
+        s.apply(GarageAction::Place, at(5), &mut h);
+        assert_eq!(set(&s, 5), Some((1, 0, 1, None)));
+    }
+
+    #[test]
+    fn a_dragged_drone_bay_keeps_its_drone_and_a_lifted_one_cannot_copy_it() {
+        let mut b = part_build();
+        let mut bay = Tile::fresh("Drone Bay", 0);
+        bay.coord = HexCoord::new(3, 0);
+        bay.loadout = Some(Box::new(b.parts[0].clone()));
+        b.parts[0].tiles.push(bay);
+        let (mut s, mut h) = (Session::new(b), Haul::default());
+        s.move_tile(at(3).unwrap(), at(4).unwrap(), &mut h);
+        assert!(s.tile_at(at(4).unwrap()).unwrap().loadout.is_some());
+        s.apply(GarageAction::Remove, at(4), &mut h);
+        s.apply(GarageAction::Undo, None, &mut h);
+        h.give(LootTile::new("Drone Bay", 0));
+        assert!(s.select(&h, "Drone Bay", 0));
+        s.apply(GarageAction::Place, at(2), &mut h);
+        let again = s.tile_at(at(2).unwrap()).unwrap().loadout.clone();
+        assert!(again == Tile::fresh("Drone Bay", 0).loadout, "one drone, not two: it starts with a new bay's field");
+        // the owner, 2026-12-31: "under certain circumstances it doesn't recognize drone bays to open with b"
+        s.apply(GarageAction::Drone, at(2), &mut h);
+        assert!(s.in_drone(), "and it opens");
     }
 
     #[test]

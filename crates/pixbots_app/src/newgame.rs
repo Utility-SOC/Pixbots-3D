@@ -1101,7 +1101,7 @@ mod tests {
             sp.iter().map(|p| (p.elem, p.kind)).collect::<Vec<_>>()
         );
         let specs = pixbots_build::shots::mount_specs(&siege, &pixbots_build::Chassis::standard(), &sf);
-        assert!(specs.iter().all(|m| m.kind == pixbots_sim::WeaponKind::Explosive && !m.seek), "and the sim is told so");
+        assert!(specs.iter().all(|m| m.kind == pixbots_sim::WeaponKind::Explosive && !m.seek && m.area > 0.0), "and the sim is told so, with the wide blast");
         // neither first bot starts at the shot cap: a new game is wave 1
         for b in [&hunter, &siege] {
             let f = pixbots_build::simulate_build(b);

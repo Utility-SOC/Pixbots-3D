@@ -98,6 +98,9 @@ impl World {
                             mix: [0; crate::projectile::SYNERGIES],
                             pierce: 0,
                             seek: false,
+                            stray: 0.0,
+                            prey: None,
+                            area: 0.0,
                             straight: true,
                             procs: 0,
                         });

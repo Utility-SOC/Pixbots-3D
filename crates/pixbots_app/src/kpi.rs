@@ -736,3 +736,46 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+mod missile_tests {
+    use pixbots_sim::{command, weapons, Mobility, PlayerCommand, WeaponKind, World, STANDARD_BOT_SCALE};
+
+    /// The owner, 2026-12-31: "missile seeking broke - they are flying up and shooting above enemy heads"; "they should for the most part hit the
+    /// enemy but some proportion should be close misses", more of them from lesser racks. The Hunter's own rack against real enemy bodies.
+    #[test]
+    fn seeking_missiles_mostly_hit_and_a_lesser_rack_misses_more() {
+        let chassis = pixbots_build::Chassis::standard();
+        let base = pixbots_build::load_build(concat!(env!("CARGO_MANIFEST_DIR"), "/../../config/builds/starter.json")).unwrap();
+        let hunter = crate::newgame::starting_build(&base, 0);
+        let specs = pixbots_build::shots::mount_specs(&hunter, &chassis, &pixbots_build::simulate_build(&hunter));
+        let mut gun = *specs.iter().find(|m| m.seek).unwrap();
+        assert!(gun.miss == weapons::SEEK_MISS[0], "a Common rack, and it seeks");
+        // (a bursting shell is a blast, not a hit: a plain one is easier to count and flies the same way)
+        (gun.kind, gun.interval, gun.damage) = (WeaponKind::Kinetic, 0.5, 1.0);
+        let run = |rarity: usize, role: &str| {
+            let mut w = World::new(3, 1);
+            w.set_bot_scale(STANDARD_BOT_SCALE);
+            w.set_terrain(Vec::new());
+            w.set_homing_lead(true);
+            w.set_body(0, &pixbots_build::body_spec(&hunter, &chassis));
+            w.set_mounts(0, vec![weapons::MountSpec { miss: weapons::SEEK_MISS[rarity], ..gun }]);
+            let foe = pixbots_build::body_spec(&pixbots_build::enemydesign::design_for(role, 1).unwrap(), &chassis);
+            let id = w.add_bot(1, [70.0, 0.0, -130.0], 0.0, &foe, vec![], Mobility::default(), None, 1);
+            let (mut fired, mut hits) = (0, 0);
+            for seq in 1..=2100u32 {
+                let buttons = if seq < 1800 { command::BTN_FIRE_1 } else { 0 };
+                w.tick(&[PlayerCommand { player: 0, seq, buttons, ..Default::default() }]);
+                let sn = w.snapshot();
+                fired += sn.fired.iter().filter(|f| f.owner == 0).count();
+                hits += sn.hits.iter().filter(|h| h.mech as usize == id).count().min(1);
+            }
+            (fired, hits)
+        };
+        for role in ["scout", "brute"] {
+            let ((n, common), (_, mythic)) = (run(0, role), run(4, role));
+            assert!(common * 10 >= n * 7 && common < n, "{role}: most of a Common rack's missiles hit, not all: {common} of {n}");
+            assert!(mythic > common && mythic * 10 >= n * 9, "{role}: a Mythic rack misses less: {mythic} of {n}, a Common one hit {common}");
+        }
+    }
+}

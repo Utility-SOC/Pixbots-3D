@@ -778,7 +778,10 @@ mod tests {
 }
 
 /// (id, the key it names, what it says) of the one-time control tips.
-const CONTROL_TIPS: [(&str, Option<Action>, &str); 5] = [
+const CONTROL_TIPS: [(&str, Option<Action>, &str); 8] = [
+    ("target", Some(Action::TargetNext), "LOCK THE ENEMY AT THE CROSSHAIR. AGAIN FOR THE NEXT ONE. SEEKING MISSILES GO FOR IT"),
+    ("target_near", Some(Action::TargetNear), "LOCK THE CLOSEST ENEMY. AGAIN FOR THE NEXT ONE OUT"),
+    ("target_back", Some(Action::TargetBack), "GO BACK TO THE TARGET YOU HAD BEFORE, OR TAKE THE FURTHEST ONE"),
     ("zoom", None, "ROLL THE WHEEL, OR HOLD THE MIDDLE BUTTON AND SLIDE, TO ZOOM. TAP IT TO FIRE EVERYTHING"),
     ("torso_lock", Some(Action::TorsoLock), "LOCK THE TORSO TO THE LEGS AND DRIVE LIKE A TANK"),
     ("throttle", Some(Action::ThrottleMode), "SWITCH THE THROTTLE: ENGINE POWER THAT STAYS SET, OR DIRECT"),

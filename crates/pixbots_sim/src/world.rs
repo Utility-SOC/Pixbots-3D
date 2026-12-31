@@ -38,11 +38,13 @@ mod pickups;
 mod state;
 mod table;
 mod tactics;
+mod targeting;
 mod waves;
 #[path = "world_habits.rs"]
 mod world_habits;
 #[path = "world_vehicles.rs"]
 mod world_vehicles;
+pub use targeting::Locked;
 pub use world_vehicles::{carrier_cost, wave_vehicles, RTS_COST_SQUAD};
 
 /// The owner a vehicle's shot carries instead of a bot's index: an enemy vehicle's, and a friendly one's (`World::team_of`).
@@ -731,6 +733,8 @@ pub struct World {
     mobility: Vec<Mobility>,
     /// Everything in the air or burning on the table.
     flying: firing::Flying,
+    /// The enemy the player has locked.
+    targeting: targeting::Targeting,
     fire_cd: Vec<f32>,
     weapons: Vec<WeaponSpec>,
     /// Bot 0 is flown by an AI that stands in for a person (the benches): its guns hit as a person's do.
@@ -894,6 +898,7 @@ impl World {
         Self {
             pilot_is_player: false,
             flying: firing::Flying::default(),
+            targeting: targeting::Targeting::default(),
             bosses: enemy_systems::Bosses::default(),
             table: table::TableState {
                 budget: crate::terrain::Budget::default(),
@@ -1454,6 +1459,7 @@ impl World {
             self.wing.order = self.wing.order.next(here);
         }
         self.wing.orders_prev = orders_now;
+        self.step_targeting(commands.iter().filter(|c| c.player == 0).fold(0, |b, c| b | c.buttons));
         let cloak_now = commands.iter().any(|c| c.player == 0 && c.buttons & BTN_CLOAK != 0);
         let cloak_pressed = cloak_now && !self.cloak.prev;
         self.cloak.prev = cloak_now;

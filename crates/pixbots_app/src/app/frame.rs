@@ -880,6 +880,15 @@ impl App {
         if h.held(Action::Cloak) {
             buttons |= pixbots_sim::command::BTN_CLOAK;
         }
+        if h.held(Action::TargetNext) {
+            buttons |= pixbots_sim::command::BTN_TARGET;
+        }
+        if h.held(Action::TargetNear) {
+            buttons |= pixbots_sim::command::BTN_TARGET_NEAR;
+        }
+        if h.held(Action::TargetBack) {
+            buttons |= pixbots_sim::command::BTN_TARGET_BACK;
+        }
         if h.held(Action::Smoke) {
             buttons |= pixbots_sim::command::BTN_SMOKE;
         }

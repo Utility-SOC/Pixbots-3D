@@ -421,6 +421,8 @@ pub struct FeelView {
     pub bob: f32,
     /// The death screen: what hurt the player most, while its bot is down.
     pub down: Option<Vec<(String, f32)>>,
+    /// The enemy the player has locked, and what it is called.
+    pub target: Option<(pixbots_sim::Locked, String)>,
 }
 
 #[derive(Clone, Copy)]
@@ -1901,7 +1903,11 @@ impl Renderer {
             down: self.feel.borrow().down.clone(),
             powers: hud_view::powers(snap, &self.hint_keys.borrow()),
             chips: hud_view::chips(snap, &self.hint_keys.borrow()),
-            minimap: hud_view::minimap(snap, m, matches!(view_mode, View::Strategic { .. })),
+            minimap: hud_view::minimap(snap, m, matches!(view_mode, View::Strategic { .. })).map(|mut map| {
+                map.target = self.feel.borrow().target.as_ref().map(|(t, _)| [t.pos[0], t.pos[2]]);
+                map
+            }),
+            target: self.feel.borrow().target.as_ref().map(|(t, name)| hud_view::target(t, name, m, &vp_draw, (w, h))),
             extract: hud_view::extraction(snap, m, &vp, (w, h)),
             capture: hud_view::capture(snap, m),
             menu: self.menu.borrow().clone(),
@@ -1940,6 +1946,10 @@ impl Renderer {
         frame.inset = frame.inset.map(|r| [r[0] / s, r[1] / s, r[2] / s, r[3] / s]);
         for n in frame.numbers.iter_mut() {
             n.0 = down(n.0);
+        }
+        if let Some(t) = frame.target.as_mut() {
+            t.at = down(t.at);
+            t.half /= s;
         }
         for a in frame.hurt.iter_mut() {
             a.0 = down(a.0);

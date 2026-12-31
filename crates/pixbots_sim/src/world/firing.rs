@@ -33,6 +33,13 @@ impl Default for Flying {
     }
 }
 
+/// The height a homing shot steers for: the middle of the body as it stands (it differs from maker to maker, and sinks when the legs go). A bot
+/// with no cubes to measure uses `HOMING_HEIGHT`.
+pub(super) fn aim_height(m: &MechState) -> f32 {
+    let mid = if m.aim_y > 0.0 { m.aim_y } else { HOMING_HEIGHT };
+    m.pos[1] + (mid * m.s() - m.drop).max(1.0)
+}
+
 impl World {
     /// Enemies take cover and peek (`cover_command`).
     /// Homing shots lead their target (on in the game).
@@ -283,6 +290,9 @@ impl World {
                         mix: [0; crate::projectile::SYNERGIES],
                         pierce: 0,
                         seek: false,
+                        stray: 0.0,
+                        prey: None,
+                        area: 0.0,
                         straight: false,
                         procs: 0,
                     });
@@ -326,7 +336,18 @@ impl World {
                     let kind_speed = WeaponKind::from_index(sh.kind as usize).stats().speed;
                     let flown = (WeaponKind::from_index(sh.kind as usize).stats().ttl / (1.0 + crate::flight::PIERCE_SPEED * fs.pierce) - sh.ttl).max(0.0);
                     let clear = fs.kinetic <= 0.2 || flown >= 0.08;
-                    let to_target = if fs.homes() && clear { self.homing_vector(&sh, &fs) } else { None };
+                    if sh.seek && !sh.prey.is_some_and(|p| self.prey_stands(sh.owner as usize, p)) {
+                        // it has no target yet, or that one is gone: the next one ahead of it
+                        sh.prey = self.pick_prey(sh.owner as usize, sh.pos, sh.vel);
+                        self.flying.shots[k].prey = sh.prey;
+                    }
+                    let prey = if fs.homes() && clear { self.homing_prey(&sh, &fs) } else { None };
+                    if prey.is_some_and(|p| p.1) {
+                        // a close miss: from here it flies straight on, and does not come round again
+                        (sh.seek, sh.straight) = (false, true);
+                        (self.flying.shots[k].seek, self.flying.shots[k].straight) = (false, true);
+                    }
+                    let to_target = prey.map(|p| p.0);
                     sh.vel = crate::flight::steer(sh.vel, to_target, &fs, kind_speed, DT);
                     self.flying.shots[k].vel = sh.vel;
                     push = crate::flight::push(sh.vel, &fs, flown);
@@ -345,7 +366,7 @@ impl World {
             };
             if vshare >= tune().vortex_flight_min {
                 let energy_scale = if sh.dmg > 200.0 { (sh.dmg / 200.0).dpowf(0.25).clamp(1.0, 6.0) } else { 1.0 };
-                let radius = (WeaponKind::Vortex.stats().radius * (0.5 + 0.5 * vshare) * energy_scale)
+                let radius = (WeaponKind::Vortex.stats().radius * (0.5 + 0.5 * vshare) * energy_scale * (1.0 + sh.area))
                     .min(self.table.layout.half_extents()[0].max(self.table.layout.half_extents()[1]));
                 self.vortex_pull(sh.owner as usize, p1, radius, tune().vortex_flight_pull * vshare * energy_scale);
             }
@@ -399,7 +420,7 @@ impl World {
                 let base = if sh.dmg > 0.0 { sh.dmg } else { self.weapons.get(sh.owner as usize).map_or(SHOT_DAMAGE, |w| w.damage) };
                 self.drone_struck(di, base * self.rule_mult(sh.owner as usize), lerp(t));
                 if kind != WeaponKind::Kinetic {
-                    self.shot_lands(sh.owner as usize, kind, lerp(t), None, sh.dmg, sh.elem);
+                    self.shot_lands(sh.owner as usize, kind, lerp(t), None, sh.dmg, sh.elem, 1.0 + sh.area);
                 }
                 self.flying.shots.swap_remove(k);
                 continue;
@@ -415,7 +436,7 @@ impl World {
                     self.bank_nuke(sh.owner as usize, dmg, at);
                     self.vehicle_struck(vi, dmg, at);
                 } else {
-                    self.shot_lands(sh.owner as usize, kind, at, None, sh.dmg, sh.elem);
+                    self.shot_lands(sh.owner as usize, kind, at, None, sh.dmg, sh.elem, 1.0 + sh.area);
                 }
                 self.flying.shots.swap_remove(k);
                 continue;
@@ -424,7 +445,7 @@ impl World {
             match (body_hit, env_t) {
                 (Some((j, ci, t)), e) if e.is_none_or(|et| t <= et) => {
                     self.events.chain_hit.clear();
-                    self.shot_lands(sh.owner as usize, kind, lerp(t), Some((j, ci)), sh.dmg, sh.elem);
+                    self.shot_lands(sh.owner as usize, kind, lerp(t), Some((j, ci)), sh.dmg, sh.elem, 1.0 + sh.area);
                     // what a Resonator handed this shot (2026-12-17): each element leaves its status too, at half strength (G's 0.5 proc), a
                     // lightning one also chains on from the bot it hit, and a vortex one drags every bot the shot reached, once, to the impact
                     if sh.procs != 0 && self.statuses.enabled && sh.dmg > 0.0 {
@@ -445,8 +466,10 @@ impl World {
                         }
                     }
                 }
-                (_, Some(et)) => self.shot_lands(sh.owner as usize, kind, lerp(et), None, sh.dmg, sh.elem),
-                _ if self.flying.shots[k].ttl <= 0.0 && kind != WeaponKind::Kinetic => self.shot_lands(sh.owner as usize, kind, p1, None, sh.dmg, sh.elem), // spent in the air: still goes off
+                (_, Some(et)) => self.shot_lands(sh.owner as usize, kind, lerp(et), None, sh.dmg, sh.elem, 1.0 + sh.area),
+                _ if self.flying.shots[k].ttl <= 0.0 && kind != WeaponKind::Kinetic => {
+                    self.shot_lands(sh.owner as usize, kind, p1, None, sh.dmg, sh.elem, 1.0 + sh.area)
+                } // spent in the air: still goes off
                 _ => consumed = false,
             }
             if consumed && hit_a_body && sh.pierce > 0 && self.flying.shots[k].ttl > 0.0 {
@@ -517,18 +540,39 @@ impl World {
     }
 
     /// Where a homing shot is steering: the vector from it to the nearest living enemy bot within reach (the furthest, for a kinetic and vampiric mix).
+    #[cfg(test)]
     pub(super) fn homing_vector(&self, sh: &Shot, fs: &crate::flight::Shares) -> Option<[f32; 3]> {
+        self.homing_prey(sh, fs).map(|p| p.0)
+    }
+
+    /// `homing_vector`, and whether a missile that is to miss is so close to its target now that it stops steering and flies past.
+    fn homing_prey(&self, sh: &Shot, fs: &crate::flight::Shares) -> Option<([f32; 3], bool)> {
+        if sh.seek {
+            return self.homing_onto(sh, fs, sh.prey);
+        }
+        // a homing shot that is no missile goes for the player's lock if that is in its reach, else for whatever is nearest to it
+        self.missile_lock(sh.owner as usize).and_then(|p| self.homing_onto(sh, fs, Some(p))).or_else(|| self.homing_onto(sh, fs, None))
+    }
+
+    /// `homing_prey`, for one enemy alone or (`only` is None) the nearest.
+    fn homing_onto(&self, sh: &Shot, fs: &crate::flight::Shares, only: Option<crate::projectile::Prey>) -> Option<([f32; 3], bool)> {
+        use crate::projectile::Prey;
         let me = *self.mechs.get(sh.owner as usize)?;
         let team = me.team;
         let reach = if sh.seek { tune().seek_range.max(crate::flight::homing_range(fs)) } else { crate::flight::homing_range(fs) };
+        // a missile sent after a locked enemy goes however far that is
+        let reach = if sh.seek && only.is_some() && only == self.missile_lock(sh.owner as usize) { f32::MAX } else { reach };
         let far = fs.hunts_far();
-        let mut best: Option<(f32, [f32; 3])> = None;
+        let mut best: Option<(f32, [f32; 3], f32)> = None; // (how far, the way there, the target's radius)
         let shot_speed = (sh.vel[0] * sh.vel[0] + sh.vel[1] * sh.vel[1] + sh.vel[2] * sh.vel[2]).sqrt().max(1.0);
-        for m in &self.mechs {
+        for (j, m) in self.mechs.iter().enumerate() {
+            if only.is_some_and(|p| p != Prey::Bot(j as u16)) {
+                continue;
+            }
             if m.dead || m.team == team || crate::ai::unseen_by(m, &me) {
                 continue; // a guided shot sees no more than the bot that fired it
             }
-            let mut d = [m.pos[0] - sh.pos[0], m.pos[1] + HOMING_HEIGHT * m.s() - m.drop - sh.pos[1], m.pos[2] - sh.pos[2]];
+            let mut d = [m.pos[0] - sh.pos[0], aim_height(m) - sh.pos[1], m.pos[2] - sh.pos[2]];
             let dist = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
             if dist > reach {
                 continue;
@@ -539,13 +583,16 @@ impl World {
                 d[0] += m.vel[0] * t;
                 d[2] += m.vel[1] * t;
             }
-            if best.is_none_or(|(b, _)| if far { dist > b } else { dist < b }) {
-                best = Some((dist, d));
+            if best.is_none_or(|(b, ..)| if far { dist > b } else { dist < b }) {
+                best = Some((dist, d, m.radius()));
             }
         }
         // vehicles are prey too (2026-11-27, the user): a seeking missile never locks onto a stealthy one, a vampiric shot chases them all
         let spot = sh.owner == 0 && self.gadgets.spec.uplink;
         for v in self.vehicles.iter().filter(|v| v.active() && v.team != team && !(sh.seek && v.stealthy())) {
+            if only.is_some_and(|p| p != Prey::Vehicle(v.id)) {
+                continue;
+            }
             // a Spotter Uplink steers the player's homing shots onto the nearest weak spot
             let aim_at = if spot {
                 v.weak_points()
@@ -565,11 +612,21 @@ impl World {
             if dist > reach {
                 continue;
             }
-            if best.is_none_or(|(b, _)| if far { dist > b } else { dist < b }) {
-                best = Some((dist, d));
+            if best.is_none_or(|(b, ..)| if far { dist > b } else { dist < b }) {
+                best = Some((dist, d, v.kind.stats().radius));
             }
         }
-        let mut aim = best.map(|b| b.1)?;
+        let (_, mut aim, size) = best?;
+        let mut past = false;
+        if sh.stray != 0.0 {
+            // a missile's own error: it steers beside the middle of its target, not above it
+            let flat = aim[0].dhypot(aim[2]);
+            past = sh.stray.abs() >= crate::weapons::STRAY_MISS && flat < size * (sh.stray.abs() + 2.0);
+            if flat > 1e-3 {
+                let off = sh.stray * size / flat;
+                (aim[0], aim[2]) = (aim[0] - aim[2] * off, aim[2] + aim[0] * off);
+            }
+        }
         if sh.seek {
             // a target behind or beside the missile: climb first, leaning a little toward it, and only turn once pointing mostly up, so the turn
             // always goes over the top. Blending straight from the launch heading to the target cancels the sideways parts and leaves whatever
@@ -582,18 +639,27 @@ impl World {
                 // only near the bot that fired it: further out a missile homes as usual (above its target it would otherwise keep climbing)
                 let home = self.mechs.get(sh.owner as usize).map_or(f32::MAX, |m| (m.pos[0] - sh.pos[0]).dhypot(m.pos[2] - sh.pos[2]));
                 if home < SEEK_CLEAR && cos3 < SEEK_OVER_COS && up < SEEK_OVER_UP {
-                    return Some([aim[0] * 0.6, al, aim[2] * 0.6]);
+                    return Some(([aim[0] * 0.6, al, aim[2] * 0.6], past));
                 }
             }
             // a missile that has to turn round climbs while it does (the further round, the higher), so it comes back over the top of the bot
-            // that fired it instead of through it, then dives onto the target once it faces it
+            // that fired it instead of through it, then dives onto the target once it faces it. Anywhere else it goes straight for the target.
+            let near_home = self.mechs.get(sh.owner as usize).is_some_and(|m| (m.pos[0] - sh.pos[0]).dhypot(m.pos[2] - sh.pos[2]) < SEEK_CLEAR);
             let (vh, dh) = ((sh.vel[0] * sh.vel[0] + sh.vel[2] * sh.vel[2]).sqrt(), (aim[0] * aim[0] + aim[2] * aim[2]).sqrt());
-            if vh > 1e-3 && dh > 1e-3 {
+            if near_home && vh > 1e-3 && dh > 1e-3 {
                 let cos = (sh.vel[0] * aim[0] + sh.vel[2] * aim[2]) / (vh * dh);
                 aim[1] += tune().seek_loft * (1.0 - cos) * 0.5 * (dh / 120.0).min(1.0);
             }
         }
-        Some(aim)
+        Some((aim, past))
+    }
+
+    /// A seeking missile's own error (`Shot::stray`): a share `miss` of them pass close by, the rest land somewhere on the body.
+    pub(super) fn roll_stray(&mut self, miss: f32) -> f32 {
+        use crate::weapons::{STRAY_HIT, STRAY_MISS};
+        let r = self.rng.stream("seek_stray");
+        let (goes_wide, side, k) = (r.next_f32() < miss, if r.next_f32() < 0.5 { -1.0 } else { 1.0 }, r.next_f32());
+        side * if goes_wide { STRAY_MISS + 0.8 * k } else { STRAY_HIT * k }
     }
 
     /// A packet-driven bot's volley: every weapon mount throws the shot its packet makes, each on its own interval. Every shot a person fires carries the same
@@ -786,6 +852,8 @@ impl World {
                     ttl = crate::flight::launch_ttl(st.ttl, &fs);
                     pierce = pierce.max(crate::flight::pierce_passes(&fs));
                 }
+                let seek = mount.seek && mount.pattern != FirePattern::Radial;
+                let stray = if seek && mount.miss > 0.0 { self.roll_stray(mount.miss) } else { 0.0 };
                 self.flying.shots.push(Shot {
                     pos,
                     vel: [dd[0] / len * speed, dd[1] / len * speed, dd[2] / len * speed],
@@ -796,8 +864,11 @@ impl World {
                     elem: mount.elem,
                     mix: mount.mix,
                     pierce,
-                    seek: mount.seek && mount.pattern != FirePattern::Radial,
-                    straight: mount.pattern == FirePattern::Radial,
+                    seek,
+                    stray,
+                    prey: if seek { self.pick_prey(i, m.eye, aim) } else { None },
+                    area: mount.area,
+                    straight: mount.straight || mount.pattern == FirePattern::Radial,
                     procs: mount.procs,
                 });
             }
@@ -1037,7 +1108,8 @@ impl World {
 
     /// A projectile arrives (on a bot's cube, on the environment, or spent in the air). `dmg` is the damage the shot carries (0 = the classic
     /// weapon's own number) and `elem` its element (packet shots; the classic weapons count as kinetic, vortex and explosion).
-    pub(super) fn shot_lands(&mut self, owner: usize, kind: WeaponKind, pos: [f32; 3], on: Option<(usize, usize)>, dmg: f32, elem: u8) {
+    /// `size`: how wide it goes off (1.0 as usual).
+    pub(super) fn shot_lands(&mut self, owner: usize, kind: WeaponKind, pos: [f32; 3], on: Option<(usize, usize)>, dmg: f32, elem: u8, size: f32) {
         let style = if dmg > 0.0 { elem } else { classic_style(kind) };
         if dmg > 0.0 && elem == crate::status::FIRE && !self.table.ground.slicks.is_empty() {
             self.table.ground.ignite_near([pos[0], pos[2]]);
@@ -1073,10 +1145,17 @@ impl World {
                 None => self.events.impacts.push(pos),
             },
             WeaponKind::Vortex => {
-                self.flying.fields.push(Field { pos, radius: kind.stats().radius, ttl: tune().vortex_life, life: tune().vortex_life, owner: owner as u8, dmg });
+                self.flying.fields.push(Field {
+                    pos,
+                    radius: kind.stats().radius * size,
+                    ttl: tune().vortex_life,
+                    life: tune().vortex_life,
+                    owner: owner as u8,
+                    dmg,
+                });
                 self.events.impacts.push(pos);
             }
-            WeaponKind::Explosive | WeaponKind::Nuclear => self.explode(owner, kind, pos, dmg, style),
+            WeaponKind::Explosive | WeaponKind::Nuclear => self.explode_sized(owner, kind, pos, dmg, style, size),
         }
     }
 }

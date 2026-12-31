@@ -328,6 +328,12 @@ impl World {
         if self.unstick.enabled && self.unstick.ticks > 0 {
             h.u32(self.unstick.ticks); // the net's count is state while it is running (nothing is folded in when it is off or idle)
         }
+        if let Some(p) = self.targeting.lock {
+            hash_prey(&mut h, p); // a lock steers the player's homing shots
+        }
+        if let Some(p) = self.targeting.last {
+            hash_prey(&mut h, p); // and the one before it can be taken again
+        }
         h.u32(self.flying.shots.len() as u32);
         for sh in &self.flying.shots {
             for c in sh.pos {
@@ -344,6 +350,15 @@ impl World {
             }
             if sh.straight {
                 h.u32(0x57A1);
+            }
+            if sh.stray != 0.0 {
+                h.f32(sh.stray);
+            }
+            if sh.area != 0.0 {
+                h.f32(sh.area);
+            }
+            if let Some(p) = sh.prey {
+                hash_prey(&mut h, p);
             }
             if crate::flight::shares(&sh.mix).any() {
                 // the mix steers the shot now, so it is state (a classic or plain shot folds in nothing extra)
@@ -398,5 +413,12 @@ impl World {
             h.u64(st);
         }
         h.finish()
+    }
+}
+
+fn hash_prey(h: &mut StateHasher, p: crate::projectile::Prey) {
+    match p {
+        crate::projectile::Prey::Bot(j) => h.u32(0x10_0000 + j as u32),
+        crate::projectile::Prey::Vehicle(id) => h.u32(0x20_0000 + id),
     }
 }

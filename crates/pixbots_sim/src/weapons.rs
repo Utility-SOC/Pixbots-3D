@@ -211,6 +211,12 @@ pub struct MountSpec {
     pub groups: u8,
     /// A seeking missile: the shot steers onto the nearest enemy within `tune().seek_range`.
     pub seek: bool,
+    /// The share of its seeking missiles that go past the target, close by (`SEEK_MISS` by the rack's rarity); 0 for every other weapon.
+    pub miss: f32,
+    /// How much wider its shots go off (an AREA rack: `tune().area_bonus` by its rarity); 0 for every other weapon.
+    pub area: f32,
+    /// Its shots never steer, whatever they are made of (an AREA rack).
+    pub straight: bool,
     /// A three-hex weapon (G's capital tiles): 0 an ordinary mount, `SPECIAL_LANCE` a Lance Mount's beam, `SPECIAL_ORBIT` an Orbiting Array's orbs.
     pub special: u8,
     /// One shot goes out as this many smaller ones, the same total (a Mythic Chopper beside the mount); 1 is off.
@@ -261,6 +267,18 @@ impl Default for Gadgets {
         }
     }
 }
+
+/// An AREA rack's missiles do not seek; their blast (a shell's, a nuke's, a vortex's field and pull) reaches this much further (the owner,
+/// 2026-12-31: "should receive a bonus to the aoe of whatever warhead/energy packets they are charged with").
+/// By the rack's rarity ("there should be a bigger bonus for aoe size based on the rarity of the missile launcher").
+pub const AREA_BONUS: [f32; 5] = [0.5, 0.7, 0.9, 1.2, 1.5];
+
+/// The share of a SEEKING Missile Rack's missiles that are close misses, by the rack's rarity (the owner, 2026-12-31: "lower quality missiles have more
+/// +/-, they should for the most part hit the enemy but some proportion should be close misses").
+pub const SEEK_MISS: [f32; 5] = [0.25, 0.20, 0.15, 0.10, 0.05];
+/// A missile that steers at least this many target radii beside the middle of its target is a miss; a hit stays within `STRAY_HIT` of it.
+pub const STRAY_MISS: f32 = 2.4;
+pub const STRAY_HIT: f32 = 0.5;
 
 pub const SPECIAL_LANCE: u8 = 1;
 pub const SPECIAL_ORBIT: u8 = 2;
@@ -367,6 +385,7 @@ pub struct Tuning {
     pub seek_range: f32,
     pub seek_turn_share: f32,
     pub seek_loft: f32,
+    pub area_bonus: [f32; 5],
     pub weak_shot: f32,
     pub player_shot: f32,
     pub vortex_life: f32,
@@ -390,6 +409,7 @@ impl Default for Tuning {
             seek_range: SEEK_RANGE,
             seek_turn_share: SEEK_TURN_SHARE,
             seek_loft: SEEK_LOFT,
+            area_bonus: AREA_BONUS,
             weak_shot: WEAK_SHOT,
             player_shot: PLAYER_SHOT,
             vortex_life: VORTEX_LIFE,

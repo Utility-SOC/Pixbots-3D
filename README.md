@@ -207,7 +207,11 @@ All rebindable in Settings (Esc).
 | Right click | Zoom |
 | Shift | Jumpjets |
 | X | Brake |
-| T | Torso lock |
+| V | Lock the enemy at the crosshair, again for the next one (seeking missiles go for it) |
+| T | Lock the closest enemy, again for the next one out |
+| R | Back to the previous target (none: the furthest) |
+| J | Torso lock |
+| L | Throttle mode: engine power that stays set, or direct |
 | Z | Heal pulse |
 | B | Cloak |
 | Ctrl | Drop smoke |

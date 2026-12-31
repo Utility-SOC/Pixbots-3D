@@ -47,7 +47,7 @@ pub use drone::{Drone, DroneKind, DroneShot};
 pub use game::{curve_enemies, curve_floor, enemies_in_wave, Difficulty, Director, EnemyTemplate, GameView, Phase, TableRule, MAX_ENEMIES};
 pub use loot::{ComponentDrop, Drop as LootDrop, LootState, LootTile};
 pub use map::{MapLayout, TableRect};
-pub use projectile::{ray_distance, Pillar, Shot, MAX_WEAPON_RANGE, SYNERGIES};
+pub use projectile::{ray_distance, Pillar, Prey, Shot, MAX_WEAPON_RANGE, SYNERGIES};
 pub use replay::ReplayLog;
 pub use rng::SimRng;
 pub use terrain::Budget as TerrainBudget;
@@ -59,4 +59,4 @@ pub use world::{
     promote_cost, scrap_value, upgrade_cost, BodyHit, DetachedCube, EnemySys, GameSystems, Haul, HeatSpec, JumpjetSpec, Modifiers, Pickup, PowerScaling,
     MAX_TILE_LEVEL,
 };
-pub use world::{Fired, MechState, Mobility, RtsPilot, Snapshot, WeaponSpec, World, MAX_SPEED, STANDARD_BOT_SCALE, TICK_HZ};
+pub use world::{Fired, Locked, MechState, Mobility, RtsPilot, Snapshot, WeaponSpec, World, MAX_SPEED, STANDARD_BOT_SCALE, TICK_HZ};

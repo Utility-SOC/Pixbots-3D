@@ -59,6 +59,26 @@ impl App {
         }
     }
 
+    /// What the locked enemy is called on the screen.
+    fn target_name(&self, t: &pixbots_sim::Locked) -> String {
+        use pixbots_sim::vehicle::VehicleKind as V;
+        match t.vehicle {
+            Some(V::Tank) => "TANK".into(),
+            Some(V::Helicopter) => "GUNSHIP".into(),
+            Some(V::Bomber) => "BOMBER".into(),
+            Some(V::Frigate) => "FRIGATE".into(),
+            Some(V::Destroyer) => "DESTROYER".into(),
+            Some(V::Cruiser) => "CRUISER".into(),
+            Some(V::Battleship) => "BATTLESHIP".into(),
+            Some(V::Carrier) => "CARRIER".into(),
+            None => {
+                let n = (t.kind as usize).wrapping_sub(1);
+                let name = self.foes.roster.builds.get(n).map(|b| b.name.clone()).filter(|s| !s.is_empty());
+                name.or_else(|| enemies::NAMES.get(n).map(|s| s.to_string())).unwrap_or_else(|| "ENEMY BOT".into()).to_uppercase()
+            }
+        }
+    }
+
     /// What the hits felt like this frame.
     pub(super) fn feel_view(&self) -> renderer::FeelView {
         renderer::FeelView {
@@ -79,6 +99,7 @@ impl App {
             tally: self.juice.tally.as_ref().map(|t| ("HOW IT WENT".to_string(), t.lines())),
             reveal: self.juice.tally.as_ref().map_or(Vec::new(), |t| t.shown_cards()),
             bob: self.juice.bob(),
+            target: self.world.locked().map(|t| (t, self.target_name(&t))),
             down: self.link.last_snap.as_ref().filter(|s| s.mechs.first().is_some_and(|m| m.dead)).map(|_| self.juice.hurt_report()).filter(|r| !r.is_empty()),
             boss: self.juice.boss.as_ref().map(|b| {
                 let card = if b.age < 0.3 {

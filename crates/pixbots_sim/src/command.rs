@@ -38,6 +38,11 @@ pub const BTN_SHOP_3: u32 = 1 << 21;
 pub const BTN_SHOP_4: u32 = 1 << 22;
 pub const BTN_SHOP_5: u32 = 1 << 23;
 pub const BTN_SHOP_6: u32 = 1 << 24;
+/// Lock the enemy nearest the crosshair, then the next (`world/targeting.rs`).
+pub const BTN_TARGET: u32 = 1 << 25;
+/// Lock the enemy closest to the bot, then the next one out; and go back to the one locked before (none: the furthest).
+pub const BTN_TARGET_NEAR: u32 = 1 << 26;
+pub const BTN_TARGET_BACK: u32 = 1 << 27;
 
 /// `throttle`, `strafe`, `leg_turn` are -127..=127 (full deflection). `torso_turn` is the aim yaw change this tick in
 /// 1/1000 radian units (so a mouse delta is quantised before it ever reaches the sim).

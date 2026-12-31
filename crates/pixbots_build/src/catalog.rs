@@ -196,7 +196,7 @@ pub fn starter_siege() -> Vec<Part> {
         .into_iter()
         .filter_map(|slot| arm(slot, 6, 0, &[amp(), amp(), boom()], None))
         .map(|mut part| {
-            // the gun is a Missile Rack set to AREA: its shell flies straight and goes off in a blast
+            // the gun is a Missile Rack set to AREA: its shell flies straight and goes off in a wide blast
             if let Some(t) = part.tiles.iter_mut().find(|t| t.tile_type == "Weapon Mount") {
                 let mut rack = tile("Missile Rack", t.rarity);
                 rack.coord = t.coord;

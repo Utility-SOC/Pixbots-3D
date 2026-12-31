@@ -139,8 +139,10 @@ pub struct ShotPreview {
     pub charge: u16,
     /// Its fire groups, a bit each.
     pub groups: u8,
-    /// A Missile Rack, and its warhead mode (0 seeking, 1 area). `seek` is what the sim is told.
+    /// A Missile Rack, its rarity (the better, the fewer close misses) and its warhead mode (0 seeking, 1 area: it flies straight
+    /// and its blast is wider). `seek` is what the sim is told.
     pub rack: bool,
+    pub rarity: u8,
     pub mode: u8,
     pub seek: bool,
     /// A three-hex weapon: `pixbots_sim::weapons::SPECIAL_LANCE` or `SPECIAL_ORBIT` (0 for a mount or rack).
@@ -353,7 +355,7 @@ fn preview_for(build: &Build, o: &Output) -> Option<(ShotPreview, f32)> {
     // a Chopper beside a mount (G's Reverse Accumulator) shaves its charge time: 15% a Chopper, by its power, never past 60%
     let interval = if special == 0 { interval * (1.0 - chopper_discount(part, tile)).max(0.4) } else { interval };
     let mut kind = if is_nuclear(&o.syn) { WeaponKind::Nuclear } else { kind_for(elem, damage) };
-    // an AREA rack throws a shell that goes off in a blast whatever it is made of; a SEEKING one keeps its own kind and steers
+    // an AREA rack throws a shell that goes off in a blast whatever it is made of; a SEEKING one keeps its own kind. It steers; an AREA one flies straight and goes off wider (the owner, 2026-12-31)
     if rack && tile.mode == 1 && kind == WeaponKind::Kinetic {
         kind = WeaponKind::Explosive;
     }
@@ -375,6 +377,7 @@ fn preview_for(build: &Build, o: &Output) -> Option<(ShotPreview, f32)> {
             charge,
             groups: tile.groups.max(1),
             rack,
+            rarity: tile.rarity,
             mode: tile.mode,
             seek: rack && tile.mode == 0,
             special,
@@ -424,6 +427,9 @@ pub fn mount_specs_with_slots(build: &Build, chassis: &Chassis, flow: &BuildFlow
                 pattern: pixbots_sim::FirePattern::from_index(p.pattern as usize),
                 groups: p.groups,
                 seek: p.seek,
+                straight: p.rack && !p.seek,
+                area: if p.rack && !p.seek { pixbots_sim::tune().area_bonus[p.rarity.min(4) as usize] } else { 0.0 },
+                miss: if p.seek { pixbots_sim::weapons::SEEK_MISS[p.rarity.min(4) as usize] } else { 0.0 },
                 special: p.special,
                 split: p.split,
                 procs: p.procs,
@@ -805,10 +811,13 @@ mod charge_tests {
         let spec = |b: &Build| mount_specs(b, &chassis, &flow::simulate_build(b));
         let (s, a) = (spec(&seeking), spec(&area));
         assert_eq!((s.len(), a.len()), (1, 1), "the rack fires");
-        assert!(s[0].seek && !a[0].seek, "only a SEEKING rack steers");
+        assert!(s[0].seek && !s[0].straight && !a[0].seek && a[0].straight, "only a SEEKING rack steers");
+        assert_eq!((s[0].area, a[0].area), (0.0, pixbots_sim::tune().area_bonus[1]), "an AREA rack goes off wider instead (the owner, 2026-12-31)");
+        assert_eq!(s[0].miss, pixbots_sim::weapons::SEEK_MISS[1], "and its rarity says how many are close misses");
         assert_eq!(s[0].kind, WeaponKind::Kinetic, "seeking keeps the shot's own kind");
         assert_eq!(a[0].kind, WeaponKind::Explosive, "an area rack throws a shell that goes off in a blast");
         assert!((s[0].damage - a[0].damage).abs() < 1e-3, "the same damage budget either way");
+        assert!(pixbots_sim::tune().area_bonus.windows(2).all(|w| w[1] > w[0]), "and wider the rarer it is");
         // a plain mount is never seeking
         let m = rig(None, 0);
         assert!(!mount_specs(&m, &chassis, &flow::simulate_build(&m))[0].seek);

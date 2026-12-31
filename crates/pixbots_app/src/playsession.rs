@@ -12,7 +12,7 @@
 //!   - `attack` with `"target":ID`: walk at and shoot that enemy with the AI's aiming (straight at it: no route round cover)
 //!   - `move_to` with `"x":X,"z":Z`: walk there without shooting
 //!   - `manual` with any of `throttle`, `strafe`, `turn` (-127..127), `aim_turn`, `aim_pitch` (milliradians a tick, -50..50) and the buttons
-//!     `fire1`, `fire2`, `fire3`, `jump`, `brake`, `heal`, `cloak`, `smoke` (true or false)
+//!     `fire1`, `fire2`, `fire3`, `jump`, `brake`, `heal`, `cloak`, `smoke`, `target`, `target_near`, `target_back` (true or false)
 //! - `{"op":"state"}`: the state without stepping
 //!
 //! Distances and bearings here are only reported, never fed back into the sim, so the platform maths is fine (the commands come from the
@@ -154,6 +154,9 @@ impl Session {
             ("heal", BTN_HEAL),
             ("cloak", BTN_CLOAK),
             ("smoke", BTN_SMOKE),
+            ("target", BTN_TARGET),
+            ("target_near", BTN_TARGET_NEAR),
+            ("target_back", BTN_TARGET_BACK),
         ] {
             if flag(k) {
                 buttons |= b;

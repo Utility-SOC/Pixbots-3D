@@ -59,9 +59,15 @@ pub enum Action {
     DebugMakerNext,
     DebugSlotPrev,
     DebugSlotNext,
+    /// Lock the enemy nearest the crosshair, then the next: the marker stays on it and the seeking missiles go for it.
+    TargetNext,
+    /// Lock the enemy closest to the bot, then the next one out.
+    TargetNear,
+    /// Back to the enemy locked before; the furthest one when there is none.
+    TargetBack,
 }
 
-pub const ALL_ACTIONS: [Action; 53] = [
+pub const ALL_ACTIONS: [Action; 56] = [
     Action::Forward,
     Action::Back,
     Action::StrafeLeft,
@@ -115,6 +121,9 @@ pub const ALL_ACTIONS: [Action; 53] = [
     Action::DebugMakerNext,
     Action::DebugSlotPrev,
     Action::DebugSlotNext,
+    Action::TargetNext,
+    Action::TargetNear,
+    Action::TargetBack,
 ];
 
 impl Action {
@@ -136,6 +145,9 @@ impl Action {
             Action::CameraNext => "Next camera",
             Action::ToggleGarage => "Garage / drive view",
             Action::FreeCam => "Free camera (mouse orbits, torso stops)",
+            Action::TargetNext => "Lock the enemy at the crosshair / the next one (seeking missiles go for it)",
+            Action::TargetNear => "Lock the closest enemy / the next one out",
+            Action::TargetBack => "Lock the previous target again (none: the furthest enemy)",
             Action::TorsoLock => "Torso lock (A/D turn, Q/E strafe)",
             Action::SensDown => "Mouse sensitivity down",
             Action::SensUp => "Mouse sensitivity up",
@@ -203,13 +215,13 @@ impl Default for Bindings {
                 (Action::CameraNext, KeyCode::KeyK),
                 (Action::ToggleGarage, KeyCode::Tab),
                 (Action::FreeCam, KeyCode::F1),
-                (Action::TorsoLock, KeyCode::KeyT),
+                (Action::TorsoLock, KeyCode::KeyJ),
                 (Action::SensDown, KeyCode::Minus),
                 (Action::SensUp, KeyCode::Equal),
                 (Action::CycleBlockStyle, KeyCode::KeyM),
                 (Action::ToggleHud, KeyCode::KeyH),
                 (Action::HudColor, KeyCode::KeyC),
-                (Action::ThrottleMode, KeyCode::KeyR),
+                (Action::ThrottleMode, KeyCode::KeyL),
                 (Action::MouseCapture, KeyCode::F2),
                 (Action::Confirm, KeyCode::Enter),
                 (Action::HealPulse, KeyCode::KeyZ),
@@ -239,6 +251,9 @@ impl Default for Bindings {
                 (Action::DebugMakerNext, KeyCode::PageDown),
                 (Action::DebugSlotPrev, KeyCode::Home),
                 (Action::DebugSlotNext, KeyCode::End),
+                (Action::TargetNext, KeyCode::KeyV),
+                (Action::TargetNear, KeyCode::KeyT),
+                (Action::TargetBack, KeyCode::KeyR),
             ],
         }
     }
@@ -396,13 +411,35 @@ impl Bindings {
         self.keys.iter().map(|(a, k)| format!("{a:?}={k:?}\n")).collect()
     }
 
-    /// Read a saved table over this one: unknown actions, unknown keys and keys already taken by another action are skipped, so a damaged file
-    /// cannot leave the game without its controls.
+    /// Read a saved table over this one: unknown actions, unknown keys and keys that stay with another action are skipped, so a damaged file
+    /// cannot leave the game without its controls. The lines count together: two actions that swapped keys both get theirs.
+    /// A file from before T and R chose targets (2026-12-31) still has torso lock and throttle mode there by default: those two lines are passed over.
     pub fn apply_text(&mut self, text: &str) {
+        let before_targets = !text.lines().any(|l| l.starts_with("TargetNear="));
+        let mut wanted: Vec<(Action, KeyCode)> = Vec::new();
         for line in text.lines() {
+            if before_targets && matches!(line.trim(), "TorsoLock=KeyT" | "ThrottleMode=KeyR") {
+                continue;
+            }
             let Some((a, k)) = line.split_once('=') else { continue };
             let (Some(action), Some(key)) = (ALL_ACTIONS.iter().copied().find(|x| format!("{x:?}") == a.trim()), key_from_name(k.trim())) else { continue };
-            let _ = self.bind(action, key);
+            if !wanted.iter().any(|(x, y)| *x == action || *y == key) {
+                wanted.push((action, key));
+            }
+        }
+        // a key whose holder keeps it is not free; dropping a line can make another holder keep its key, so until nothing changes
+        loop {
+            let moves: Vec<Action> = wanted.iter().map(|(a, _)| *a).collect();
+            wanted.retain(|(_, k)| self.action_for(*k).is_none_or(|holder| moves.contains(&holder)));
+            if wanted.len() == moves.len() {
+                break;
+            }
+        }
+        for (action, key) in wanted {
+            match self.keys.iter_mut().find(|(a, _)| *a == action) {
+                Some(slot) => slot.1 = key,
+                None => self.keys.push((action, key)),
+            }
         }
     }
 }
@@ -451,11 +488,25 @@ mod tests {
     fn an_older_key_file_does_not_bring_the_free_cursor_back_but_a_chosen_key_is_kept() {
         let mut b = Bindings::default();
         b.apply_text("AimMode=KeyV\nForward=KeyW\n");
-        assert_eq!(b.action_for(KeyCode::KeyV), None);
-        b.bind(Action::FreeCursor, KeyCode::KeyV).unwrap();
+        assert_eq!(b.action_for(KeyCode::KeyV), Some(Action::TargetNext), "V locks a target now");
+        b.bind(Action::FreeCursor, KeyCode::KeyP).unwrap();
         let mut c = Bindings::default();
         c.apply_text(&b.encode());
-        assert_eq!(c.key_for(Action::FreeCursor), Some(KeyCode::KeyV));
+        assert_eq!(c.key_for(Action::FreeCursor), Some(KeyCode::KeyP));
+    }
+
+    #[test]
+    fn an_older_key_file_gives_t_and_r_to_the_targets_but_a_later_choice_is_kept() {
+        let mut b = Bindings::default();
+        b.apply_text("TorsoLock=KeyT\nThrottleMode=KeyR\nCloak=KeyI\n");
+        let keys = [Action::TargetNear, Action::TargetBack, Action::TorsoLock, Action::ThrottleMode, Action::Cloak].map(|a| b.key_for(a).unwrap());
+        assert_eq!(keys, [KeyCode::KeyT, KeyCode::KeyR, KeyCode::KeyJ, KeyCode::KeyL, KeyCode::KeyI]);
+        // the player swaps them back: that is saved and read as it is
+        b.swap(Action::TargetNear, Action::TorsoLock);
+        let mut c = Bindings::default();
+        c.apply_text(&b.encode());
+        assert_eq!(c.key_for(Action::TorsoLock), Some(KeyCode::KeyT));
+        assert_eq!(c.key_for(Action::TargetNear), Some(KeyCode::KeyJ));
     }
 
     #[test]
@@ -468,8 +519,8 @@ mod tests {
     #[test]
     fn rebinding_works_and_swap_exchanges_keys() {
         let mut b = Bindings::default();
-        assert_eq!(b.bind(Action::Jumpjet, KeyCode::KeyL), Ok(()));
-        assert_eq!(b.action_for(KeyCode::KeyL), Some(Action::Jumpjet));
+        assert_eq!(b.bind(Action::Jumpjet, KeyCode::KeyP), Ok(()));
+        assert_eq!(b.action_for(KeyCode::KeyP), Some(Action::Jumpjet));
         b.swap(Action::Forward, Action::Back);
         assert_eq!(b.key_for(Action::Forward), Some(KeyCode::KeyS));
         assert_eq!(b.key_for(Action::Back), Some(KeyCode::KeyW));

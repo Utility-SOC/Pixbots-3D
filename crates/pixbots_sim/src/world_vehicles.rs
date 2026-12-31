@@ -858,6 +858,9 @@ impl World {
                 mix: shot_mix,
                 pierce: 0,
                 seek: false,
+                stray: 0.0,
+                prey: None,
+                area: 0.0,
                 straight: true,
                 procs: 0,
             };
@@ -1194,7 +1197,7 @@ impl World {
             let (d, at) = (self.powers.nuke_bank, self.powers.nuke_at);
             self.powers.nuke_bank = 0.0;
             self.powers.nuke_cd = NUKE_EVERY;
-            self.explode_nuclear(0, at, d, NUCLEAR_STYLE);
+            self.explode_nuclear(0, at, d, NUCLEAR_STYLE, 1.0);
         }
         if self.mechs[0].dead {
             return;
@@ -1565,6 +1568,9 @@ mod tests {
             mix: [0; crate::projectile::SYNERGIES],
             pierce: 0,
             seek: false,
+            stray: 0.0,
+            prey: None,
+            area: 0.0,
             straight: true,
             procs: 0,
         });
@@ -1813,6 +1819,9 @@ mod tests {
             mix: [0; crate::projectile::SYNERGIES],
             pierce: 0,
             seek: false,
+            stray: 0.0,
+            prey: None,
+            area: 0.0,
             straight: true,
             procs: 0,
         });

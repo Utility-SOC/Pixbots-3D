@@ -102,6 +102,21 @@ pub struct ExtractHud {
     pub arrow: Option<([f32; 2], f32, f32, bool)>,
 }
 
+/// The locked enemy: brackets round it with its name, distance and health, or an arrow at the screen's edge toward it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct TargetHud {
+    /// Where it is (or the arrow), and half the size of the brackets, in pixels.
+    pub at: [f32; 2],
+    pub half: f32,
+    /// The direction the arrow points (radians, 0 = right), None while the enemy is on the screen.
+    pub arrow: Option<f32>,
+    pub name: String,
+    pub dist: f32,
+    pub left: f32,
+    /// Seeking missiles can hold it (not a stealthy vehicle).
+    pub missiles: bool,
+}
+
 /// The shop board during a tournament: the three brackets as columns of names still in (the mark: 0 plain, 1 the player's next opponent, 2 the player), those who
 /// are out, the last round's results and a line of what Enter does.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -126,6 +141,8 @@ pub struct Minimap {
     pub friends: Vec<[f32; 2]>,
     /// Capture rings: centre x, z, radius, colour, progress.
     pub zones: Vec<([f32; 2], f32, [f32; 3], f32)>,
+    /// The enemy the player has locked.
+    pub target: Option<[f32; 2]>,
     /// The extraction marker, once it is up.
     pub marker: Option<[f32; 2]>,
     /// Ground vents: position, lava (else geyser), and whether it is warning or erupting.
@@ -385,6 +402,7 @@ pub struct HudFrame {
     /// The minimap, while fighting.
     pub minimap: Option<Minimap>,
     pub extract: Option<ExtractHud>,
+    pub target: Option<TargetHud>,
     /// The player is standing in a capture ring: (label, colour, progress 0..1).
     pub capture: Option<(String, [f32; 3], f32)>,
     /// The War Room, drawn over everything else in the garage.
@@ -512,6 +530,7 @@ pub fn paint(w: f32, h: f32, f: &HudFrame) -> Canvas {
         fight::run_status,
         fight::minimap,
         fight::extraction,
+        fight::target,
         fight::fuel_gauge,
         fight::engine_gauge,
         messages::franks_note,
@@ -582,6 +601,7 @@ mod tests {
             gauge: Some((0.8, 0.6)),
             boss: Some(("THE LANDLORD".into(), 0.5, 0.7, 1.0)),
             minimap: Some(Minimap { half: [100.0, 100.0], enemies: vec![[10.0, 20.0]], ..Default::default() }),
+            target: Some(TargetHud { at: [640.0, 30.0], half: 900.0, name: "GUNSHIP".into(), dist: 80.0, left: 0.5, ..Default::default() }),
             fire_groups: vec![("GROUP 1".into(), true), ("PULSE CANNON".into(), false)],
             subtitle: Some("(A CAT, FAR TOO CLOSE)".into()),
             ..Default::default()

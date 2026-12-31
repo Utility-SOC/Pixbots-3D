@@ -888,6 +888,9 @@ fn shots_stop_at_the_table_wall_and_bots_cannot_leave_even_by_jumping() {
         mix: [0; crate::projectile::SYNERGIES],
         pierce: 0,
         seek: false,
+        stray: 0.0,
+        prey: None,
+        area: 0.0,
         straight: false,
         procs: 0,
     });
@@ -908,6 +911,9 @@ fn shots_stop_at_the_table_wall_and_bots_cannot_leave_even_by_jumping() {
         mix: [0; crate::projectile::SYNERGIES],
         pierce: 0,
         seek: false,
+        stray: 0.0,
+        prey: None,
+        area: 0.0,
         straight: false,
         procs: 0,
     });
@@ -1254,7 +1260,7 @@ fn a_fire_shot_leaves_a_burn_that_keeps_hurting_and_a_bolt_stops_the_bot() {
         let mut seq = 0;
         press_confirm(&mut w, &mut seq);
         let at = [w.mechs[1].pos[0], 8.0, w.mechs[1].pos[2]];
-        w.shot_lands(0, WeaponKind::Kinetic, at, Some((1, 0)), 120.0, crate::status::FIRE);
+        w.shot_lands(0, WeaponKind::Kinetic, at, Some((1, 0)), 120.0, crate::status::FIRE, 1.0);
         let first = w.mechs[1].integrity;
         for _ in 0..120 {
             seq += 1;
@@ -1271,7 +1277,7 @@ fn a_fire_shot_leaves_a_burn_that_keeps_hurting_and_a_bolt_stops_the_bot() {
     w.set_status_enabled(true);
     let mut seq = 0;
     press_confirm(&mut w, &mut seq);
-    w.shot_lands(0, WeaponKind::Kinetic, [0.0, 8.0, 0.0], Some((1, 0)), 50.0, crate::status::LIGHTNING);
+    w.shot_lands(0, WeaponKind::Kinetic, [0.0, 8.0, 0.0], Some((1, 0)), 50.0, crate::status::LIGHTNING, 1.0);
     assert_eq!(w.statuses.of[1].speed_mult(), 0.0, "a bolt locks the bot for an instant");
 }
 
@@ -1315,10 +1321,10 @@ fn a_shield_soaks_hits_first_then_refills_after_a_quiet_spell() {
     let full = w.shield.left;
     assert!(full > 0.0, "a pool the size of half the body");
     let hp = |w: &World| w.bodies[0].as_ref().unwrap().integrity();
-    w.shot_lands(1, WeaponKind::Kinetic, [0.0, 8.0, 0.0], Some((0, 0)), full * 0.5, 0);
+    w.shot_lands(1, WeaponKind::Kinetic, [0.0, 8.0, 0.0], Some((0, 0)), full * 0.5, 0, 1.0);
     assert_eq!(hp(&w), 1.0, "the shield took the hit");
     assert!((w.shield.left - full * 0.5).abs() < 1e-3);
-    w.shot_lands(1, WeaponKind::Kinetic, [0.0, 8.0, 0.0], Some((0, 0)), full, 0);
+    w.shot_lands(1, WeaponKind::Kinetic, [0.0, 8.0, 0.0], Some((0, 0)), full, 0, 1.0);
     assert!(w.shield.left == 0.0 && hp(&w) < 1.0, "what the shield could not hold got through");
     for m in w.mechs.iter_mut().skip(1) {
         m.dead = true; // a quiet spell: nobody is shooting
@@ -1372,7 +1378,7 @@ fn an_enemy_shield_soaks_damage_before_the_body_and_refills() {
     assert!(max > 0.0, "the pool is a share of its hit points");
     let hp0 = w.bodies[e].as_ref().unwrap().max_hp();
     let pos = w.mechs()[e].pos;
-    w.shot_lands(0, WeaponKind::Kinetic, [pos[0], 8.0, pos[2]], Some((e, 0)), max * 0.5, 0);
+    w.shot_lands(0, WeaponKind::Kinetic, [pos[0], 8.0, pos[2]], Some((e, 0)), max * 0.5, 0, 1.0);
     assert!(w.esys[e].shield < max * 0.6, "the shield took it: {} of {max}", w.esys[e].shield);
     assert!((w.bodies[e].as_ref().unwrap().integrity() - 1.0).abs() < 1e-6, "the body is untouched");
     let _ = hp0;
@@ -1390,7 +1396,7 @@ fn a_heavy_bolt_carries_on_past_the_cube_it_breaks() {
     let one = w.bodies[e].as_ref().unwrap().cube_hp(0);
     let max = w.bodies[e].as_ref().unwrap().max_hp();
     let pos = w.mechs()[e].pos;
-    w.shot_lands(0, WeaponKind::Kinetic, [pos[0], 8.0, pos[2]], Some((e, 0)), one * 3.0, 0);
+    w.shot_lands(0, WeaponKind::Kinetic, [pos[0], 8.0, pos[2]], Some((e, 0)), one * 3.0, 0, 1.0);
     let dealt: f32 = w.events.dealt.iter().map(|d| d.1).sum();
     assert!(dealt > one * 2.0 && dealt <= one * 3.0 + 1.0, "{dealt} of {} into cubes of {one} (bot {max})", one * 3.0);
 }
@@ -1399,7 +1405,7 @@ fn a_heavy_bolt_carries_on_past_the_cube_it_breaks() {
 fn an_enemy_healer_mends_its_allies_in_reach() {
     let (mut w, e) = world_with_enemy(|t| t.heal = Some((0.5, 1.0, 400.0)));
     let pos = w.mechs()[e].pos;
-    w.shot_lands(0, WeaponKind::Kinetic, [pos[0], 8.0, pos[2]], Some((e, 0)), 1.0e9, 0);
+    w.shot_lands(0, WeaponKind::Kinetic, [pos[0], 8.0, pos[2]], Some((e, 0)), 1.0e9, 0, 1.0);
     let hurt = w.bodies[e].as_ref().unwrap().integrity();
     if hurt > 0.0 && !w.mechs()[e].dead {
         for _ in 0..90 {
@@ -1545,6 +1551,9 @@ fn gun(damage: f32) -> MountSpec {
         pattern: FirePattern::Normal,
         groups: 1,
         seek: false,
+        miss: 0.0,
+        straight: false,
+        area: 0.0,
         special: 0,
         split: 1,
         procs: 0,
@@ -1750,6 +1759,9 @@ fn an_autopilot_fights_a_wave_with_no_commands() {
             pattern: FirePattern::Normal,
             groups: 1,
             seek: false,
+            miss: 0.0,
+            straight: false,
+            area: 0.0,
             special: 0,
             split: 1,
             procs: 0,
@@ -1809,7 +1821,7 @@ fn an_enemy_with_a_cloak_hides_in_the_open_and_shows_when_hit_or_close() {
     let d1 = (w.mechs[j].pos[0] - w.mechs[0].pos[0]).dhypot(w.mechs[j].pos[2] - w.mechs[0].pos[2]);
     assert!(d1 < d0 - 1.0 || w.mechs[j].stealth == 0.0, "a cloaked bot closes in ({d0} to {d1})");
     let h = w.state_hash();
-    w.shot_lands(0, WeaponKind::Kinetic, [0.0, 8.0, -120.0], Some((j, 0)), 1.0, 1);
+    w.shot_lands(0, WeaponKind::Kinetic, [0.0, 8.0, -120.0], Some((j, 0)), 1.0, 1, 1.0);
     assert!(w.mechs[j].stealth == 0.0 && !w.ecloak[j].on, "a hit reveals it");
     assert_ne!(h, w.state_hash());
     // closing to within detection range drops it too
@@ -1836,7 +1848,7 @@ fn a_cloak_hides_the_bot_until_it_is_hit_then_opens_an_ambush_window_and_recharg
     tick(&mut w, 0);
     let plain = w.rule_mult(0);
     assert!(w.cloak.charge < 4.0, "it drains while on");
-    w.shot_lands(1, WeaponKind::Kinetic, [0.0, 8.0, 0.0], Some((0, 0)), 1.0, 0);
+    w.shot_lands(1, WeaponKind::Kinetic, [0.0, 8.0, 0.0], Some((0, 0)), 1.0, 0, 1.0);
     assert!(!w.cloak.on && w.mechs[0].stealth == 0.0, "a hit breaks it");
     assert!((w.rule_mult(0) - plain * AMBUSH_MULT).abs() < 1e-4, "and the next shots hit 2.5x");
     for _ in 0..AMBUSH_TICKS + 1 {
@@ -1905,7 +1917,7 @@ fn a_fire_shot_lights_an_oil_slick_and_a_shell_goes_off_when_walked_beside() {
     let p = w.mechs[0].pos;
     let hp = |w: &World| w.bodies[0].as_ref().unwrap().integrity();
     w.table.ground.slicks = vec![Slick { pos: [p[0], p[2]], burning: 0.0, cooldown: 0.0, tick: 0.0 }];
-    w.shot_lands(0, WeaponKind::Kinetic, [p[0] + 10.0, 8.0, p[2]], None, 50.0, crate::status::FIRE);
+    w.shot_lands(0, WeaponKind::Kinetic, [p[0] + 10.0, 8.0, p[2]], None, 50.0, crate::status::FIRE, 1.0);
     assert!(w.table.ground.slicks[0].burning > 0.0, "the fire shot lit it");
     let before = hp(&w);
     for _ in 0..90 {
@@ -2528,6 +2540,9 @@ fn the_new_tiles_ram_bank_decoy_shoot_down_pull_and_spot() {
         mix: [0; crate::projectile::SYNERGIES],
         pierce: 0,
         seek: false,
+        stray: 0.0,
+        prey: None,
+        area: 0.0,
         straight: true,
         procs: 0,
     });
@@ -2626,6 +2641,9 @@ fn lost_limbs_stay_lost_and_a_disarmed_bot_shoves() {
         pattern: FirePattern::Normal,
         groups: 1,
         seek: false,
+        miss: 0.0,
+        straight: false,
+        area: 0.0,
         special: 0,
         split: 1,
         procs: 0,
@@ -3149,6 +3167,9 @@ fn mount(damage: f32, kind: WeaponKind, elem: u8, angle: f32) -> MountSpec {
         pattern: crate::weapons::FirePattern::Normal,
         groups: 1,
         seek: false,
+        miss: 0.0,
+        straight: false,
+        area: 0.0,
         special: 0,
         split: 1,
         procs: 0,
@@ -3484,6 +3505,9 @@ fn a_lance_beam_runs_through_every_bot_in_its_line_and_orbs_circle_and_strike() 
         mix: [0; crate::projectile::SYNERGIES],
         pierce: 0,
         seek: false,
+        stray: 0.0,
+        prey: None,
+        area: 0.0,
         straight: true,
         procs: 0,
     });
@@ -3529,6 +3553,9 @@ fn seekers_lock_onto_vehicles_but_not_stealthy_ones_which_vampiric_shots_and_lig
         mix: [0; crate::projectile::SYNERGIES],
         pierce: 0,
         seek,
+        stray: 0.0,
+        prey: None,
+        area: 0.0,
         straight: false,
         procs: 0,
     };
@@ -3552,6 +3579,74 @@ fn seekers_lock_onto_vehicles_but_not_stealthy_ones_which_vampiric_shots_and_lig
         assert!(w.homing_vector(&shot(false, near), &vampiric).is_some(), "{kind:?}: a vampiric shot chases it");
         let aim = [at[0] - near[0], at[1] - near[1], at[2] - near[2]];
         assert!(w.lightning_lock(0, near, aim).is_some(), "{kind:?}: lightning bends onto it");
+    }
+}
+
+#[test]
+fn an_area_racks_missile_flies_straight_and_goes_off_wider_whatever_it_carries() {
+    // the owner, 2026-12-31: "area missiles still should not seek but should receive a bonus to the aoe of whatever warhead/energy packets they are
+    // charged with"
+    let run = |kind: WeaponKind, area: f32| {
+        let (mut w, _) = flight_world((9, 0), 0.0, &[[30.0, 0.0, -100.0]]);
+        let mut m = mount(400.0, kind, 9, 0.0);
+        m.mix[9] = 255; // all vampiric: an ordinary gun's shot would curl onto the bot beside its path
+        (m.area, m.straight, m.interval) = (area, area > 0.0, 100.0);
+        w.set_mounts(0, vec![m]);
+        let (mut wide, mut size) = (0.0f32, 0.0f32);
+        for s in 1..=60 * 9u32 {
+            w.tick(&[fire_cmd(s, s < 4)]);
+            let sn = w.snapshot();
+            wide = sn.shots.iter().filter(|x| x.owner == 0).fold(wide, |a, x| a.max(x.pos[0].abs()));
+            size = sn.blasts.iter().map(|b| b.radius).chain(sn.fields.iter().map(|f| f.radius)).fold(size, f32::max);
+        }
+        (wide, size)
+    };
+    for kind in [WeaponKind::Explosive, WeaponKind::Vortex, WeaponKind::Nuclear] {
+        let ((_, plain), (wide, wider)) = (run(kind, 0.0), run(kind, 0.5));
+        assert!(plain > 0.0 && (wider / plain - 1.5).abs() < 0.01, "{kind:?}: {plain} m, an area rack's {wider} m");
+        assert!(wide < 3.0, "{kind:?}: it flies straight, {wide} m to the side");
+    }
+}
+
+#[test]
+fn seeking_missiles_mostly_hit_a_vehicle_on_the_move() {
+    use crate::vehicle::VehicleKind;
+    // the owner, 2026-12-31: missiles go straight to the enemy bot "or vehicle", most of them hit and some pass close by
+    for kind in [VehicleKind::Tank, VehicleKind::Helicopter] {
+        let mut w = World::new(5, 1);
+        w.set_terrain(Vec::new());
+        w.set_homing_lead(true);
+        w.set_bot_scale(STANDARD_BOT_SCALE);
+        let v = w.spawn_vehicle(kind, 1, [40.0, -110.0], 0.0);
+        (w.vehicles[v].wait, w.vehicles[v].hp, w.vehicles[v].max_hp) = (0.0, 1e9, 1e9);
+        let (mut fired, mut hits, mut hp) = (0, 0, w.vehicles[v].hp);
+        for t in 0..60 * 50u32 {
+            if t % 60 == 0 && t < 60 * 40 {
+                fired += 1;
+                let (me, stray) = (w.mechs()[0].pos, w.roll_stray(crate::weapons::SEEK_MISS[0]));
+                w.flying.shots.push(Shot {
+                    pos: [me[0], me[1] + 8.0, me[2]],
+                    vel: [0.0, 0.0, -210.0],
+                    ttl: 3.0,
+                    owner: 0,
+                    kind: 0,
+                    dmg: 5000.0,
+                    elem: 7,
+                    mix: [0; crate::projectile::SYNERGIES],
+                    pierce: 0,
+                    seek: true,
+                    stray,
+                    prey: None,
+                    area: 0.0,
+                    straight: false,
+                    procs: 0,
+                });
+            }
+            w.tick(&[]);
+            hits += (w.vehicles[v].hp < hp) as u32;
+            hp = w.vehicles[v].hp;
+        }
+        assert!(hits * 10 >= fired * 6 && hits < fired, "{kind:?}: most missiles hit it, not all: {hits} of {fired}");
     }
 }
 
@@ -3620,6 +3715,9 @@ fn a_seeking_missile_fired_backwards_climbs_over_the_bot_instead_of_passing_unde
             mix: [0; crate::projectile::SYNERGIES],
             pierce: 0,
             seek: true,
+            stray: 0.0,
+            prey: None,
+            area: 0.0,
             straight: false,
             procs: 0,
         });
@@ -3656,6 +3754,9 @@ fn seekers_fired_back_or_sideways_with_a_downward_pitch_go_over_the_top_never_in
             mix: [0; crate::projectile::SYNERGIES],
             pierce: 0,
             seek: true,
+            stray: 0.0,
+            prey: None,
+            area: 0.0,
             straight: false,
             procs: 0,
         });
@@ -3781,6 +3882,9 @@ fn a_vortex_shot_in_flight_drags_a_bot_it_passes_toward_it_and_a_plain_shot_does
             mix,
             pierce: 0,
             seek: false,
+            stray: 0.0,
+            prey: None,
+            area: 0.0,
             straight: false,
             procs: 0,
         });
@@ -3861,6 +3965,9 @@ fn leaving_a_wave_by_the_exit_or_losing_a_match_stands_the_enemies_down_so_nothi
         mix: [0; crate::projectile::SYNERGIES],
         pierce: 0,
         seek: false,
+        stray: 0.0,
+        prey: None,
+        area: 0.0,
         straight: false,
         procs: 0,
     });
@@ -3905,6 +4012,9 @@ fn homing_targets_dropped_torso_when_legs_destroyed() {
         mix: [0, 0, 0, 0, 0, 0, 0, 0, 0, 255, 0],
         pierce: 0,
         seek: true,
+        stray: 0.0,
+        prey: None,
+        area: 0.0,
         straight: false,
         procs: 0,
     };
@@ -4159,7 +4269,7 @@ fn the_packets_entry_face_turns_the_shot_and_shells_and_orbs_carry_their_energy(
     assert!((radius(0.0) - WeaponKind::Explosive.stats().radius).abs() < 1e-3, "no packet, the classic burst");
     // a vortex orb's pulses carry the packet's damage
     let mut w = World::new(2, 1);
-    w.shot_lands(0, WeaponKind::Vortex, [50.0, 0.0, 50.0], None, 90.0, 4);
+    w.shot_lands(0, WeaponKind::Vortex, [50.0, 0.0, 50.0], None, 90.0, 4, 1.0);
     assert_eq!(w.flying.fields[0].dmg, 90.0);
 }
 
@@ -4540,6 +4650,9 @@ fn drones_shoot_the_nearest_enemy_a_chinook_mends_and_the_layer_changes_nothing_
         mix: [0; crate::projectile::SYNERGIES],
         pierce: 0,
         seek: false,
+        stray: 0.0,
+        prey: None,
+        area: 0.0,
         straight: false,
         procs: 0,
     });
@@ -4634,4 +4747,129 @@ fn a_bot_with_no_gun_left_walks_up_to_its_target() {
         w.smart_command(ids[0], &AiParams { preferred_range: 90.0, ..AiParams::default() }).throttle
     };
     assert_eq!((close(true), close(false)), (0, 127), "armed it holds its range, disarmed it closes in");
+}
+
+/// Two enemy bots, one ahead and one off to the right, and a gunship; the bot's eye looks straight ahead.
+fn target_table() -> (World, Vec<usize>, u32) {
+    let (mut w, ids) = flight_world((7, 255), 0.0, &[[0.0, 0.0, -160.0], [90.0, 0.0, -120.0]]);
+    let v = w.spawn_vehicle(crate::vehicle::VehicleKind::Helicopter, 1, [-60.0, -60.0], 0.0);
+    (w.vehicles[v].wait, w.vehicles[v].hp, w.vehicles[v].max_hp) = (0.0, 1e9, 1e9);
+    let id = w.vehicles[v].id;
+    (w, ids, id)
+}
+
+fn press_target(w: &mut World) {
+    press_key(w, crate::command::BTN_TARGET);
+}
+
+fn press_key(w: &mut World, key: u32) {
+    let cmd = |buttons| PlayerCommand { buttons, ..Default::default() };
+    w.tick(&[cmd(key)]);
+    w.tick(&[cmd(0)]);
+}
+
+#[test]
+fn the_target_key_takes_the_enemy_at_the_crosshair_then_steps_through_the_rest() {
+    use crate::projectile::Prey;
+    let (mut w, ids, heli) = target_table();
+    assert_eq!(w.locked(), None);
+    press_target(&mut w);
+    assert_eq!(w.locked().unwrap().prey, Prey::Bot(ids[0] as u16), "the one straight ahead first");
+    let mut seen = vec![w.locked().unwrap().prey];
+    for _ in 0..2 {
+        press_target(&mut w);
+        seen.push(w.locked().unwrap().prey);
+    }
+    assert!(seen.contains(&Prey::Bot(ids[1] as u16)) && seen.contains(&Prey::Vehicle(heli)), "each once: {seen:?}");
+    press_target(&mut w);
+    assert_eq!(w.locked().unwrap().prey, seen[0], "and round again");
+    // it is lost with the enemy
+    w.mechs[ids[0]].dead = true;
+    w.tick(&[]);
+    assert_eq!(w.locked(), None);
+}
+
+#[test]
+fn one_key_locks_the_closest_and_steps_outward_and_one_goes_back() {
+    use crate::command::{BTN_TARGET_BACK, BTN_TARGET_NEAR};
+    // the owner, 2026-12-31: "t targeting nearest and r targeting previous targeted/furthest"
+    let order = |w: &World| {
+        let me = w.mechs[0].pos;
+        let bots = w.mechs.iter().enumerate().skip(1).filter(|(_, m)| !m.dead).map(|(j, m)| (crate::projectile::Prey::Bot(j as u16), m.pos));
+        let all = bots.chain(w.vehicles.iter().map(|v| (crate::projectile::Prey::Vehicle(v.id), v.pos)));
+        let mut v: Vec<_> = all.map(|(p, at)| ((at[0] - me[0]).powi(2) + (at[2] - me[2]).powi(2), p)).collect();
+        v.sort_by(|a, b| a.0.total_cmp(&b.0));
+        v.into_iter().map(|(_, p)| p).collect::<Vec<_>>()
+    };
+    let (mut w, ..) = target_table();
+    let out = order(&w);
+    assert_eq!(out.len(), 3);
+    let press = |w: &mut World, key| {
+        press_key(w, key);
+        w.locked().unwrap().prey
+    };
+    assert_eq!([(); 4].map(|_| press(&mut w, BTN_TARGET_NEAR)), [out[0], out[1], out[2], out[0]], "outward, then round again");
+    assert_eq!([(); 3].map(|_| press(&mut w, BTN_TARGET_BACK)), [out[2], out[0], out[2]], "to and fro between the last two");
+    assert_eq!(press(&mut w, BTN_TARGET_NEAR), out[0], "a new round starts with the closest");
+    // nothing was locked before: the furthest
+    let (mut w, ..) = target_table();
+    assert_eq!(press(&mut w, BTN_TARGET_BACK), out[2]);
+}
+
+#[test]
+fn a_lock_is_part_of_the_state_only_while_there_is_one() {
+    let (mut a, ..) = target_table();
+    let (mut b, ..) = target_table();
+    a.tick(&[]);
+    b.tick(&[]);
+    assert_eq!(a.state_hash(), b.state_hash());
+    press_target(&mut a);
+    b.tick(&[]);
+    b.tick(&[]);
+    assert_ne!(a.state_hash(), b.state_hash());
+}
+
+#[test]
+fn a_missile_stays_with_its_target_and_the_lock_says_which() {
+    use crate::projectile::Prey;
+    // the owner, 2026-12-31: "targeting is still wonky with vehicles", "so I can tell my seekers who to seek"
+    let fly = |presses: usize| {
+        let (mut w, ids, heli) = target_table();
+        let mut m = mount(400.0, WeaponKind::Kinetic, 7, 0.0);
+        m.seek = true;
+        w.set_mounts(0, vec![m]);
+        for _ in 0..presses {
+            press_target(&mut w);
+        }
+        let want = w.locked().map_or(Prey::Bot(ids[0] as u16), |t| t.prey);
+        let mut chased = Vec::new();
+        for t in 0..150 {
+            let buttons = if t < 40 { crate::command::BTN_FIRE_1 } else { 0 };
+            w.tick(&[PlayerCommand { buttons, ..Default::default() }]);
+            chased.extend(w.flying.shots.iter().filter(|s| s.owner == 0 && s.seek).filter_map(|s| s.prey));
+        }
+        assert!(!chased.is_empty(), "it fired");
+        assert!(chased.iter().all(|p| *p == want), "{presses} presses: every missile went for {want:?}, all the way");
+        let hurt = match want {
+            Prey::Bot(j) => w.body(j as usize).unwrap().integrity() < 1.0,
+            Prey::Vehicle(_) => w.vehicles.iter().any(|v| v.id == heli && v.hp < v.max_hp),
+        };
+        assert!(hurt, "{presses} presses: and hit it");
+        want
+    };
+    // no lock: the bot at the crosshair, though the gunship is nearer to the missile
+    let first = fly(0);
+    let all = [fly(1), fly(2), fly(3)];
+    assert_eq!(first, all[0]);
+    assert!(all.iter().any(|p| matches!(p, Prey::Vehicle(_))) && all[1] != all[2]);
+}
+
+#[test]
+fn a_bomber_can_be_locked_to_watch_it_but_missiles_cannot_hold_it() {
+    let (mut w, _) = flight_world((7, 255), 0.0, &[]);
+    let v = w.spawn_vehicle(crate::vehicle::VehicleKind::Bomber, 1, [0.0, -100.0], 0.0);
+    w.vehicles[v].wait = 0.0;
+    press_target(&mut w);
+    let t = w.locked().expect("a bomber can be locked");
+    assert!(!t.missiles && w.missile_lock(0).is_none());
 }

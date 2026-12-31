@@ -104,11 +104,46 @@ pub(super) fn minimap(snap: &Snapshot, m: &pixbots_sim::MechState, always: bool)
                     (z.centre, z.radius, col, if enemy { 1.0 } else { z.progress })
                 })
                 .collect(),
+            target: None,
             marker: snap.extraction.and_then(|e| e.marker),
             vents: snap.vents.iter().map(|v| (v.pos, v.kind == pixbots_sim::vents::VentKind::Lava, v.phase != pixbots_sim::vents::Phase::Idle)).collect(),
         })
     } else {
         None
+    }
+}
+
+/// Where the point `p` is on the screen (pixels), or a place near the edge toward it; the direction there from the middle; and whether it is in view.
+fn way_to(vp: &Mat4, p: [f32; 3], (w, h): (f32, f32)) -> ([f32; 2], f32, bool) {
+    let c = *vp * glam::Vec4::new(p[0], p[1], p[2], 1.0);
+    // right of the eye is right on the screen, behind it too (it was mirrored: the arrow to a thing behind sent the player the long way round);
+    // what is behind points down
+    let (dx, dy) = (c.x, if c.w < 0.0 { -c.y.abs() } else { c.y });
+    let on = c.w > 0.01 && dx.abs() < c.w * 0.92 && dy.abs() < c.w * 0.85;
+    let len = dx.hypot(dy).max(1e-4);
+    let (ux, uy) = (dx / len, dy / len);
+    let at =
+        if on { [(dx / c.w * 0.5 + 0.5) * w, (1.0 - (dy / c.w * 0.5 + 0.5)) * h] } else { [w * 0.5 + ux * (w * 0.5 - 60.0), h * 0.5 - uy * (h * 0.5 - 60.0)] };
+    (at, (-uy).atan2(ux), on)
+}
+
+/// The locked enemy's marker.
+pub(super) fn target(t: &pixbots_sim::Locked, name: &str, m: &pixbots_sim::MechState, vp: &Mat4, size: (f32, f32)) -> crate::hud::TargetHud {
+    let (mut at, angle, on) = way_to(vp, t.pos, size);
+    if !on {
+        at[0] = at[0].clamp(size.0 * 0.13, size.0 * 0.87); // clear of the damage figure and the weapons list
+    }
+    // how large it looks: a point its own size above the middle, on the same screen
+    let top = *vp * glam::Vec4::new(t.pos[0], t.pos[1] + t.size, t.pos[2], 1.0);
+    let half = if top.w > 0.01 { (at[1] - (0.5 - top.y / top.w * 0.5) * size.1).abs() } else { 0.0 };
+    crate::hud::TargetHud {
+        at,
+        half,
+        arrow: (!on).then_some(angle),
+        name: name.to_string(),
+        dist: (t.pos[0] - m.pos[0]).hypot(t.pos[2] - m.pos[2]),
+        left: t.left,
+        missiles: t.missiles,
     }
 }
 
@@ -122,21 +157,8 @@ pub(super) fn extraction(snap: &Snapshot, m: &pixbots_sim::MechState, vp: &Mat4,
                 left: e.left,
                 optional: snap.game.exit_open,
                 arrow: e.marker.map(|mk| {
-                    let c = *vp * glam::Vec4::new(mk[0], 0.0, mk[1], 1.0);
-                    let (mut dx, mut dy) = (c.x, c.y);
-                    if c.w < 0.0 {
-                        dx = -dx;
-                        dy = -dy;
-                    }
-                    let on = c.w > 0.01 && dx.abs() < c.w * 0.92 && dy.abs() < c.w * 0.85;
-                    let len = dx.hypot(dy).max(1e-4);
-                    let (ux, uy) = (dx / len, dy / len);
-                    let pos_px = if on {
-                        [(dx / c.w * 0.5 + 0.5) * w, (1.0 - (dy / c.w * 0.5 + 0.5)) * h]
-                    } else {
-                        [w * 0.5 + ux * (w * 0.5 - 60.0), h * 0.5 - uy * (h * 0.5 - 60.0)]
-                    };
-                    (pos_px, (-uy).atan2(ux), (m.pos[0] - mk[0]).hypot(m.pos[2] - mk[1]), on)
+                    let (pos_px, angle, on) = way_to(vp, [mk[0], 0.0, mk[1]], (w, h));
+                    (pos_px, angle, (m.pos[0] - mk[0]).hypot(m.pos[2] - mk[1]), on)
                 }),
             })
         }
@@ -207,10 +229,24 @@ pub(super) fn banner(snap: &Snapshot, garage_open: bool, commanding: bool) -> Op
 #[cfg(test)]
 mod tests {
     use super::*;
+    use glam::Vec3;
     use pixbots_sim::Phase;
 
     fn keys() -> [String; 6] {
         ["G", "5", "N", "B", "CTRL", "Z"].map(String::from)
+    }
+
+    #[test]
+    fn the_arrow_points_the_short_way_to_a_thing_behind() {
+        // the eye at the origin looking north (-z), as the drive camera does
+        let view = glam::camera::rh::view::look_at_mat4(Vec3::ZERO, Vec3::NEG_Z, Vec3::Y);
+        let vp = glam::camera::rh::proj::opengl::perspective(1.0, 16.0 / 9.0, 1.0, 1000.0) * view;
+        let at = |x: f32, z: f32| way_to(&vp, [x, 0.0, z], (1280.0, 720.0));
+        assert!(at(0.0, -100.0).2, "straight ahead is in view");
+        for z in [-20.0, 20.0, 100.0] {
+            let ((r, _, on_r), (l, _, on_l)) = (at(90.0, z), at(-90.0, z));
+            assert!(!on_r && !on_l && r[0] > 640.0 && l[0] < 640.0, "z {z}: right {r:?} left {l:?}");
+        }
     }
 
     #[test]
