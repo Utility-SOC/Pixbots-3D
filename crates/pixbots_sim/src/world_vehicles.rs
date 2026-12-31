@@ -46,6 +46,11 @@ impl Default for CarrierCommand {
     }
 }
 
+/// The bosses before the first tournament (wave 25) call one gunship at a time, and never have more than this many in the air (the owner, 2026-12-31).
+const EARLY_BOSS_GUNSHIPS: usize = 2;
+/// They call on every this many moves, about half a minute apart (the later bosses: every second move).
+const EARLY_BOSS_CALLS_EVERY: u32 = 6;
+
 /// Hostile vehicles on the table at once, at most: a boss's squadrons stop here.
 const MAX_HOSTILE: usize = 24;
 /// Carrier RTS economy constants.
@@ -646,6 +651,11 @@ impl World {
         }
     }
 
+    /// Whether a boss calls its squadron on its move number `n` (from 1) of this fight.
+    pub(super) fn boss_calls_on(&self, n: u32) -> bool {
+        n % if self.director.wave < 25 { EARLY_BOSS_CALLS_EVERY } else { 2 } == 1
+    }
+
     /// A boss calls in a squadron: gunships at first, a wing of fighter-bombers from the first tournament, everything at once from wave 50.
     pub(super) fn boss_squadron(&mut self, at: [f32; 3]) {
         let hostile = self.vehicles.iter().filter(|v| v.alive && v.team != 0).count();
@@ -660,6 +670,10 @@ impl World {
         } else if wave >= 25 {
             (0, 3, 0)
         } else {
+            let up = self.vehicles.iter().filter(|v| v.alive && v.team != 0 && v.kind == VehicleKind::Helicopter).count();
+            if up >= EARLY_BOSS_GUNSHIPS {
+                return;
+            }
             (1, 0, 0) // an early boss calls one gunship (two killed a starter bot in seconds: 2026-11-27, every system on by default)
         };
         let mut add = Vec::new();

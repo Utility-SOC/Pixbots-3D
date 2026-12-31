@@ -67,8 +67,11 @@ pub fn boss_scale(wave: u32) -> f32 {
     (1.0 + wave as f32 / 25.0).min(7.0)
 }
 
+/// How many times tougher a boss's cubes are than an ordinary enemy's. The bosses before the first tournament start gently (the owner, 2026-12-31:
+/// "the first boss is WAY too durable"): 2.5 at wave 5 (it was 4.5), up to the later bosses' own line at wave 25.
 pub fn boss_hp(wave: u32) -> f32 {
-    4.0 + wave as f32 / 10.0
+    let w = wave as f32;
+    (1.5 + w / 5.0).min(4.0 + w / 10.0)
 }
 
 pub fn boss_for(wave: u32, seed: u32) -> Option<Build> {
@@ -134,6 +137,7 @@ mod tests {
         assert!(hexes(&big) > hexes(&small) + 40, "{} against {}", hexes(&big), hexes(&small));
         assert!(boss_scale(150) > boss_scale(25) * 2.0 && boss_scale(1000) <= 7.0);
         assert!(boss_hp(150) > boss_hp(25));
+        assert_eq!([5, 25, 50].map(boss_hp), [2.5, 6.5, 9.0], "the first boss is the gentlest; from wave 25 they are as they were");
         let chassis = crate::Chassis::standard();
         for b in [&small, &big] {
             let specs = crate::shots::mount_specs(b, &chassis, &simulate_build(b));

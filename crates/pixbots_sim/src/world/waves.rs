@@ -244,6 +244,7 @@ impl World {
         self.spawn_wave_vehicles(hp_mult);
         self.bosses.moves.clear();
         self.bosses.summoned.clear();
+        self.bosses.air = 0; // a new boss counts its own moves
         if let Some(plan) = self.waves.plan.take() {
             self.bosses.tune = plan.boss;
             self.spawn_plan(&plan, &templates, hp_mult, player_pos);

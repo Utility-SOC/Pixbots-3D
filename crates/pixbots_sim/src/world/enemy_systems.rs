@@ -74,9 +74,9 @@ impl World {
             self.waves.tel.boss_moves[mv as usize].1 += 1;
             self.bosses.moves.retain(|b| b.0 != idx);
             self.bosses.moves.push((idx, mv as u8));
-            // every other move, a boss calls in a squadron (vehicles on)
+            // on some of its moves a boss calls in a squadron (vehicles on)
             self.bosses.air += 1;
-            if self.vehicles_enabled && self.bosses.air % 2 == 1 {
+            if self.vehicles_enabled && self.boss_calls_on(self.bosses.air) {
                 self.boss_squadron(pos);
             }
             match mv {

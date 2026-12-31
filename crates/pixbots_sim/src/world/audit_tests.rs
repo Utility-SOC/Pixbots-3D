@@ -387,3 +387,38 @@ fn the_number_keys_pick_a_fire_group_that_has_a_gun_and_never_the_classic_nuke()
         assert_eq!((w.fire_state(0).0, w.mechs[0].weapon), (group, 0), "key {key}");
     }
 }
+
+#[test]
+fn an_early_boss_calls_a_gunship_every_half_minute_and_never_has_more_than_two() {
+    use crate::vehicle::VehicleKind;
+    let mut w = World::new(5, 1);
+    w.set_vehicles_enabled(true);
+    w.set_body(0, &spec());
+    let e = foe(&mut w, [0.0, 0.0, -150.0]);
+    w.bosses.active.push((e, crate::boss::BossState::new()));
+    w.director.wave = 5;
+    w.director.phase = Phase::Fighting;
+    w.waves.hold_open = true;
+    let up = |w: &World| w.vehicles.iter().filter(|v| v.alive && v.kind == VehicleKind::Helicopter).count();
+    let (mut last, mut calls) = (0, Vec::new());
+    for t in 0..180 * TICK_HZ {
+        w.mechs[0].dead = false; // the boss always has someone to fight
+        w.tick(&[]);
+        let n = up(&w);
+        assert!(n <= 2, "{n} in the air after {} s", t / TICK_HZ);
+        if n > last {
+            calls.push(t / TICK_HZ);
+        }
+        last = n;
+        if t == 100 * TICK_HZ {
+            assert_eq!(n, 2, "two, and no more though it would have called again");
+            w.vehicles.iter_mut().find(|v| v.alive).unwrap().alive = false;
+            last = 1;
+        }
+    }
+    assert_eq!(calls.len(), 3, "two, then one for the one shot down: {calls:?}");
+    assert!(calls.windows(2).all(|c| c[1] - c[0] >= 25), "well apart: {calls:?}");
+    // the later bosses call as they did
+    w.director.wave = 50;
+    assert_eq!([1, 2, 3, 4].map(|n| w.boss_calls_on(n)), [true, false, true, false]);
+}
