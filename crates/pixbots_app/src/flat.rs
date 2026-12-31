@@ -438,7 +438,7 @@ pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start
         ("SAVE", Hit::Button(GarageAction::Save), s.unsaved, false, true),
         (DRAWERS[0], Hit::Drawer(0), ui.drawer == Some(0), false, from(5)),
         (DRAWERS[3], Hit::Drawer(3), ui.drawer == Some(3), false, true),
-        ("WEAPONS", Hit::Button(GarageAction::Weapons), ui.weapons.is_some(), true, from(3)),
+        ("WEAPONS", Hit::Button(GarageAction::Weapons), ui.weapons.is_some(), true, true),
         ("TEST RANGE", Hit::Button(GarageAction::TestRange), false, false, true),
         ("PARTS", Hit::Button(GarageAction::Parts), ui.parts.is_some(), true, from(5) || !haul.parts.is_empty()),
         (DRAWERS[2], Hit::Drawer(2), ui.drawer == Some(2), false, from(5)),
@@ -1093,7 +1093,8 @@ mod tests {
         // early in a run only what has a use is on the bar
         let young = build(&s, &h, (1366.0, 699.0), [0.0, 0.0], "START WAVE 1", &Ui { locked_below: Some(1), ..Ui::default() });
         assert!(young.flat.buttons.len() < l.flat.buttons.len());
-        assert!(young.flat.buttons.iter().all(|b| b.label != "WEAPONS" && b.label != DRAWERS[0]), "not yet");
+        assert!(young.flat.buttons.iter().all(|b| b.label != DRAWERS[0]), "not yet");
+        assert!(young.flat.buttons.iter().any(|b| b.label == "WEAPONS"), "a bot has weapons to set up from the first garage on (the owner, 2026-12-31)");
         let fix = &l.flat.buttons[0];
         assert_eq!(l.at([fix.rect[0] + 3.0, fix.rect[1] + 3.0]), Some(Hit::Button(GarageAction::FixRouting)), "FIX ROUTING leads the bar");
         assert_eq!(l.at([1366.0 - COLUMN_W + 40.0, ROWS_TOP + 3.0]), Some(Hit::Row(0)));
