@@ -417,6 +417,10 @@ fn tile_popup(out: &mut Canvas, f: &HudFrame, fl: &Flat) {
     let mut back = out.batch();
     back.rect(px, py, pw, ph);
     out.fill(back, [0.03, 0.04, 0.09, 1.0]);
+    let size = crate::flat::POPUP_TITLE;
+    let mut head = out.batch();
+    head.text(px + (pw - Batch::text_width(&po.title, size)) * 0.5, py + 8.0, size, &po.title, 1.0);
+    out.fill(head, with(acc, 0.95));
     for (c, r, label, on) in &po.faces {
         let mut back = out.batch();
         back.hex(c[0], c[1], *r);

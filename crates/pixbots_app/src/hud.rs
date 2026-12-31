@@ -348,9 +348,6 @@ pub struct HudFrame {
     pub lead: f32,
     pub cockpit: bool,
     pub show_reticle: bool,
-    /// 0 = normal view, 1 = fully zoomed (right mouse button held). Not read by the HUD yet (the zoom window uses `inset`).
-    #[allow(dead_code)]
-    pub zoom: f32,
     /// Zoom window rectangle (x, y from the top, width, height) in pixels, when it is up.
     pub inset: Option<[f32; 4]>,
     pub theme: HudTheme,

@@ -199,8 +199,7 @@ pub struct PartsView {
 
 #[derive(Clone, Debug)]
 pub struct Popup {
-    /// The tile's name. Not drawn yet: the face popup has no heading (2026-12-15 clean-up note).
-    #[allow(dead_code)]
+    /// The tile's name, the panel's heading (`POPUP_HEAD` tall).
     pub title: String,
     /// (centre, radius, label, on) for E, SE, SW, W, NW, NE.
     pub faces: Vec<([f32; 2], f32, String, bool)>,
@@ -866,6 +865,10 @@ fn lay_grid(
     }
 }
 
+/// Height of the popup's heading, and the size of its letters.
+const POPUP_HEAD: f32 = 20.0;
+pub(crate) const POPUP_TITLE: f32 = 12.0;
+
 /// The settings of the picked tile: its faces round it, and a panel of buttons on the half of the screen it is not on.
 fn popup(
     s: &Session,
@@ -983,13 +986,14 @@ fn popup(
     }
     let pick_w = picker.iter().map(|(b, _)| b.rect[0] + b.rect[2]).fold(0.0f32, f32::max);
     let pick_h = picker.iter().map(|(b, _)| b.rect[1] + b.rect[3]).fold(0.0f32, f32::max);
-    let inner = rows.iter().map(|r| r.1).fold(pick_w, f32::max);
-    let panel_h = rows.len() as f32 * 36.0 + if picker.is_empty() { 0.0 } else { pick_h + 6.0 } + 6.0;
+    let title = tile.map_or("EMPTY HEX".to_string(), |x| x.tile_type.to_uppercase());
+    let inner = rows.iter().map(|r| r.1).fold(pick_w.max(crate::hud::Batch::text_width(&title, POPUP_TITLE)), f32::max);
+    let panel_h = POPUP_HEAD + rows.len() as f32 * 36.0 + if picker.is_empty() { 0.0 } else { pick_h + 6.0 } + 6.0;
     let low = fh.c[1] > tall * 0.5; // a tile low on the screen puts the panel up top, and the other way round
     let y0 = if low { 92.0 } else { (floor - panel_h - 6.0).max(92.0) };
     let panel = [(left - inner) * 0.5 - 8.0, y0, inner + 16.0, panel_h];
     top.push(Area { rect: panel, hit: Hit::PopPanel, round: false });
-    let mut y = y0 + 6.0;
+    let mut y = y0 + 6.0 + POPUP_HEAD;
     for (row, width) in &rows {
         let mut x = (left - width) * 0.5;
         for i in row {
@@ -1007,7 +1011,7 @@ fn popup(
         b.hover = inside(b.rect, cursor);
         top.push(Area { rect: b.rect, hit, round: false });
     }
-    Popup { title: tile.map_or("EMPTY HEX".to_string(), |x| x.tile_type.to_uppercase()), faces, panel, buttons, element, picker }
+    Popup { title, faces, panel, buttons, element, picker }
 }
 
 #[cfg(test)]
@@ -1144,6 +1148,9 @@ mod tests {
                 let ui = Ui { popup: Some((BodySlot::Torso, (h.q, h.r))), ..Ui::default() };
                 let l = build(&s, &haul, size, [0.0, 0.0], "GO", &ui);
                 let p = l.flat.popup.as_ref().unwrap();
+                assert_eq!(p.title, "DRONE BAY");
+                let head = (p.panel[1] + POPUP_HEAD, crate::hud::Batch::text_width(&p.title, POPUP_TITLE));
+                assert!(p.buttons.iter().all(|b| b.rect[1] >= head.0) && head.1 <= p.panel[2], "the heading has its own place at {h:?} {size:?}");
                 for b in &p.buttons {
                     // the click in the middle of a button is that button's, whatever lies under it
                     let want = l.at([b.rect[0] + b.rect[2] * 0.5, b.rect[1] + b.rect[3] * 0.5]);

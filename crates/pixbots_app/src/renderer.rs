@@ -1855,7 +1855,6 @@ impl Renderer {
             lead: if cursor.is_some() { 0.0 } else { (m.aim_yaw - m.torso_yaw).hypot(m.aim_pitch - m.torso_pitch) },
             cockpit: matches!(view_mode, View::Drive { cam: CamMode::FirstCockpit, .. }),
             show_reticle: hud_on && !matches!(view_mode, View::Garage { .. } | View::Strategic { .. }),
-            zoom,
             inset,
             theme,
             weapon: if self.packet_mode.get() { None } else { Some(m.weapon as usize) },
