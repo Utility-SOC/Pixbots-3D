@@ -200,7 +200,7 @@ pub struct Session {
     /// The static path arrows on the flat screen (G's "Show Static Paths").
     pub show_paths: bool,
     paths_cache: std::cell::RefCell<Option<((BodySlot, u64, usize, u64), Vec<((i32, i32), u8)>)>>,
-    /// A chassis link lifted into the player's hand to be moved: (original slot, original hex, tile). Must be placed before switching tiles or returns on close.
+    /// A link, an intake or a way back lifted into the player's hand to be moved on its own part: (original slot, original hex, tile). Must be placed before switching tiles or returns on close.
     pub held_link: Option<(BodySlot, HexCoord, Tile)>,
     /// Tiles lifted off the grid, latest last, so that one put back is set as it was: the haul counts only types, rarities and levels, and a
     /// weapon set to 16x came back as a plain one that fired often and weakly (the owner, 2026-12-31).
@@ -631,6 +631,13 @@ impl Session {
     /// Drag a tile from one hex to another (lift it, place it; if the new hex refuses it the move is undone).
     pub fn move_tile(&mut self, src: Target, dst: Target, haul: &mut Haul) {
         let Some(tile) = self.tile_at(src).cloned() else { return };
+        if pixbots_build::flow::is_link(&tile.tile_type) {
+            // a link goes by the hand and never through the haul: put down where it may go, or back where it was
+            self.apply(GarageAction::Remove, Some(src), haul);
+            self.apply(GarageAction::Place, Some(dst), haul);
+            self.return_held_link();
+            return;
+        }
         let keep = self.inv_sel;
         self.apply(GarageAction::Remove, Some(src), haul);
         let lifted = LootTile::leveled(&tile.tile_type, tile.rarity, tile.level);
@@ -713,7 +720,7 @@ impl Session {
                     | GarageAction::Drone
             )
         {
-            return self.say("place the link on the chassis first");
+            return self.say("put down what you are holding first");
         }
         match a {
             GarageAction::InvPrev | GarageAction::InvNext => {
@@ -944,7 +951,7 @@ impl Session {
                 if let Some((orig_slot, orig_hex, tile)) = self.held_link.take() {
                     if slot != orig_slot {
                         self.held_link = Some((orig_slot, orig_hex, tile));
-                        return self.say("links belong on the chassis");
+                        return self.say("it stays on its own part");
                     }
                     let name = tile.tile_type.to_lowercase();
                     if h == orig_hex {
@@ -955,7 +962,7 @@ impl Session {
                     let ok_empty = self.editor.build.part(orig_slot).is_some_and(|p| p.hexes.contains(&h) && p.tile_index_at(h).is_none());
                     if !ok_empty {
                         self.held_link = Some((orig_slot, orig_hex, tile));
-                        return self.say("that hex is occupied or off the chassis");
+                        return self.say("that hex is taken, or not on this part");
                     }
                     self.editor.restore_link(orig_slot, tile);
                     match self.editor.move_link(orig_slot, orig_hex, h) {
@@ -998,13 +1005,13 @@ impl Session {
             GarageAction::Remove => {
                 let Some(t) = target else { return self.say("point at a tile") };
                 let (slot, h) = hex(t);
-                if slot == BodySlot::Torso && self.tile_at(t).is_some_and(|tile| pixbots_build::flow::is_link(&tile.tile_type)) {
+                if self.tile_at(t).is_some_and(|tile| pixbots_build::flow::is_link(&tile.tile_type)) {
                     match self.editor.lift_link(slot, h) {
                         Ok(tile) => {
                             let name = tile.tile_type.to_lowercase();
                             self.held_link = Some((slot, h, tile));
                             self.edited();
-                            self.say(format!("holding {name} — click a chassis hex to place it"));
+                            self.say(format!("holding {name}: click an empty hex of this part to place it"));
                         }
                         Err(e) => self.say(e.say()),
                     }
@@ -2540,6 +2547,87 @@ mod tests {
         // undo moves it back to orig
         s.apply(GarageAction::Undo, None, &mut haul);
         assert_eq!(s.tile_at((BodySlot::Torso, orig)).unwrap().tile_type, link.tile_type);
+    }
+}
+
+#[cfg(test)]
+mod intake_tests {
+    use super::*;
+    use pixbots_build::model::Part;
+
+    /// A torso that feeds an arm and a head, each a row of five hexes with the intake in the middle.
+    fn bot() -> Build {
+        let tile = |kind: &str, rarity, q, faces: Vec<u8>| Tile { coord: HexCoord::new(q, 0), faces, ..Tile::fresh(kind, rarity) };
+        let fixed = |kind: &str, q, faces| Tile { is_fixed: true, ..tile(kind, 0, q, faces) };
+        let row = |lo: i32, hi: i32| (lo..=hi).map(|q| HexCoord::new(q, 0)).collect::<Vec<_>>();
+        let part = |slot, hexes, tiles| Part { slot, rarity: 0, name: "part".into(), hexes, fixed_sinks: vec![], tiles, blocks: None };
+        Build {
+            name: "intakes".into(),
+            parts: vec![
+                part(
+                    BodySlot::Torso,
+                    row(-1, 1),
+                    vec![tile("Core Reactor", 2, 0, vec![0, 3]), fixed("Right Arm Link", 1, vec![]), fixed("Head Link", -1, vec![])],
+                ),
+                part(BodySlot::RightArm, row(-2, 2), vec![fixed("Energy Intake", 0, vec![0]), tile("Weapon Mount", 0, 2, vec![])]),
+                part(BodySlot::Head, row(-2, 2), vec![fixed("Energy Intake", 0, vec![0])]),
+            ],
+        }
+    }
+
+    fn arrives(b: &Build) -> f64 {
+        pixbots_build::simulate_build(b).delivered(pixbots_build::flow::OutputKind::Weapon)
+    }
+
+    #[test]
+    fn an_intake_moves_along_its_part_and_the_energy_comes_in_where_it_is() {
+        for slot in [BodySlot::RightArm, BodySlot::Head] {
+            let mut s = Session::new(bot());
+            let mut haul = Haul::default();
+            let fed = arrives(&s.editor.build);
+            assert!(fed > 0.0, "the arm's mount is fed to begin with");
+            s.apply(GarageAction::Remove, Some((slot, (0, 0))), &mut haul);
+            assert!(s.held_link.is_some() && haul.tile_total() == 0, "{slot:?}: in the hand, never in the haul");
+            s.apply(GarageAction::Place, Some((BodySlot::Torso, (0, 0))), &mut haul);
+            assert!(s.held_link.is_some(), "{slot:?}: it cannot leave its part");
+            s.apply(GarageAction::Place, Some((slot, (-2, 0))), &mut haul);
+            let part = s.editor.build.part(slot).unwrap();
+            assert!(s.held_link.is_none() && part.tiles.iter().filter(|t| t.tile_type == "Energy Intake").count() == 1);
+            assert_eq!(part.tiles.iter().find(|t| t.tile_type == "Energy Intake").unwrap().coord, HexCoord::new(-2, 0));
+            assert!((-1..=1).all(|q| part.tile_index_at(HexCoord::new(q, 0)).is_none()), "{slot:?}: the free hexes are one run");
+            assert_eq!(pixbots_build::flow::entry_hex(part), (-2, 0));
+            assert!((arrives(&s.editor.build) - fed).abs() < 0.01, "{slot:?}: {} of {fed} reaches the mount from the new hex", arrives(&s.editor.build));
+            // it lasts through a file
+            let back = pixbots_build::parse_build(&pixbots_build::save::to_json(&s.editor.build)).unwrap();
+            assert_eq!(back.part(slot).unwrap().tiles.iter().find(|t| t.tile_type == "Energy Intake").unwrap().coord, HexCoord::new(-2, 0));
+            assert!((arrives(&back) - fed).abs() < 0.01);
+            s.apply(GarageAction::Undo, None, &mut haul);
+            assert_eq!(s.tile_at((slot, (0, 0))).unwrap().tile_type, "Energy Intake", "{slot:?}: one undo puts it back");
+            assert!(s.tile_at((slot, (-2, 0))).is_none());
+        }
+    }
+
+    #[test]
+    fn dragging_an_intake_moves_it_and_a_bad_drop_puts_it_back() {
+        let (mut s, mut haul) = (Session::new(bot()), Haul::default());
+        let arm = BodySlot::RightArm;
+        s.move_tile((arm, (0, 0)), (arm, (-1, 0)), &mut haul);
+        assert!(s.held_link.is_none() && s.tile_at((arm, (-1, 0))).is_some_and(|t| t.tile_type == "Energy Intake"));
+        for bad in [(arm, (2, 0)), (arm, (9, 9)), (BodySlot::Head, (1, 0))] {
+            s.move_tile((arm, (-1, 0)), bad, &mut haul);
+            assert!(s.held_link.is_none() && s.tile_at((arm, (-1, 0))).is_some_and(|t| t.tile_type == "Energy Intake"), "{bad:?}");
+        }
+        assert_eq!(haul.tile_total(), 0);
+    }
+
+    #[test]
+    fn moving_an_arms_intake_does_not_move_the_arm() {
+        let (a, mut b) = (bot(), bot());
+        let arm = b.parts.iter_mut().find(|p| p.slot == BodySlot::RightArm).unwrap();
+        arm.tiles[0].coord = HexCoord::new(1, 0);
+        let c = pixbots_build::Chassis::standard();
+        let cells = |b: &Build| pixbots_build::body_spec(b, &c).cubes.iter().map(|x| x.cell).collect::<Vec<_>>();
+        assert_eq!(cells(&a), cells(&b));
     }
 }
 

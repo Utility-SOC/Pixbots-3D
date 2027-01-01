@@ -154,7 +154,7 @@ impl App {
             Some(flat::Hit::Tab(slot)) => {
                 if let Some(s) = self.session.as_mut() {
                     if s.held_link.is_some() {
-                        s.message = Some(("place the link on the chassis first".to_string(), 0.0));
+                        s.message = Some(("put down what you are holding first".to_string(), 0.0));
                         return;
                     }
                     self.flat.popup = None;
@@ -164,7 +164,7 @@ impl App {
             Some(flat::Hit::Row(i)) => {
                 if let Some(s) = self.session.as_mut() {
                     if s.held_link.is_some() {
-                        s.message = Some(("place the link on the chassis first".to_string(), 0.0));
+                        s.message = Some(("put down what you are holding first".to_string(), 0.0));
                         return;
                     }
                     s.inv_sel = i;
@@ -545,7 +545,7 @@ impl App {
             if s.held_link.is_some()
                 && matches!(a, garage::GarageAction::Parts | garage::GarageAction::Groups | garage::GarageAction::Weapons | garage::GarageAction::Diy)
             {
-                s.message = Some(("place the link on the chassis first".to_string(), 0.0));
+                s.message = Some(("put down what you are holding first".to_string(), 0.0));
                 return;
             }
         }

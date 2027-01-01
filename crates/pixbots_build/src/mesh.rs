@@ -155,8 +155,13 @@ fn is_limb(slot: BodySlot) -> bool {
     matches!(slot, BodySlot::LeftArm | BodySlot::RightArm | BodySlot::LeftLeg | BodySlot::RightLeg)
 }
 
-/// The hex where a limb attaches to the torso: its Energy Intake tile (else the first fixed sink, else the first hex).
+/// The hex where a limb attaches to the torso: the first hex, where every part with an Energy Intake begins (moving the intake moves energy, never the limb),
+/// else its way back to the torso, else the first fixed sink, else the first hex in the list.
 fn attach_hex(part: &Part) -> HexCoord {
+    let first = HexCoord::new(0, 0);
+    if part.hexes.contains(&first) && part.tiles.iter().any(|t| t.tile_type.contains("Intake")) {
+        return first;
+    }
     part.tiles
         .iter()
         .find(|t| t.tile_type.contains("Intake"))

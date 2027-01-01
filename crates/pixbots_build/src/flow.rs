@@ -632,11 +632,17 @@ fn made_energy(part: &Part) -> f64 {
 }
 
 /// A packet handed to a peripheral part arrives from the side it left: `RoutePeripheral` in G.
-fn enter_peripheral(mut p: Packet) -> Packet {
+/// Where the energy from the torso enters a part: its Energy Intake, wherever that sits (the player can move it), and the part's first hex without one.
+pub fn entry_hex(part: &Part) -> (i64, i64) {
+    part.tiles.iter().find(|t| t.tile_type == "Energy Intake").map_or((0, 0), |t| (t.coord.q as i64, t.coord.r as i64))
+}
+
+fn enter_peripheral(part: &Part, mut p: Packet) -> Packet {
     // G's bridge decodes a captured packet without its direction (it resets to east), and the stock builds are tuned against that: with the
     // true direction ranger's arms and head get nothing, with east all five demo builds deliver to a weapon.
     p.dir = 0;
-    let (q, r) = hs::neighbor(0, 0, (p.dir + 3).rem_euclid(6));
+    let at = entry_hex(part);
+    let (q, r) = hs::neighbor(at.0, at.1, (p.dir + 3).rem_euclid(6));
     p.q = q;
     p.r = r;
     p.active = true;
@@ -786,7 +792,7 @@ fn add_flow(into: &mut PartFlow, other: PartFlow) {
 
 /// Run one part on its own with `incoming` packets arriving from other parts (G's `_route_to_peripheral` is applied here).
 pub fn simulate_part(part: &Part, incoming: Vec<Packet>) -> (PartFlow, Vec<Output>) {
-    let mut start: Vec<Packet> = incoming.into_iter().map(enter_peripheral).collect();
+    let mut start: Vec<Packet> = incoming.into_iter().map(|p| enter_peripheral(part, p)).collect();
     let made = made_energy(part);
     start.extend(generated_packets(part));
     let run = run_part(part, start, made);
@@ -806,7 +812,7 @@ pub struct TracePoint {
 /// Run one part again and record where every live packet is at the start of each step. `incoming` is what the torso hands a peripheral part (empty for
 /// the torso and for a part with a reactor of its own). The recording never changes the run: it ends with exactly the flow `simulate_part` gives.
 pub fn trace_part(part: &Part, incoming: Vec<Packet>) -> Vec<Vec<TracePoint>> {
-    let mut start: Vec<Packet> = incoming.into_iter().map(enter_peripheral).collect();
+    let mut start: Vec<Packet> = incoming.into_iter().map(|p| enter_peripheral(part, p)).collect();
     start.extend(generated_packets(part));
     let mut raw: Vec<Vec<hs::TracePacket>> = Vec::new();
     let _ = run_part_traced(part, start, made_energy(part), Some(&mut raw));
@@ -852,7 +858,7 @@ pub fn simulate_build(build: &Build) -> BuildFlow {
             let Some(part) = build.part(slot) else { continue };
             let incoming = pending.remove(&slot).unwrap_or_default();
             let (f, o, ts) = {
-                let mut start: Vec<Packet> = incoming.into_iter().map(enter_peripheral).collect();
+                let mut start: Vec<Packet> = incoming.into_iter().map(|p| enter_peripheral(part, p)).collect();
                 start.extend(generated_packets(part));
                 let r = run_part(part, start, made_energy(part));
                 (r.flow, r.outputs, r.transfers)
@@ -912,7 +918,7 @@ pub fn simulate_build(build: &Build) -> BuildFlow {
             continue;
         }
         let incoming = pending.remove(&part.slot).unwrap_or_default();
-        let mut start: Vec<Packet> = incoming.into_iter().map(enter_peripheral).collect();
+        let mut start: Vec<Packet> = incoming.into_iter().map(|p| enter_peripheral(part, p)).collect();
         start.extend(generated_packets(part));
         let r = run_part(part, start, made_energy(part));
         out.generated += r.flow.generated;
