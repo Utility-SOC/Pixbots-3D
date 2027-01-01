@@ -24,7 +24,8 @@ pub mod setup;
 pub mod wire;
 
 /// The wire protocol. It changes only when an older game could not follow a newer one at all.
-pub const NET_VERSION: u32 = 3;
+/// (4, 2027-01-01: the sim's own maths and new part layouts; a version 3 game would join and drift apart.)
+pub const NET_VERSION: u32 = 4;
 /// What this game can also do, told to the server on joining (`msg::Control::Hello`): 1 = plays a host's changed mode rules and custom modes.
 /// A host asks for it only when its match needs it, so games a release apart still play together.
 pub const NET_FEATURES: u32 = 1;
