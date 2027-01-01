@@ -532,6 +532,16 @@ impl World {
         self.vehicles.len() - 1
     }
 
+    /// Put a vehicle on the table under a number of its own. Every vehicle comes in here: a wave's and a boss's used to keep number 0, all of them, so the
+    /// target lock and the missiles took two gunships for one.
+    fn add_vehicle(&mut self, mut v: Vehicle) {
+        if v.id == 0 {
+            v.id = self.next_vehicle_id;
+            self.next_vehicle_id += 1;
+        }
+        self.vehicles.push(v);
+    }
+
     /// Hand the player a power-up (tests and the debug key). False if the slots are full.
     pub fn grant_power(&mut self, k: PowerKind) -> bool {
         self.powers.take(k)
@@ -616,7 +626,7 @@ impl World {
                     let mut v = Vehicle::new(kind, 1, at, heading(p[0] - at[0], p[2] - at[1]), power, hp);
                     v.stealth = stealth_build(kind, self.director.wave, k as u32);
                     v.yaw += std::f32::consts::FRAC_PI_2; // broadside to the beach as it arrives
-                    self.vehicles.push(v);
+                    self.add_vehicle(v);
                 }
             }
         }
@@ -635,7 +645,7 @@ impl World {
             let at = self.open_near([far * (half[0] - 50.0), z]);
             let mut v = Vehicle::new(VehicleKind::Tank, 1, at, heading(p[0] - at[0], p[2] - at[1]), power, hp);
             v.stealth = stealth_build(VehicleKind::Tank, self.director.wave, k);
-            self.vehicles.push(v);
+            self.add_vehicle(v);
         }
         // gunships come in over the corners
         for k in 0..gunships {
@@ -643,11 +653,11 @@ impl World {
             let at = [c[0] * (half[0] - 30.0), c[1] * (half[1] - 30.0)];
             let mut v = Vehicle::new(VehicleKind::Helicopter, 1, at, heading(p[0] - at[0], p[2] - at[1]), power, hp);
             v.stealth = stealth_build(VehicleKind::Helicopter, self.director.wave, k);
-            self.vehicles.push(v);
+            self.add_vehicle(v);
         }
         // fighter-bombers wait off the table and make their first passes a few seconds in, one after another
         for k in 0..bombers {
-            self.vehicles.push(Vehicle::bomber_waiting(1, power, hp, 6.0 + k as f32 * 1.8, k as u16));
+            self.add_vehicle(Vehicle::bomber_waiting(1, power, hp, 6.0 + k as f32 * 1.8, k as u16));
         }
     }
 
@@ -689,7 +699,9 @@ impl World {
             add.push(Vehicle::new(VehicleKind::Tank, 1, spot, 0.0, power, hp));
         }
         add.truncate(MAX_HOSTILE - hostile);
-        self.vehicles.extend(add);
+        for v in add {
+            self.add_vehicle(v);
+        }
     }
 
     fn push_shot(&mut self, s: Shot) {
@@ -1044,7 +1056,7 @@ impl World {
                     f.escort = true;
                     f.id = self.next_vehicle_id;
                     self.next_vehicle_id += 1;
-                    self.vehicles.push(f);
+                    self.add_vehicle(f);
                 } else if enemy_air < 4 && self.rts.resources[1] >= RTS_COST_BOMBER {
                     self.vehicles[ci].passes = self.vehicles[ci].passes.wrapping_add(1);
                     let c = self.vehicles[ci];
@@ -1059,7 +1071,7 @@ impl World {
                     a.escort = true;
                     a.id = self.next_vehicle_id;
                     self.next_vehicle_id += 1;
-                    self.vehicles.push(a);
+                    self.add_vehicle(a);
                 }
             }
         }
@@ -1239,7 +1251,7 @@ impl World {
             let mut v = Vehicle::new(VehicleKind::Bomber, m.team, at, yaw, power, hp);
             v.one_pass = true;
             v.cool = 0.0;
-            self.vehicles.push(v);
+            self.add_vehicle(v);
         }
     }
 
@@ -1265,7 +1277,7 @@ impl World {
                     self.enemy_ref_hp(1.0) * 2.0,
                 );
                 v.life = k.seconds();
-                self.vehicles.push(v);
+                self.add_vehicle(v);
                 // on a coast an escort comes too: a friendly frigate on the water nearest the player (from the road map: escort ships)
                 if !self.table.water.is_empty() {
                     let near = self
@@ -1277,7 +1289,7 @@ impl World {
                     if let Some(at) = near {
                         let mut f = Vehicle::new(VehicleKind::Frigate, 0, at, self.mechs[0].torso_yaw, self.player_ref_damage(), self.enemy_ref_hp(1.0) * 3.0);
                         f.life = k.seconds();
-                        self.vehicles.push(f);
+                        self.add_vehicle(f);
                     }
                 }
             }
@@ -1545,6 +1557,62 @@ mod tests {
         }
         assert_eq!(a.state_hash(), b.state_hash());
         assert!(a.vehicles().is_empty() && !a.powers().on);
+    }
+
+    #[test]
+    fn every_vehicle_of_a_wave_and_of_a_boss_can_be_locked_by_itself() {
+        // the owner, 2027-01-01: "I can't target either helicopter": they all had number 0
+        use crate::command::BTN_TARGET_NEAR;
+        let mut w = world();
+        w.set_vehicles_enabled(true);
+        w.set_powerups_enabled(true);
+        w.apply_power(PowerKind::Gunship); // a friendly one first: it shared the number too
+        w.director.wave = 40;
+        w.spawn_wave_vehicles(1.0);
+        w.director.wave = 60;
+        w.boss_squadron([0.0, 0.0, -200.0]);
+        let mut ids: Vec<u32> = w.vehicles.iter().map(|v| v.id).collect();
+        assert!(ids.len() >= 6, "{}", ids.len());
+        ids.sort_unstable();
+        ids.dedup();
+        assert_eq!(ids.len(), w.vehicles.len(), "a number each");
+        let foes: Vec<u32> = w.vehicles.iter().filter(|v| v.team != 0 && v.active()).map(|v| v.id).collect();
+        let mut locked = Vec::new();
+        for _ in 0..foes.len() + 2 {
+            w.step_targeting(BTN_TARGET_NEAR);
+            w.step_targeting(0);
+            if let Some(crate::projectile::Prey::Vehicle(id)) = w.locked().map(|l| l.prey) {
+                locked.push(id);
+            }
+        }
+        assert!(foes.iter().all(|id| locked.contains(id)), "{foes:?} but locked {locked:?}");
+    }
+
+    #[test]
+    fn drones_go_after_vehicles_and_hit_them() {
+        use crate::drone::DroneKind;
+        for target in [VehicleKind::Helicopter, VehicleKind::Tank] {
+            for kind in [DroneKind::QuadRotor, DroneKind::HoverOrb, DroneKind::Spider, DroneKind::Flyer, DroneKind::Recon] {
+                let mut w = world();
+                w.mechs.truncate(1);
+                w.bodies.truncate(1);
+                let p = w.mechs[0].pos;
+                let i = w.spawn_vehicle(target, 1, [p[0] + 90.0, p[2] - 60.0], 0.0);
+                w.vehicles[i].hp = 1e6;
+                w.vehicles[i].max_hp = 1e6;
+                w.vehicles[i].power = 0.0;
+                w.set_drones(&[kind]);
+                let (mut fired, mut hits, mut hp) = (0, 0, 1e6);
+                for _ in 0..1200 {
+                    w.tick(&[]);
+                    fired += w.events.fired.iter().filter(|f| f.owner == 0).count();
+                    hits += (w.vehicles[i].hp < hp) as usize;
+                    hp = w.vehicles[i].hp;
+                }
+                println!("{kind:?} at a {target:?}: {fired} fired, {hits} hit");
+                assert!(fired > 3 && hits * 4 >= fired, "{kind:?} at a {target:?}: {fired} fired, {hits} hit");
+            }
+        }
     }
 
     #[test]

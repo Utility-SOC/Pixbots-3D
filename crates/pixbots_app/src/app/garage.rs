@@ -620,7 +620,7 @@ impl App {
             self.flat.on = !self.flat.on;
             self.flat.layout = None;
             if let Some(s) = self.session.as_mut() {
-                s.message = Some((if self.flat.on { "flat garage screen" } else { "plates in the world" }.to_string(), 0.0));
+                s.message = Some((if self.flat.on { "flat garage screen" } else { "3D view: press ` for the workbench" }.to_string(), 0.0));
             }
             return;
         }

@@ -42,6 +42,11 @@ impl App {
         }
         // The garage roll: plates roll up into the mech when the garage closes, and unroll when it opens (about 1.6 s).
         let (open, step) = (self.in_garage(), dt.as_secs_f32().min(0.1) / GARAGE_ROLL_SECONDS);
+        if !open {
+            // the 3D view is for one visit: left on, every later garage opened without the workbench (the owner, 2027-01-01: "the garage isn't
+            // taking me to the garage")
+            self.flat.on = self.flat.opens;
+        }
         self.flat.unroll = match self.args.shots.garage_u {
             Some(u) => u,
             None if self.flat.on => {

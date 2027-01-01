@@ -9,7 +9,7 @@
 //! - `kill`: destroy every enemy on the table (the wave is won)
 //! - `confirm`: press Enter (start a wave, take a prize, move a tournament on)
 //! - `hold ACTION`, `release ACTION`: hold or let go of any action by its name (`forward`, `fire1`, `jumpjet`, `strafeleft` ...)
-//! - `garage`: open or close the garage
+//! - `garage`: open or close the garage; `view3d`: its 3D VIEW button
 //! - `skip`: end the cutscene on screen
 //! - `shot LABEL`: a screenshot now
 //! - `burst N EVERY LABEL`: N screenshots EVERY game seconds apart
@@ -39,6 +39,8 @@ pub enum Step {
     Confirm,
     Hold(Action, bool),
     Garage,
+    /// The garage's 3D VIEW button: the workbench or the plates in the world.
+    View3d,
     Skip,
     /// Keep card N (1 to 3) of the draft on offer; 4 takes none.
     Draft(u8),
@@ -115,6 +117,7 @@ pub fn parse(text: &str) -> Result<Vec<Step>, String> {
                 Step::Hold(action_named(name).ok_or_else(|| format!("\"{line}\": no action called {name}"))?, w[0].eq_ignore_ascii_case("hold"))
             }
             "garage" => Step::Garage,
+            "view3d" => Step::View3d,
             "draft" => Step::Draft((num(1)? as u8).clamp(1, 4)),
             "solve" => Step::Solve,
             "warroom" => Step::WarRoom,
@@ -342,6 +345,10 @@ impl crate::App {
                     if let Some(w) = self.warroom.as_mut() {
                         w.open = true;
                     }
+                    true
+                }
+                Step::View3d => {
+                    self.garage_do(crate::garage::GarageAction::ToggleFlat);
                     true
                 }
                 Step::Garage => {

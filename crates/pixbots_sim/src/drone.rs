@@ -315,7 +315,7 @@ impl Drone {
         false
     }
 
-    /// One tick. `owner` is the owner's position (None while the owner is dead: the drone hovers), `enemies` the living enemies' positions.
+    /// One tick. `owner` is the owner's position (None while the owner is dead: the drone hovers), `enemies` the middles of the living enemies, bots and vehicles (what it aims at).
     pub fn step(&mut self, owner: Option<[f32; 3]>, enemies: &[[f32; 3]]) -> Act {
         self.step_ordered(owner, enemies, Order::Follow)
     }
@@ -400,8 +400,7 @@ impl Drone {
             // face what it is shooting
             self.yaw = (t[0] - self.pos[0]).datan2(-(t[2] - self.pos[2]));
             if self.cd <= 0.0 {
-                let aim = [t[0], t[1] + 8.0, t[2]];
-                let d = [aim[0] - self.pos[0], aim[1] - self.pos[1], aim[2] - self.pos[2]];
+                let d = [t[0] - self.pos[0], t[1] - self.pos[1], t[2] - self.pos[2]];
                 let len = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
                 if len > 1.0 && len <= st.search * reach + 40.0 {
                     act.fire = Some((self.pos, [d[0] / len, d[1] / len, d[2] / len]));
@@ -492,7 +491,7 @@ mod tests {
             assert!(shots >= want / 2 && shots <= want + 2, "{k:?}: {shots} shots in 4 s at one per {}", k.stats().interval);
             let (from, dir) = (0..600).find_map(|_| d.step(Some(OWNER), &[far, near]).fire).expect("it keeps firing");
             // the shot's line passes through the near enemy (it circles its target, so it can fire from any side)
-            let to = [near[0] - from[0], near[1] + 8.0 - from[1], near[2] - from[2]];
+            let to = [near[0] - from[0], near[1] - from[1], near[2] - from[2]];
             let along = to[0] * dir[0] + to[1] * dir[1] + to[2] * dir[2];
             let miss = ((to[0] - dir[0] * along).powi(2) + (to[1] - dir[1] * along).powi(2) + (to[2] - dir[2] * along).powi(2)).sqrt();
             assert!(along > 0.0 && miss < 1.0, "{k:?} aims at the near enemy: along {along}, miss {miss}");

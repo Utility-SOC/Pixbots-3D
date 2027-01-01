@@ -122,8 +122,10 @@ pub(crate) struct CarrierBay {
 
 /// The flat garage screen: its cursor, its panels and what is open.
 pub(crate) struct FlatGarage {
-    /// The flat garage screen is the garage view (the default); the ` key swaps it for the plates in the world.
+    /// The flat garage screen is the garage view (the default); the ` key swaps it for the plates in the world, for this visit.
     pub(crate) on: bool,
+    /// The view every garage opens with: the flat screen, unless `--garage-3d`.
+    pub(crate) opens: bool,
     /// The flat screen's last layout: what the cursor is over, and what a click does.
     pub(crate) layout: Option<flat::Layout>,
     /// The settings popup of a tile on the flat screen, and a drag in progress (a haul row or a tile).

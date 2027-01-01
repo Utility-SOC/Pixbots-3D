@@ -46,7 +46,9 @@ impl World {
             return;
         }
         let owner = self.mechs.first().filter(|m| !m.dead).map(|m| m.pos);
-        let enemies: Vec<[f32; 3]> = self.mechs.iter().filter(|m| m.team != 0 && !m.dead).map(|m| m.pos).collect();
+        let mut enemies: Vec<[f32; 3]> = self.mechs.iter().filter(|m| m.team != 0 && !m.dead).map(|m| [m.pos[0], m.pos[1] + 8.0, m.pos[2]]).collect();
+        // vehicles too (the owner, 2027-01-01: "drones don't track vehicles")
+        enemies.extend(self.vehicles.iter().filter(|v| v.active() && v.team != 0).map(|v| v.pos));
         let mut drones = std::mem::take(&mut self.wing.list);
         let order = self.wing.order;
         for d in drones.iter_mut() {

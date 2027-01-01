@@ -340,6 +340,7 @@ impl App {
             },
             flat: FlatGarage {
                 on: !args_garage_3d,
+                opens: !args_garage_3d,
                 layout: None,
                 popup: args_popup.map(|h| (pixbots_build::BodySlot::Torso, h)),
                 element_pick: false,
