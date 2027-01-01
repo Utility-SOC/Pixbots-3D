@@ -709,10 +709,10 @@ impl App {
             }
         } else if state == ElementState::Released && self.command.press.is_some() {
             self.carrier_select_release();
-        } else if state == ElementState::Pressed && self.draft_open() && (self.draft_hover().is_some() || !self.in_garage()) {
+        } else if state == ElementState::Pressed && self.cards_open() && (self.draft_hover().is_some() || !self.in_garage()) {
             // a click on a card; beside them on the table it does nothing (the pointer is free there, so it must not fire)
             if let Some(k) = self.draft_hover() {
-                self.draft_pick((k < 3).then_some(k));
+                self.card_pick((k < 3).then_some(k));
             }
         } else if state == ElementState::Pressed && self.editing() {
             self.flat_click();

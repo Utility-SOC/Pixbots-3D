@@ -1,8 +1,10 @@
 //! Body kit tiers (P3.10, the user 2026-11-25: one kit per rarity per vendor, plus champion kits). A tier *adds detail to the kit below it* so a vendor stays
 //! recognisable from Common to Mythic: tier 0 is the plain kit, 1 (Uncommon) adds accent rings on the limbs, 2 (Rare) shoulder plates and hip guards, 3 (Legendary)
-//! glowing strips and cuffs, 4 (Mythic) a chest core and a halo over the head, and 5 to 10 are the **six champion kits**, one per league (the user, 2026-11-26):
-//! laurels, a second halo and trim over all of it in the league's metal: Bronze (Common), Silver (Uncommon), Sapphire (Rare), Gold (Legendary), Prismatic (Mythic: a
-//! different hue on every piece) and Grand (platinum, with a crown). They are tournament prizes only.
+//! glowing strips and cuffs, 4 (Mythic) a chest core and a halo over the head. The sixth level is **Tournament** (the owner, 2026-12-31: "the prize kits should
+//! just be better versions of the sponsoring maker's kit"): everything below it in the maker's own colour, with lit edges on the shoulders and hips and a lit band
+//! round every limb. Tiers 5 to 10 are that level as each league gives it (the user, 2026-11-26): only the laurels, the second halo and the badge on the chest
+//! are in the league's metal: Bronze (Common), Silver (Uncommon), Sapphire (Rare), Gold (Legendary), Prismatic (Mythic: a different hue on each) and Grand
+//! (platinum, with a crown). They are tournament prizes only, and looks only, like every kit.
 //! The tier is a rule over the vendor's own accent colour, not a file per kit; the numbers below are the only hand-tuned part.
 
 use crate::kit::{cyl, ell, glow, mirror, KitCtx, Pieces, Rb, V3};
@@ -59,7 +61,7 @@ pub fn accent(kit: &str) -> V3 {
 }
 
 /// The extra pieces a tier adds on top of `kit`, by slot (everything below the tier too). Tier 0 adds nothing. `paint` is the player's trim colour, if painted
-/// (the champion kit stays gold).
+/// (a tournament kit's laurels keep the league's metal).
 pub fn tier_pieces(kit: &str, tier: u8, c: &KitCtx, paint: Option<V3>) -> Pieces {
     let mut o = Pieces::default();
     let tier = tier.min(MAX_TIER);
@@ -68,10 +70,7 @@ pub fn tier_pieces(kit: &str, tier: u8, c: &KitCtx, paint: Option<V3>) -> Pieces
     }
     let league = league_of(tier);
     let own = paint.unwrap_or_else(|| accent(kit));
-    // the colour of piece `i`: the vendor's (or the player's trim), or the league's metal on a champion kit
-    let col = |i: usize| league.map_or(own, |l| metal(l, i));
-    let a = col(0);
-    let lit = glow(a);
+    let lit = glow(own);
     let t = c.torso;
     let (tc, th) = (t.c(), t.h());
     // Uncommon: accent rings on every limb (a second ring from Rare)
@@ -84,14 +83,18 @@ pub fn tier_pieces(kit: &str, tier: u8, c: &KitCtx, paint: Option<V3>) -> Pieces
             let (bc, bh) = (b.c(), b.h());
             let r = bh[0].max(bh[2]) + 0.55;
             let v = o.slot(slot);
-            let i = (arm as usize) * 2 + (s > 0.0) as usize;
-            cyl(v, [bc[0], b.lo[1] + bh[1] * 0.35, bc[2]], [bc[0], b.lo[1] + bh[1] * 0.35 + 0.5, bc[2]], r + 0.2, 14, col(i));
+            cyl(v, [bc[0], b.lo[1] + bh[1] * 0.35, bc[2]], [bc[0], b.lo[1] + bh[1] * 0.35 + 0.5, bc[2]], r + 0.2, 14, own);
             if tier >= 2 {
-                cyl(v, [bc[0], b.lo[1] + bh[1] * 1.3, bc[2]], [bc[0], b.lo[1] + bh[1] * 1.3 + 0.5, bc[2]], r + 0.2, 14, col(i + 1));
+                cyl(v, [bc[0], b.lo[1] + bh[1] * 1.3, bc[2]], [bc[0], b.lo[1] + bh[1] * 1.3 + 0.5, bc[2]], r + 0.2, 14, own);
             }
             if tier >= 3 {
                 // a glowing cuff at the wrist or ankle
-                cyl(v, [bc[0], b.lo[1] + 0.15, bc[2]], [bc[0], b.lo[1] + 0.5, bc[2]], r + 0.15, 14, glow(col(i + 2)));
+                cyl(v, [bc[0], b.lo[1] + 0.15, bc[2]], [bc[0], b.lo[1] + 0.5, bc[2]], r + 0.15, 14, lit);
+            }
+            if league.is_some() {
+                // Tournament: a lit band between the two rings
+                let y = b.lo[1] + bh[1] * 0.85;
+                cyl(v, [bc[0], y, bc[2]], [bc[0], y + 0.18, bc[2]], r + 0.1, 14, lit);
             }
         }
     });
@@ -99,16 +102,20 @@ pub fn tier_pieces(kit: &str, tier: u8, c: &KitCtx, paint: Option<V3>) -> Pieces
     if tier >= 2 {
         let v = o.slot(BodySlot::Torso);
         mirror(|s| {
-            let i = 4 + (s > 0.0) as usize;
-            Rb::new([tc[0] + s * (th[0] + 0.9), t.hi[1] + 0.1, tc[2]], [2.0, 0.7, th[2] * 1.0]).r(0.3).col(v, col(i));
-            Rb::new([tc[0] + s * (th[0] * 0.75), t.lo[1] + 0.3, t.lo[2] - 0.35], [th[0] * 0.3, 0.5, 0.35]).r(0.2).col(v, col(i + 2));
+            Rb::new([tc[0] + s * (th[0] + 0.9), t.hi[1] + 0.1, tc[2]], [2.0, 0.7, th[2] * 1.0]).r(0.3).col(v, own);
+            Rb::new([tc[0] + s * (th[0] * 0.75), t.lo[1] + 0.3, t.lo[2] - 0.35], [th[0] * 0.3, 0.5, 0.35]).r(0.2).col(v, own);
+            if league.is_some() {
+                // Tournament: a lit edge along each of them
+                Rb::new([tc[0] + s * (th[0] + 2.75), t.hi[1] + 0.25, tc[2]], [0.18, 0.3, th[2] * 0.9]).r(0.08).col(v, lit);
+                Rb::new([tc[0] + s * (th[0] * 0.75), t.lo[1] + 0.3, t.lo[2] - 0.75], [th[0] * 0.26, 0.14, 0.12]).r(0.05).col(v, lit);
+            }
         });
     }
     // Legendary: glowing strips down the chest
     if tier >= 3 {
         let v = o.slot(BodySlot::Torso);
         mirror(|s| {
-            Rb::new([tc[0] + s * th[0] * 0.4, tc[1], t.lo[2] - 0.5], [0.3, th[1] * 0.8, 0.2]).r(0.08).col(v, glow(col(1 + (s > 0.0) as usize * 3)));
+            Rb::new([tc[0] + s * th[0] * 0.4, tc[1], t.lo[2] - 0.5], [0.3, th[1] * 0.8, 0.2]).r(0.08).col(v, lit);
         });
     }
     // Mythic: a chest core and a halo over the head
@@ -120,7 +127,7 @@ pub fn tier_pieces(kit: &str, tier: u8, c: &KitCtx, paint: Option<V3>) -> Pieces
             cyl(o.slot(BodySlot::Head), [hc[0], y, hc[2]], [hc[0], y + 0.18, hc[2]], hh[0].max(hh[2]) + 1.6, 24, lit);
         }
     }
-    // Champion: laurel fins on the back, a second, taller halo and trim on the shoulders and the chest, in the league's metal
+    // Tournament: laurel fins on the back, a second, taller halo and a badge on the chest, in the league's metal
     if let Some(l) = league {
         let v = o.slot(BodySlot::Torso);
         mirror(|s| {
@@ -203,6 +210,33 @@ mod tests {
     }
 
     #[test]
+    fn a_tournament_kit_is_the_makers_own_look_one_level_above_mythic() {
+        let cx = ctx();
+        let key = |c: [f32; 3]| [(c[0] * 100.0) as u32, (c[1] * 100.0) as u32, (c[2] * 100.0) as u32];
+        for k in crate::kit::kits() {
+            let own = key(accent(k.id));
+            for l in 0..LEAGUES {
+                let p = tier_pieces(k.id, champion_tier(l), &cx, None);
+                assert!(p.total() > tier_pieces(k.id, 4, &cx, None).total(), "{}: richer than Mythic", k.id);
+                for slot in [BodySlot::LeftArm, BodySlot::RightLeg] {
+                    // (a lit piece has the same hue, brighter: the plain rings are the ones to compare)
+                    assert!(
+                        p.of(slot).iter().any(|v| key([v.color[0], v.color[1], v.color[2]]) == own),
+                        "{} league {l}: the limbs are the maker's colour",
+                        k.id
+                    );
+                    let metal = key(metal(l, 0));
+                    assert!(
+                        metal == own || p.of(slot).iter().all(|v| key([v.color[0], v.color[1], v.color[2]]) != metal),
+                        "{} league {l}: no league metal on the limbs",
+                        k.id
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
     fn tiers_are_in_the_vendors_own_colour_and_the_champion_is_gold() {
         let cx = ctx();
         let colours = |k: &str, t: u8| -> Vec<[u32; 3]> {
@@ -215,6 +249,6 @@ mod tests {
         assert_ne!(accent("shadow"), accent("heartwood"));
         let g = [(gold()[0] * 100.0) as u32, (gold()[1] * 100.0) as u32, (gold()[2] * 100.0) as u32];
         assert!(colours("shadow", 2).iter().all(|c| *c != g), "a Shadow Rare kit has no gold");
-        assert!(colours("shadow", champion_tier(3)).contains(&g), "the Legendary champion kit is gold whatever the vendor");
+        assert!(colours("shadow", champion_tier(3)).contains(&g), "the Legendary league's laurels are gold whatever the vendor");
     }
 }

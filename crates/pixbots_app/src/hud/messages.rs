@@ -165,8 +165,8 @@ pub(super) fn draft_cards(out: &mut Canvas, f: &HudFrame) {
     if f.loot.draft.is_empty() || f.menu.as_ref().is_some_and(|m| m.splash) {
         return;
     }
-    let rects = crate::draft::card_rects(w, h);
-    let head = "KEEP ONE. THE NEXT WAVE WAITS FOR YOU";
+    let rects = crate::draft::card_rects(w, h, f.loot.draft.len());
+    let head = f.loot.draft_head.as_str();
     let (hw, y0) = (Batch::text_width(head, 16.0), rects[0][1]);
     let mut back = out.batch();
     back.rect((w - hw) * 0.5 - 14.0, y0 - 38.0, hw + 28.0, 30.0);
@@ -200,7 +200,7 @@ pub(super) fn draft_cards(out: &mut Canvas, f: &HudFrame) {
         let size = if kw > max_w && kw > 1.0 { (14.0 * max_w / kw).clamp(8.0, 14.0) } else { 14.0 };
         let mut t = out.batch();
         t.text(x + 52.0, y + 38.0, size, &card.kind, 1.0);
-        for (n, line) in wrap_line(&card.text, 10.5, cw - 28.0).iter().take(3).enumerate() {
+        for (n, line) in wrap_line(&card.text, 10.5, cw - 28.0).iter().take(((ch - 66.0) / 16.0) as usize).enumerate() {
             t.text(x + 14.0, y + 64.0 + n as f32 * 16.0, 10.5, line, 1.0);
         }
         out.fill(t, [0.95, 0.96, 0.98, 0.98]);

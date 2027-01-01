@@ -16,11 +16,11 @@ impl App {
         for a in &f.held {
             self.input.held.set(*a, true);
         }
-        if self.draft_open() {
+        if self.cards_open() {
             // the pad has no number keys: while the cards are up its d-pad chooses
             for (a, k) in [(Action::TurnLegsLeft, Some(0)), (Action::NextPower, Some(1)), (Action::TurnLegsRight, Some(2)), (Action::DroneOrders, None)] {
                 if f.held.contains(&a) && !self.input.pad_held.contains(&a) {
-                    self.draft_pick(k);
+                    self.card_pick(k);
                 }
             }
             if f.held.contains(&Action::Confirm) && !self.input.pad_held.contains(&Action::Confirm) {
@@ -62,7 +62,7 @@ impl App {
     pub(crate) fn needs_free_cursor(&self) -> bool {
         self.in_ui_menu()
             || (self.in_garage() && self.flat.on)
-            || self.draft_open()
+            || self.cards_open()
             || self.story.cutscene.is_some()
             || self.studio.builder.is_some()
             || self.studio.sculptor.is_some()

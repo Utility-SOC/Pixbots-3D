@@ -59,6 +59,7 @@ mod shelves;
 mod shotmodels;
 mod shots;
 mod stage;
+mod stakes;
 mod stats;
 mod telemetry;
 mod terrain_art;

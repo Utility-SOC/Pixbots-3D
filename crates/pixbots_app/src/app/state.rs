@@ -68,6 +68,8 @@ pub(crate) struct HudState {
     pub(crate) hit_t: f32,
     pub(crate) hit_kill: bool,
     pub(crate) subtitle: Option<(String, f32)>,
+    /// What the lost run cost from the haul (name, rarity), shown until the restart.
+    pub(crate) lost: Vec<(String, u8)>,
 }
 
 /// Pictures and films: bursts, scenarios and the buffer they are drawn to.

@@ -299,7 +299,7 @@ impl crate::App {
                 }
                 Step::Draft(k) => {
                     self.draft.shown = self.draft.shown.max(crate::draft::FRESH_SECONDS); // (a script has no fingers still on the keys)
-                    self.draft_pick((*k < 4).then_some(*k as usize - 1));
+                    self.card_pick((*k < 4).then_some(*k as usize - 1));
                     true
                 }
                 Step::Solve => {

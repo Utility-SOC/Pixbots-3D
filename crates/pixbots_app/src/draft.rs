@@ -169,18 +169,20 @@ pub fn cards(tiles: &[LootTile; 3], keys: [String; 4]) -> Vec<Card> {
     out
 }
 
-/// Where the three cards and the pass row are (x, y, w, h), on a screen of `w` by `h` in the HUD's space.
-pub fn card_rects(w: f32, h: f32) -> [[f32; 4]; 4] {
+/// Where `n` cards are (x, y, w, h), on a screen of `w` by `h` in the HUD's space: up to three side by side, and the fourth is the row under them.
+pub fn card_rects(w: f32, h: f32, n: usize) -> Vec<[f32; 4]> {
     let gap = 22.0f32;
     let cw = 250.0f32.min((w - 40.0 - gap * 2.0) / 3.0);
-    let (ch, x0, y0) = (118.0, (w - (cw * 3.0 + gap * 2.0)) * 0.5, h * 0.46);
-    let card = |i: f32| [x0 + i * (cw + gap), y0, cw, ch];
-    [card(0.0), card(1.0), card(2.0), [(w - cw) * 0.5, y0 + ch + 12.0, cw, 30.0]]
+    let across = n.clamp(1, 3) as f32;
+    // (the two cards before a tournament name up to three tiles: they are taller)
+    let (ch, x0, y0) = (if n == 2 { 166.0 } else { 118.0 }, (w - (cw * across + gap * (across - 1.0))) * 0.5, h * 0.46);
+    let place = |i: usize| if i < 3 { [x0 + i as f32 * (cw + gap), y0, cw, ch] } else { [(w - cw) * 0.5, y0 + ch + 12.0, cw, 30.0] };
+    (0..n.min(4)).map(place).collect()
 }
 
-/// The card (0 to 2) or pass row (3) under a point.
-pub fn card_at(w: f32, h: f32, p: [f32; 2]) -> Option<usize> {
-    card_rects(w, h).iter().position(|r| p[0] >= r[0] && p[0] <= r[0] + r[2] && p[1] >= r[1] && p[1] <= r[1] + r[3])
+/// The card (0 to 2) or the row under them (3) at a point.
+pub fn card_at(w: f32, h: f32, n: usize, p: [f32; 2]) -> Option<usize> {
+    card_rects(w, h, n).iter().position(|r| p[0] >= r[0] && p[0] <= r[0] + r[2] && p[1] >= r[1] && p[1] <= r[1] + r[3])
 }
 
 #[cfg(test)]
@@ -230,12 +232,13 @@ mod tests {
 
     #[test]
     fn a_click_finds_the_card_under_it_at_every_window_size() {
-        for (w, h) in [(1280.0, 720.0), (1920.0, 1080.0), (800.0, 600.0)] {
-            for (i, r) in card_rects(w, h).iter().enumerate() {
+        for (w, h, n) in [(1280.0, 720.0, 4), (1920.0, 1080.0, 4), (800.0, 600.0, 4), (1280.0, 720.0, 2)] {
+            assert_eq!(card_rects(w, h, n).len(), n);
+            for (i, r) in card_rects(w, h, n).iter().enumerate() {
                 assert!(r[0] >= 0.0 && r[0] + r[2] <= w && r[1] + r[3] <= h, "{w}x{h}: {r:?}");
-                assert_eq!(card_at(w, h, [r[0] + r[2] * 0.5, r[1] + r[3] * 0.5]), Some(i));
+                assert_eq!(card_at(w, h, n, [r[0] + r[2] * 0.5, r[1] + r[3] * 0.5]), Some(i));
             }
-            assert_eq!(card_at(w, h, [2.0, 2.0]), None);
+            assert_eq!(card_at(w, h, n, [2.0, 2.0]), None);
         }
     }
 }

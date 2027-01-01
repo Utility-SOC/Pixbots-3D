@@ -93,7 +93,7 @@ impl App {
                     }
                 }
                 self.cup.wave_done = wave;
-                if let Some(run) = tournament::Run::start(wave, self.run_seed ^ wave as u64, &self.cup.last_result, 0.5) {
+                if let Some(mut run) = tournament::Run::start(wave, self.run_seed ^ wave as u64, &self.cup.last_result, 0.5) {
                     println!(
                         "[tournament] {} after wave {wave}: {} entrants, sponsored by {}",
                         pixbots_tournament::schedule::league_name(&run.info),
@@ -110,6 +110,9 @@ impl App {
                     self.world.set_table_override(Some(table));
                     self.close_garage();
                     self.hud.toasts.push((format!("TOURNAMENT: {}", pixbots_tournament::schedule::league_name(&run.info)), 4, 0.0));
+                    if !self.args.run.championship_auto {
+                        run.stage = tournament::Stage::Ante;
+                    }
                     self.cup.run = Some(run);
                 }
             }
@@ -154,8 +157,19 @@ impl App {
         let Some(run) = self.cup.run.as_mut() else { return };
         match run.stage {
             tournament::Stage::InMatch => {}
+            tournament::Stage::Ante => self.hud.toasts.push(("CHOOSE FIRST: PUT UP TILES, OR PLAY WITHOUT".to_string(), 1, 0.0)),
             tournament::Stage::Results => {
-                let (place, award) = run.players_award();
+                let (place, award) = run.stakes_award();
+                // the stake comes back to the champion and to nobody else
+                let stake = std::mem::take(&mut run.stake);
+                if place == 1 && !stake.is_empty() {
+                    self.hud.toasts.push(("YOUR STAKE IS BACK IN THE HAUL".to_string(), 2, 0.0));
+                    for t in stake {
+                        self.world.haul_mut().give(t);
+                    }
+                } else if !stake.is_empty() {
+                    self.hud.toasts.push((format!("STAKE LOST: {}", stakes::list(&stake)), 1, 0.0));
+                }
                 let (loot, trophy) = tournament::award_loot(&award, &run.info, self.run_seed as u32 ^ run.info.number);
                 println!("[tournament] you placed {place}: {:?}; {} item(s) of loot", award.prize, loot.len());
                 for d in loot {
@@ -606,6 +620,24 @@ impl App {
         }
     }
 
+    /// The run is lost: a few loose tiles go with it (stakes.rs), named on the screen until the restart.
+    pub(crate) fn pay_for_the_loss(&mut self, wave: u32) {
+        self.hud.lost.clear();
+        if self.cup.run.is_some() || (!self.saves_runs() && self.args.shots.shot.is_none()) {
+            return; // a tournament has its own stake, and a daily table, a lesson or a test run has none (a run for pictures does: its data is thrown away)
+        }
+        let own = load_pick().and_then(|p| newgame::MAKERS.get(p.0)).map(|m| m.tile);
+        let n = stakes::cost(self.args.rules.difficulty, wave);
+        let lost = stakes::take(self.world.haul_mut(), n, self.run_seed ^ wave as u64, own);
+        if let (false, Some(tr)) = (lost.is_empty(), self.telemetry.as_mut()) {
+            tr.log_event(self.time.run_time, "loss_cost", &format!("\"wave\":{wave},\"tiles\":{}", lost.len()));
+        }
+        self.hud.lost = lost.iter().map(|t| (stakes::name(t), t.rarity)).collect();
+        for (t, _) in &self.hud.lost {
+            println!("[loss] wave {wave}: lost {t} from the haul");
+        }
+    }
+
     /// Whether the draft's cards are up: an offer waiting between waves, on the table or over the garage, with nothing else in front.
     pub(crate) fn draft_open(&self) -> bool {
         !self.draft.offers.is_empty()
@@ -620,9 +652,91 @@ impl App {
             && self.link.last_snap.as_ref().is_some_and(|s| matches!(s.game.phase, pixbots_sim::Phase::Cleared | pixbots_sim::Phase::Ready))
     }
 
+    /// Whether the two cards before a tournament are up: put tiles up for the champion kit, or play without.
+    pub(crate) fn ante_open(&self) -> bool {
+        self.cup.run.as_ref().is_some_and(|r| r.stage == tournament::Stage::Ante)
+            && !self.garage
+            && self.story.cutscene.is_none()
+            && self.photo.is_none()
+            && !self.in_ui_menu()
+    }
+
+    /// Any cards at all: the draft's or the ante's.
+    pub(crate) fn cards_open(&self) -> bool {
+        self.draft_open() || self.ante_open()
+    }
+
+    /// The tiles the haul would put up for the tournament that is about to start.
+    fn ante_tiles(&self) -> Option<Vec<pixbots_sim::LootTile>> {
+        let league = self.cup.run.as_ref()?.info.rarity;
+        stakes::ante(self.world.haul(), league, load_pick().and_then(|p| newgame::MAKERS.get(p.0)).map(|m| m.tile))
+    }
+
+    /// What the cards ask, and the cards.
+    pub(crate) fn cards_up(&self) -> (String, Vec<draft::Card>) {
+        if self.ante_open() {
+            let league = self.cup.run.as_ref().map_or(0, |r| r.info.rarity.min(4));
+            let need = pixbots_sim::loot::RARITY_NAMES[league as usize].to_uppercase();
+            let [a, b, ..] = self.draft_keys();
+            let stake = match self.ante_tiles() {
+                Some(t) => format!("WIN IT ALL AND THEY COME BACK. IF NOT, THEY ARE GONE: {}", stakes::list(&t)),
+                None => format!("YOUR HAUL HAS NO {} SPARE TILES OF {need} OR BETTER", stakes::ANTE),
+            };
+            let cards = vec![
+                draft::Card { key: a, rarity: 4, rarity_name: "FOR THE CHAMPION KIT".into(), kind: format!("PUT UP {} TILES", stakes::ANTE), text: stake },
+                draft::Card {
+                    key: b,
+                    rarity: 0,
+                    rarity_name: "NO CHAMPION KIT".into(),
+                    kind: "RISK NOTHING".into(),
+                    text: "EVERY OTHER PRIZE IS STILL YOURS TO WIN, BUT NOT THE KIT".into(),
+                },
+            ];
+            return ("WHAT WILL YOU PUT UP?".to_string(), cards);
+        }
+        let cards = self.draft.offers.first().filter(|_| self.draft_open()).map(|o| draft::cards(&o.1, self.draft_keys())).unwrap_or_default();
+        ("KEEP ONE. THE NEXT WAVE WAITS FOR YOU".to_string(), cards)
+    }
+
+    /// Answer the ante: card 0 puts the tiles up, card 1 plays without.
+    pub(crate) fn ante_pick(&mut self, k: Option<usize>) {
+        if self.draft.shown < draft::FRESH_SECONDS {
+            return;
+        }
+        let stake = match k {
+            Some(0) => match self.ante_tiles() {
+                Some(t) => t,
+                None => {
+                    self.hud.toasts.push(("YOUR HAUL HAS NOTHING GOOD ENOUGH TO PUT UP".to_string(), 1, 0.0));
+                    return;
+                }
+            },
+            Some(1) => Vec::new(),
+            _ => return,
+        };
+        self.draft.shown = 0.0;
+        for t in &stake {
+            self.world.haul_mut().take(t);
+        }
+        println!("[tournament] stake: {}", if stake.is_empty() { "none".to_string() } else { stakes::list(&stake) });
+        if let Some(run) = self.cup.run.as_mut() {
+            run.stake = stake;
+            run.stage = tournament::Stage::Board;
+        }
+    }
+
+    /// Card `k` of whichever cards are up (None: none of them).
+    pub(crate) fn card_pick(&mut self, k: Option<usize>) {
+        if self.ante_open() {
+            self.ante_pick(k);
+        } else {
+            self.draft_pick(k);
+        }
+    }
+
     /// The draft each frame: the next wave waits while an offer is open. (Not while the game flies the bot itself: nobody is there to choose.)
     pub(crate) fn draft_frame(&mut self, dt: Duration) {
-        self.draft.shown = if self.draft_open() { self.draft.shown + dt.as_secs_f32().min(0.1) } else { 0.0 };
+        self.draft.shown = if self.cards_open() { self.draft.shown + dt.as_secs_f32().min(0.1) } else { 0.0 };
         self.world.set_pick_hold(!self.draft.offers.is_empty() && self.cup.run.is_none() && !self.autopilot);
     }
 
@@ -633,14 +747,18 @@ impl App {
 
     /// An action while the cards are up: the weapon keys choose, and Start asks for a choice first. True when the cards took it.
     pub(crate) fn draft_action(&mut self, action: Action) -> bool {
-        if !self.draft_open() {
+        if !self.cards_open() {
             return false;
         }
         match action {
-            Action::Weapon1 => self.draft_pick(Some(0)),
-            Action::Weapon2 => self.draft_pick(Some(1)),
-            Action::Weapon3 => self.draft_pick(Some(2)),
-            Action::Weapon4 => self.draft_pick(None),
+            Action::Weapon1 => self.card_pick(Some(0)),
+            Action::Weapon2 => self.card_pick(Some(1)),
+            Action::Weapon3 => self.card_pick(Some(2)),
+            Action::Weapon4 => self.card_pick(None),
+            Action::Confirm if self.ante_open() => {
+                self.input.held.set(action, false);
+                self.tournament_confirm();
+            }
             Action::Confirm => {
                 self.input.held.set(action, false);
                 self.hud.toasts.push((format!("CHOOSE A TILE FIRST ({} TAKES NONE)", self.draft_keys()[3]), 1, 0.0));
@@ -654,7 +772,7 @@ impl App {
     pub(crate) fn draft_hover(&self) -> Option<usize> {
         let (w, h) = self.gl.as_ref().map(|g| (g.size.0 as f32, g.size.1 as f32))?;
         let s = hud::ui_scale(h);
-        draft::card_at(w / s, h / s, self.garage_point())
+        draft::card_at(w / s, h / s, if self.ante_open() { 2 } else { 4 }, self.garage_point())
     }
 
     /// Keep card `k` of the draft (the tile goes in the haul), or none of them.

@@ -497,6 +497,28 @@ pub(super) fn death_report(out: &mut Canvas, f: &HudFrame) {
     }
 }
 
+/// What the lost run cost from the haul, tile by tile, over the CORE DESTROYED banner
+pub(super) fn loss_cost(out: &mut Canvas, f: &HudFrame) {
+    if f.loot.lost.is_empty() || f.menu.as_ref().is_some_and(|m| m.splash) {
+        return;
+    }
+    let (w, h) = (out.w, out.h);
+    let (pw, ph) = (380.0, 44.0 + f.loot.lost.len() as f32 * 20.0);
+    let (px, py) = (w * 0.5 - pw * 0.5, h * 0.70 - ph);
+    let mut back = out.batch();
+    back.rect(px, py, pw, ph);
+    out.fill(back, [0.05, 0.07, 0.14, 0.90]);
+    let title = "THE LOSS COSTS YOU, FROM YOUR HAUL";
+    let mut t = out.batch();
+    t.text(w * 0.5 - Batch::text_width(title, 12.0) * 0.5, py + 12.0, 12.0, title, 1.2);
+    out.fill(t, [1.0, 0.55, 0.45, 0.95]);
+    for (k, (name, rarity)) in f.loot.lost.iter().enumerate() {
+        let mut l = out.batch();
+        l.text(w * 0.5 - Batch::text_width(name, 12.0) * 0.5, py + 36.0 + k as f32 * 20.0, 12.0, name, 1.0);
+        out.fill(l, with(rarity_rgb(*rarity), 0.98));
+    }
+}
+
 /// The end-of-wave tally: a panel in the upper middle, each line counting up in turn
 pub(super) fn wave_tally(out: &mut Canvas, f: &HudFrame) {
     let (w, h) = (out.w, out.h);
@@ -504,10 +526,13 @@ pub(super) fn wave_tally(out: &mut Canvas, f: &HudFrame) {
     let sec = f.theme.secondary();
     let (true, Some((title, lines))) = (f.show_reticle, &f.tally) else { return };
     let pw = 360.0;
-    let (px, py) = (w * 0.5 - pw * 0.5, h * 0.22);
+    let ph = 46.0 + lines.len() as f32 * 26.0;
+    // (above the cards' question when cards are up)
+    let top = if f.loot.draft.is_empty() { h * 0.22 } else { (crate::draft::card_rects(w, h, f.loot.draft.len())[0][1] - 44.0 - ph).min(h * 0.22) };
+    let (px, py) = (w * 0.5 - pw * 0.5, top);
     let a = lines.first().map_or(0.0, |l| l.3).max(0.35);
     let mut back = out.batch();
-    back.rect(px, py, pw, 46.0 + lines.len() as f32 * 26.0);
+    back.rect(px, py, pw, ph);
     out.fill(back, [0.04, 0.06, 0.12, 0.78 * a]);
     let mut t = out.batch();
     t.text(w * 0.5 - Batch::text_width(title, 16.0) * 0.5, py + 12.0, 16.0, title, 1.6);

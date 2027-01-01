@@ -225,6 +225,7 @@ impl App {
             hud: HudState {
                 on: true,
                 theme: start_theme,
+                lost: Vec::new(),
                 show_stats: true,
                 toasts: if carrier_mode {
                     vec![("CARRIER: DRAG TO SELECT, RIGHT-CLICK TO ORDER, Q-T LAUNCH, V PILOT".to_string(), 3, 0.0)]

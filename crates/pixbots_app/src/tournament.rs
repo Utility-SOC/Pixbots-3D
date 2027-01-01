@@ -353,6 +353,8 @@ pub fn handbuilt(b: &pixbots_build::Build, id: &str, league_rarity: u8, wave: u3
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Stage {
+    /// Before the first round: put up tiles for the champion kit, or play without.
+    Ante,
     /// The board is up: Enter plays the next round.
     Board,
     /// The player's match is being fought.
@@ -371,6 +373,8 @@ pub struct Run {
     /// What the last round decided, one line each (winner beat loser).
     pub last: Vec<String>,
     pub info: TournamentInfo,
+    /// The tiles the player put up (out of the haul while the tournament runs). Empty: playing without the champion kit.
+    pub stake: Vec<LootTile>,
 }
 
 /// What `advance` asks the game to do.
@@ -389,11 +393,20 @@ impl Run {
     pub fn start(wave: u32, run_seed: u64, previous: &[String], player_skill: f32) -> Option<Run> {
         let info = pixbots_tournament::tournament_after_wave(wave)?;
         let t = Tournament::new(info, &roster_for(info.grand), player_skill, if previous.is_empty() { None } else { Some(previous) }, run_seed);
-        Some(Run { t, stage: Stage::Board, round: None, opponent: None, last: Vec::new(), info })
+        Some(Run { t, stage: Stage::Board, round: None, opponent: None, last: Vec::new(), info, stake: Vec::new() })
     }
 
     pub fn player_out(&self) -> bool {
         !self.t.entries[self.t.player()].alive()
+    }
+
+    /// What winning it all brings with the stake put up, or without: the same award, but the champion kit only for a stake.
+    pub fn stakes_award(&self) -> (usize, Award) {
+        let (place, mut a) = self.players_award();
+        if self.stake.is_empty() && matches!(a.prize, Prize::ChampionKit { .. }) {
+            a.prize = Prize::TilesOnly;
+        }
+        (place, a)
     }
 
     /// Enter on the board: plan the next round and say what happens.
@@ -549,8 +562,10 @@ pub fn board_text(run: &Run) -> crate::hud::TournamentBoard {
         o.iter().map(|e| e.name.to_uppercase()).collect()
     };
     let footer = match run.stage {
+        Stage::Ante => "".to_string(),
         Stage::Board if run.player_out() => "YOU ARE OUT   ENTER: SEE THE RESULT".to_string(),
-        Stage::Board => "ENTER: NEXT ROUND".to_string(),
+        Stage::Board if run.stake.is_empty() => "NO STAKE: NO CHAMPION KIT   ENTER: NEXT ROUND".to_string(),
+        Stage::Board => format!("{} TILES STAKED FOR THE CHAMPION KIT   ENTER: NEXT ROUND", run.stake.len()),
         Stage::InMatch => "THE MATCH IS ON".to_string(),
         Stage::Results => "ENTER: TAKE YOUR PRIZE".to_string(),
     };
@@ -633,6 +648,20 @@ mod tests {
             }
             assert!(run.t.finished());
         }
+    }
+
+    #[test]
+    fn the_champion_kit_is_only_for_those_who_put_something_up() {
+        let mut run = Run::start(25, 7, &[], 1.0).unwrap();
+        while run.advance() != Step::Over {
+            run.match_over(true);
+        }
+        let (place, with_none) = run.stakes_award();
+        assert_eq!(place, 1);
+        assert!(champion_kit(&with_none, &run.info).is_none(), "no stake, no kit");
+        assert_eq!((with_none.tiles, with_none.signature), (run.players_award().1.tiles, run.players_award().1.signature), "the other prizes stay");
+        run.stake = vec![LootTile::new("Amplifier", 0); 3];
+        assert!(champion_kit(&run.stakes_award().1, &run.info).is_some());
     }
 
     #[test]
