@@ -13,8 +13,8 @@ pub const ENTRIES: [(usize, &str, &str); 11] = [
     (5, "POISON", "Poisons for 7 s: damage over time and a 20 percent slow."),
     (6, "EXPLOSION", "A shell that bursts in an area when it lands; the radius grows with the energy. Sets off unexploded shells."),
     (7, "KINETIC", "Heavy plain damage. The default element of a weapon with no infuser."),
-    (8, "PIERCE", "Beams pass through bots (a count per shot). Other effects are not ported yet."),
-    (9, "VAMPIRIC", "A coloured bolt. The leech and the homing are not ported yet."),
+    (8, "PIERCE", "Goes on through the bots it hits (a count per shot), a little weaker each time."),
+    (9, "VAMPIRIC", "Seeks the nearest enemy, and mends your bot by up to 30 percent of the damage it does. Lost cubes stay lost."),
     (10, "NUCLEAR", "A warhead: three shells of blast, the outer one through cover and through bots. Needs a lot of energy."),
 ];
 
@@ -35,6 +35,7 @@ mod tests {
         for (i, (idx, name, text)) in ENTRIES.iter().enumerate() {
             assert_eq!(*idx, i);
             assert_eq!(name.to_lowercase(), pixbots_build::flow::SYN_NAMES[i], "names agree with the flow's");
+            assert!(!text.to_lowercase().contains("ported") && !text.contains(" yet"), "{name}: say what it does");
             assert!(text.len() <= 130, "{name}: {} characters", text.len());
         }
     }

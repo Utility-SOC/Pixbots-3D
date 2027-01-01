@@ -49,6 +49,7 @@ pub mod motion;
 pub mod paint;
 pub mod partgen;
 pub mod puzzle;
+pub mod reshape;
 pub mod returns;
 pub mod roll;
 pub mod save;

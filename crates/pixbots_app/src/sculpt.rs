@@ -1,20 +1,42 @@
 //! Interactive 3D Kit Sculpting studio on the hobby workbench.
-//! Lets the player spawn basic 3D shapes (cylinder, box, sphere, cone, wedge), taper their ends,
+//! The worn part in its worn kit stands on the bench and every brush works on it at once (`pixbots_build::reshape`).
+//! Also lets the player spawn basic 3D shapes (cylinder, box, sphere, cone, wedge), taper their ends,
 //! sculpt them with Pull/Push/Inflate/Flatten/Pinch/Grab/Round/Square brushes (with live X-symmetry,
 //! Shift=Smooth, Ctrl=Invert, Undo/Redo, 3-axis rotation & scale), and lay/snap them onto any part's kit plate.
 
 use glam::{Mat4, Vec3, Vec4};
 use pixbots_build::mesh::Vertex;
 use pixbots_build::model::BodySlot;
-use pixbots_build::sculpt::{raycast_verts, SculptBrush, SculptPiece, SculptSet, SculptShape};
+use pixbots_build::reshape::{Reshape, Worn};
+use pixbots_build::sculpt::{SculptBrush, SculptPiece, SculptSet, SculptShape};
 
-/// Vertical lift so the part/kit plate sits cleanly on top of the workbench cutting mat (`y = 0.4`).
-pub const PLATE_LIFT: f32 = 10.0;
+/// The top of the workbench's cutting mat, which the part stands on.
+const MAT: f32 = 0.4;
+/// A brush works every frame the button is held: on the kit, this much of its strength each time.
+const WORN_PACE: f32 = 0.15;
+
+/// What a stroke works on, from the press to the release.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Under {
+    Kit,
+    Shape(usize),
+}
+
+/// One step of the undo list: the shapes, and the kit's points.
+pub type Step = (Vec<SculptPiece>, Vec<[f32; 3]>);
 
 #[derive(Clone, Debug)]
 pub struct Sculptor {
     pub slot: BodySlot,
-    pub base_verts: Vec<Vertex>,
+    /// The worn part and kit (None only when there is no part).
+    pub worn: Option<Worn>,
+    /// What was done to other parts and kits.
+    pub kept: Vec<Reshape>,
+    /// The middle of the part's foot in the bot's own metres, and how big the part is.
+    pub foot: [f32; 3],
+    pub size: [f32; 3],
+    pub under: Option<Under>,
+    pub stroke_on: Option<Under>,
     pub pieces: Vec<SculptPiece>,
     pub active: Option<usize>,
     pub brush: SculptBrush,
@@ -31,8 +53,8 @@ pub struct Sculptor {
     pub grab_prev: Option<[f32; 3]>,
     pub palette_choices: Vec<([f32; 3], &'static str)>,
     pub color_idx: usize,
-    pub undo_stack: Vec<Vec<SculptPiece>>,
-    pub redo_stack: Vec<Vec<SculptPiece>>,
+    pub undo_stack: Vec<Step>,
+    pub redo_stack: Vec<Step>,
     pub message: String,
 }
 
@@ -48,7 +70,13 @@ pub struct SculptFrame {
 }
 
 impl Sculptor {
-    pub fn new(slot: BodySlot, base_verts: Vec<Vertex>, set: &SculptSet, palette: pixbots_build::Palette) -> Self {
+    pub fn new(slot: BodySlot, worn: Option<Worn>, set: &SculptSet, palette: pixbots_build::Palette) -> Self {
+        let (lo, hi) = worn.as_ref().map_or(([-2.0, 0.0, -2.0], [2.0, 4.0, 2.0]), |w| w.bounds());
+        let size = [0, 1, 2].map(|k| hi[k] - lo[k]);
+        let message = match worn.as_ref().map(|w| w.place.kit.as_str()) {
+            Some("bare") | None => "YOUR PART IS ON THE BENCH: DRAG ON IT TO SCULPT".to_string(),
+            Some(kit) => format!("YOUR {} KIT IS ON THE BENCH: DRAG ON IT TO SCULPT", kit.to_uppercase()),
+        };
         let pieces = set.pieces.clone();
         let active = pieces.iter().position(|p| p.slot == slot);
         let palette_choices = vec![
@@ -60,17 +88,23 @@ impl Sculptor {
         ];
         Self {
             slot,
-            base_verts,
+            worn,
+            kept: set.worn.clone(),
+            foot: [(lo[0] + hi[0]) * 0.5, lo[1], (lo[2] + hi[2]) * 0.5],
+            size,
+            under: None,
+            stroke_on: None,
             pieces,
             active,
             brush: SculptBrush::Pull,
-            brush_radius: 1.8,
+            brush_radius: (size.iter().fold(0.0f32, |a, b| a.max(*b)) * 0.16).clamp(1.2, 4.0),
             brush_strength: 0.28,
             mirror_x: false,
             scale_axis: 0,
+            // near enough to fill the picture
             yaw: 0.45,
-            pitch: 0.42,
-            dist: 34.0,
+            pitch: 0.3,
+            dist: (size.iter().map(|s| s * s).sum::<f32>().sqrt() * 1.7).clamp(14.0, 120.0),
             hover: None,
             plate_hover: None,
             grab_prev: None,
@@ -78,19 +112,53 @@ impl Sculptor {
             color_idx: 0,
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
-            message: "SPAWN A SHAPE (1-5) OR PICK A BRUSH (B)".to_string(),
+            message,
         }
     }
 
-    pub fn into_set(self) -> SculptSet {
-        SculptSet { pieces: self.pieces }
+    /// The part in `slot` of bot `b` on the bench, in the kit it wears.
+    pub fn of_bot(slot: BodySlot, b: &pixbots_build::Build, chassis: &pixbots_build::Chassis, set: &SculptSet) -> Self {
+        let parts = pixbots_build::build_meshes(b, chassis, pixbots_build::MeshMode::Fold);
+        let verts = parts.into_iter().find(|p| p.slot == slot).map(|p| p.verts).unwrap_or_default();
+        let place = pixbots_build::reshape::Place::of(b, chassis, slot).filter(|_| !verts.is_empty());
+        Self::new(slot, place.map(|p| Worn::new(slot, &verts, p, set)), set, chassis.style.palette)
+    }
+
+    /// Everything to be saved, or why it cannot be.
+    pub fn to_set(&self) -> Result<SculptSet, String> {
+        let mut worn = self.kept.clone();
+        if let Some(w) = &self.worn {
+            w.keep_in(&mut worn)?;
+        }
+        Ok(SculptSet { pieces: self.pieces.clone(), worn })
+    }
+
+    fn step(&self) -> Step {
+        (self.pieces.clone(), self.worn.as_ref().map(|w| w.piece.verts.clone()).unwrap_or_default())
+    }
+
+    fn go_to(&mut self, (pieces, kit): Step) {
+        self.pieces = pieces;
+        if let Some(w) = self.worn.as_mut() {
+            w.piece.verts = kit;
+        }
+        self.active = self.pieces.iter().position(|p| p.slot == self.slot);
+    }
+
+    /// The worn part and kit back to how they come (undo takes that back too).
+    pub fn plain_kit(&mut self) {
+        self.push_undo();
+        if let Some(w) = self.worn.as_mut() {
+            w.plain();
+        }
+        self.message = "THE KIT IS PLAIN AGAIN (CTRL+Z UNDOES)".to_string();
     }
 
     pub fn push_undo(&mut self) {
         if self.undo_stack.len() >= 32 {
             self.undo_stack.remove(0);
         }
-        self.undo_stack.push(self.pieces.clone());
+        self.undo_stack.push(self.step());
         self.redo_stack.clear();
     }
 
@@ -99,9 +167,8 @@ impl Sculptor {
             self.message = "NOTHING TO UNDO".to_string();
             return;
         };
-        self.redo_stack.push(self.pieces.clone());
-        self.pieces = prev;
-        self.active = self.pieces.iter().position(|p| p.slot == self.slot);
+        self.redo_stack.push(self.step());
+        self.go_to(prev);
         self.message = "UNDID LAST EDIT".to_string();
     }
 
@@ -110,14 +177,13 @@ impl Sculptor {
             self.message = "NOTHING TO REDO".to_string();
             return;
         };
-        self.undo_stack.push(self.pieces.clone());
-        self.pieces = next;
-        self.active = self.pieces.iter().position(|p| p.slot == self.slot);
+        self.undo_stack.push(self.step());
+        self.go_to(next);
         self.message = "REDID EDIT".to_string();
     }
 
     pub fn camera(&self) -> (Vec3, Vec3) {
-        let target = Vec3::new(0.0, PLATE_LIFT, 0.0);
+        let target = Vec3::new(0.0, MAT + self.size[1] * 0.5, 0.0);
         let eye = target + Vec3::new(self.yaw.sin() * self.pitch.cos(), self.pitch.sin(), self.yaw.cos() * self.pitch.cos()) * self.dist;
         (eye, target)
     }
@@ -132,9 +198,8 @@ impl Sculptor {
         self.push_undo();
         let col = self.palette_choices[self.color_idx].0;
         let mut piece = SculptPiece::new(self.slot, shape, col);
-        if let Some((hp, _)) = self.plate_hover {
-            piece.pos = hp;
-        }
+        // where the pointer is on the part, or else on the middle of its front
+        piece.pos = self.plate_hover.map_or([self.foot[0], self.foot[1] + self.size[1] * 0.5, self.foot[2] - self.size[2] * 0.5], |(hp, _)| hp);
         self.pieces.push(piece);
         self.active = Some(self.pieces.len() - 1);
         self.message = format!("ADDED {} ON {}", shape.name(), slot_name(self.slot));
@@ -276,7 +341,9 @@ impl Sculptor {
         let far = inv * Vec4::new(ndc[0], ndc[1], 1.0, 1.0);
         let (o, e) = (near.truncate() / near.w, far.truncate() / far.w);
         let d = (e - o).normalize_or_zero();
-        let o_local = [o.x, o.y - PLATE_LIFT, o.z];
+        // (the part faces the bench's near side: half a turn from how it stands on the bot)
+        let d = Vec3::new(-d.x, d.y, -d.z);
+        let o_local = [self.foot[0] - o.x, o.y - MAT + self.foot[1], self.foot[2] - o.z];
         let mut best: Option<(usize, f32, [f32; 3], [f32; 3])> = None;
         for (i, p) in self.pieces.iter().enumerate().filter(|(_, p)| p.slot == self.slot) {
             if let Some((t, hit, norm)) = p.raycast(o_local, [d.x, d.y, d.z]) {
@@ -285,29 +352,44 @@ impl Sculptor {
                 }
             }
         }
-        if let Some((i, _, hit, norm)) = best {
-            self.active = Some(i);
-            self.hover = Some((hit, norm));
-        } else {
-            self.hover = None;
-        }
-        self.plate_hover = raycast_verts(&self.base_verts, o_local, [d.x, d.y, d.z]).map(|(_, hp, hn)| (hp, hn));
+        let kit = self.worn.as_ref().and_then(|w| w.piece.raycast(o_local, [d.x, d.y, d.z]));
+        self.plate_hover = kit.map(|(_, hp, hn)| (hp, hn));
+        // whichever is in front is under the brush
+        (self.under, self.hover) = match (best, kit) {
+            (Some((i, t, hit, norm)), k) if k.is_none_or(|k| t <= k.0) => {
+                self.active = Some(i);
+                (Some(Under::Shape(i)), Some((hit, norm)))
+            }
+            (_, Some((_, hit, norm))) => (Some(Under::Kit), Some((hit, norm))),
+            _ => (None, None),
+        };
     }
 
     pub fn begin_stroke(&mut self) {
-        self.push_undo();
+        self.stroke_on = self.under;
+        if self.under.is_some() {
+            self.push_undo();
+        }
         self.grab_prev = self.hover.map(|(h, _)| h);
     }
 
     pub fn end_stroke(&mut self) {
         self.grab_prev = None;
+        self.stroke_on = None;
     }
 
     pub fn stroke(&mut self, px: [f32; 2], size: (u32, u32), invert: bool, smooth_override: bool) {
         self.pick(px, size);
-        let (Some(i), Some((hit, norm))) = (self.active, self.hover) else { return };
+        let (Some(on), Some((hit, norm))) = (self.stroke_on, self.hover) else { return };
+        if self.under != Some(on) {
+            return; // the brush slid off what it began on
+        }
         let brush = if smooth_override { SculptBrush::Round } else { self.brush };
         if brush == SculptBrush::Move {
+            let Under::Shape(i) = on else {
+                self.message = "MOVE LAYS SHAPES ON THE KIT: PICK ANOTHER BRUSH (B) FOR THE KIT ITSELF".to_string();
+                return;
+            };
             let target = self.plate_hover.map(|(hp, _)| hp).unwrap_or(hit);
             let cur = self.pieces[i].pos;
             self.pieces[i].pos = [cur[0] + (target[0] - cur[0]) * 0.25, cur[1] + (target[1] - cur[1]) * 0.25, cur[2] + (target[2] - cur[2]) * 0.25];
@@ -320,39 +402,49 @@ impl Sculptor {
         } else {
             [0.0; 3]
         };
-        self.pieces[i].apply_brush(brush, hit, norm, self.brush_radius, self.brush_strength, invert, grab_delta);
+        let (piece, strength) = match on {
+            Under::Shape(i) => (&mut self.pieces[i], self.brush_strength),
+            Under::Kit => match self.worn.as_mut() {
+                Some(w) => (&mut w.piece, self.brush_strength * WORN_PACE),
+                None => return,
+            },
+        };
+        piece.apply_brush(brush, hit, norm, self.brush_radius, strength, invert, grab_delta);
         if self.mirror_x {
-            let m_hit = [-hit[0], hit[1], hit[2]];
+            // about the middle of the part: an arm is not in the middle of the bot
+            let m_hit = [2.0 * self.foot[0] - hit[0], hit[1], hit[2]];
             let m_norm = [-norm[0], norm[1], norm[2]];
             let m_grab = [-grab_delta[0], grab_delta[1], grab_delta[2]];
-            self.pieces[i].apply_brush(brush, m_hit, m_norm, self.brush_radius, self.brush_strength, invert, m_grab);
+            piece.apply_brush(brush, m_hit, m_norm, self.brush_radius, strength, invert, m_grab);
+        }
+        if on == Under::Kit {
+            if let Some(w) = self.worn.as_mut() {
+                w.hold();
+            }
         }
     }
 
     pub fn frame(&self) -> SculptFrame {
         let (eye, target) = self.camera();
-        let base_verts = self
-            .base_verts
-            .iter()
-            .map(|v| {
-                let mut vv = *v;
-                vv.pos[1] += PLATE_LIFT;
-                vv
-            })
-            .collect();
+        let on_bench = |p: [f32; 3]| [self.foot[0] - p[0], p[1] - self.foot[1] + MAT, self.foot[2] - p[2]];
+        let turned = |n: [f32; 3]| [-n[0], n[1], -n[2]];
+        let mut base_verts = self.worn.as_ref().map(|w| w.verts()).unwrap_or_default();
+        for v in &mut base_verts {
+            (v.pos, v.normal) = (on_bench(v.pos), turned(v.normal));
+        }
         let mut piece_verts = Vec::new();
         for p in self.pieces.iter().filter(|p| p.slot == self.slot) {
             for mut v in p.to_mesh_verts() {
-                v.pos[1] += PLATE_LIFT;
+                (v.pos, v.normal) = (on_bench(v.pos), turned(v.normal));
                 piece_verts.push(v);
             }
         }
-        let hover = self.hover.map(|(h, _)| [h[0], h[1] + PLATE_LIFT, h[2]]);
+        let hover = self.hover.map(|(h, _)| on_bench(h));
         let count = self.pieces.iter().filter(|p| p.slot == self.slot).count();
         let axis_label = ["ALL", "X", "Y", "Z"][self.scale_axis as usize];
         let lines = vec![
             format!(
-                "KIT SCULPTING: {} ({} PIECES)   BRUSH: {} (R {:.1}, STR {:.0}%)   SYM X: {}   SCALE: {}",
+                "KIT SCULPTING: {} + {} SHAPES   BRUSH: {} (R {:.1}, STR {:.0}%)   SYM X: {}   SCALE: {}",
                 slot_name(self.slot),
                 count,
                 self.brush.name(),
@@ -361,9 +453,10 @@ impl Sculptor {
                 if self.mirror_x { "ON" } else { "OFF" },
                 axis_label,
             ),
-            "1-5 SHAPE  B BRUSH (PULL/PUSH/INFLATE/FLATTEN/PINCH/GRAB/ROUND/SQUARE/MOVE)  SHIFT=SMOOTH  CTRL=INVERT".to_string(),
-            "L-DRAG SCULPT  R-DRAG ORBIT  [ ] TAPER  , . STRENGTH  R AXIS  +/- SCALE  Q/E TURN  X SYM  U SUBDIV  C COLOR  F SNAP  M MIRROR".to_string(),
-            format!("CTRL+Z UNDO  CTRL+Y REDO  SHIFT+D DUP  DEL REMOVE  ENTER SAVE  ESC EXIT   |   {}", self.message),
+            "B BRUSH (PULL/PUSH/INFLATE/FLATTEN/PINCH/GRAB/ROUND/SQUARE/MOVE)  SHIFT=SMOOTH  CTRL=INVERT".to_string(),
+            "L-DRAG SCULPT YOUR KIT  R-DRAG ORBIT  WHEEL BRUSH SIZE  CTRL+WHEEL ZOOM  , . STRENGTH  X SYM  0 PLAIN KIT".to_string(),
+            "ADD A SHAPE 1-5:  WASD MOVE  Q/E TURN  +/- SCALE  R AXIS  [ ] TAPER  U SUBDIV  C COLOR  F SNAP  M MIRROR  DEL REMOVE".to_string(),
+            format!("CTRL+Z UNDO  CTRL+Y REDO  SHIFT+D DUP  ENTER SAVE  ESC EXIT   |   {}", self.message),
         ];
         SculptFrame { base_verts, piece_verts, hover, brush_radius: self.brush_radius, eye: eye.into(), target: target.into(), lines }
     }
@@ -387,8 +480,50 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_worn_kit_stands_on_the_bench_in_view_and_a_drag_sculpts_it_with_no_shape_added() {
+        // the owner, 2027-01-01: "The kit sculpter still isn't loading kit parts as a starting point"
+        let b = pixbots_build::load_build(concat!(env!("CARGO_MANIFEST_DIR"), "/../../config/builds/starter.json")).unwrap();
+        let chassis = pixbots_build::Chassis::standard().with_kits(pixbots_build::kit::KitSet::parse("prime"));
+        for part in &b.parts {
+            let set = SculptSet::default();
+            let mut sc = Sculptor::of_bot(part.slot, &b, &chassis, &set);
+            let size = (1280, 720);
+            let f = sc.frame();
+            let vp = sc.view_proj(1280.0 / 720.0);
+            let seen = f.base_verts.iter().filter(|v| {
+                let p = vp * Vec3::from(v.pos).extend(1.0);
+                p.w > 0.0 && p.x.abs() < p.w && p.y.abs() < p.w
+            });
+            assert!(!f.base_verts.is_empty() && seen.count() * 100 > f.base_verts.len() * 97, "{:?} is in the picture", part.slot);
+            assert!(f.base_verts.iter().all(|v| v.pos[1] >= MAT - 0.01), "{:?} stands on the mat", part.slot);
+            // the middle of the picture, or the nearest place to it where the part is
+            let at = (0..400).map(|k| [640.0 + (k as f32 * 0.7).sin() * k as f32 * 0.5, 360.0 + (k as f32 * 0.7).cos() * k as f32 * 0.5]);
+            let px = at.into_iter().find(|p| {
+                sc.pick(*p, size);
+                sc.under == Some(Under::Kit)
+            });
+            let px = px.expect("the kit is under the pointer");
+            sc.begin_stroke();
+            for _ in 0..8 {
+                sc.stroke(px, size, false, false);
+            }
+            sc.end_stroke();
+            let made = sc.to_set().unwrap();
+            assert!(made.pieces.is_empty() && made.worn.len() == 1, "{:?}", part.slot);
+            sc.undo();
+            assert!(sc.to_set().unwrap().worn.is_empty());
+            sc.redo();
+            assert_eq!(sc.to_set().unwrap().worn, made.worn);
+            sc.plain_kit();
+            assert!(sc.to_set().unwrap().worn.is_empty());
+            // opened again it is as it was left, and Enter with nothing done keeps it
+            assert_eq!(Sculptor::of_bot(part.slot, &b, &chassis, &made).to_set().unwrap().worn, made.worn);
+        }
+    }
+
+    #[test]
     fn sculptor_undo_redo_duplicate_and_scale_axis_work() {
-        let mut sc = Sculptor::new(BodySlot::LeftArm, Vec::new(), &SculptSet::default(), pixbots_build::Palette::STEEL);
+        let mut sc = Sculptor::new(BodySlot::LeftArm, None, &SculptSet::default(), pixbots_build::Palette::STEEL);
         assert!(sc.pieces.is_empty());
         sc.spawn(SculptShape::Cylinder);
         assert_eq!(sc.pieces.len(), 1);
@@ -407,7 +542,7 @@ mod tests {
 
     #[test]
     fn a_turned_piece_is_mirrored_as_in_a_mirror() {
-        let mut sc = Sculptor::new(BodySlot::LeftArm, Vec::new(), &SculptSet::default(), pixbots_build::Palette::STEEL);
+        let mut sc = Sculptor::new(BodySlot::LeftArm, None, &SculptSet::default(), pixbots_build::Palette::STEEL);
         sc.spawn(SculptShape::Wedge);
         sc.pieces[0].rot = [0.3, 0.7, -0.4];
         sc.mirror_active();

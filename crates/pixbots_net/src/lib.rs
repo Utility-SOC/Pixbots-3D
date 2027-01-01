@@ -26,8 +26,9 @@ pub mod wire;
 /// The wire protocol. It changes only when an older game could not follow a newer one at all.
 /// (4, 2027-01-01: the sim's own maths and new part layouts; a version 3 game would join and drift apart.
 /// 5, the same day: drones go after vehicles, every vehicle has a number of its own.
-/// 6, the same day: a Ram Plate crushes what it lands on, parts are raised.)
-pub const NET_VERSION: u32 = 6;
+/// 6, the same day: a Ram Plate crushes what it lands on, parts are raised.
+/// 7, the same day: vampiric shots mend the bot that fired them.)
+pub const NET_VERSION: u32 = 7;
 /// What this game can also do, told to the server on joining (`msg::Control::Hello`): 1 = plays a host's changed mode rules and custom modes.
 /// A host asks for it only when its match needs it, so games a release apart still play together.
 pub const NET_FEATURES: u32 = 1;

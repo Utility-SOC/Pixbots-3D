@@ -1572,6 +1572,9 @@ pub enum Step {
     Scrap(u32),
     /// Lay this many of a raised part's new hexes, along its edge (`layhex 4`).
     LayHex(u32),
+    /// Open the sculpting studio on the part shown and hold the brush on its middle for this many frames (`sculpt 20`), then keep it (`sculptdone`).
+    Sculpt(u32),
+    SculptDone,
     Select(String, u8),
     Act(GarageAction, Option<Target>),
     FlowOn(bool),
@@ -1606,6 +1609,8 @@ pub fn parse_script(text: &str) -> Result<Vec<Step>, String> {
             "grant" => Step::Grant(name(1)?, num(2)? as u8, if w.len() > 3 { num(3)? as u32 } else { 1 }),
             "scrap" => Step::Scrap(num(1)? as u32),
             "layhex" => Step::LayHex(num(1)?.clamp(0, 22) as u32),
+            "sculpt" => Step::Sculpt(num(1)?.clamp(0, 600) as u32),
+            "sculptdone" => Step::SculptDone,
             "tab" => {
                 Step::Tab(slot_by_name(w.get(1).copied().ok_or_else(|| format!("'{raw}': missing part"))?).ok_or_else(|| format!("'{raw}': unknown part"))?)
             }

@@ -244,7 +244,9 @@ pub(super) fn subtitle(out: &mut Canvas, f: &HudFrame) {
 /// A panel of text lines at the top left (the DIY builder's readout): the first line large, the rest smaller, an empty line skipped.
 pub(super) fn text_panel(out: &mut Canvas, lines: &[String]) {
     let rows: Vec<&String> = lines.iter().filter(|l| !l.is_empty()).collect();
-    let (px, py, pw) = (20.0f32, 20.0f32, 620.0f32);
+    // as wide as its longest line
+    let wide = rows.iter().enumerate().map(|(i, l)| crate::hud::Batch::text_width(l, if i == 0 { 15.0 } else { 11.0 })).fold(0.0, f32::max);
+    let (px, py, pw) = (20.0f32, 20.0f32, (wide + 28.0).max(620.0));
     let ph = 18.0 + rows.len() as f32 * 20.0;
     let mut panel = out.batch();
     panel.rect(px, py, pw, ph);

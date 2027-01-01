@@ -789,6 +789,9 @@ impl App {
                 pixbots_build::build_meshes_masked(b, &chassis, &v.dead)
             };
             if v.kind == 0 {
+                if self.wear.mesh_mode == pixbots_build::MeshMode::Fold {
+                    self.studio.sculpts.reshape_parts(&mut meshes, b, &chassis);
+                }
                 self.studio.sculpts.append_to_parts(&mut meshes);
             }
             if let Ok(mut new_bot) = g.scene.upload_bot(&g.gl, &meshes) {

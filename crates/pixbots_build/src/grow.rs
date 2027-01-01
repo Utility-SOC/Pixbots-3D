@@ -40,6 +40,15 @@ impl Part {
         self.grown.map_or((self.rarity, &self.hexes[..]), |g| (g.rarity, &self.hexes[..g.hexes.min(self.hexes.len())]))
     }
 
+    /// A short text that is the same for the same part (`same_as`), to save beside something that belongs to it.
+    pub fn identity(&self) -> String {
+        let (rarity, hexes) = self.made();
+        let mut h: Vec<[i32; 2]> = hexes.iter().map(|h| [h.q, h.r]).collect();
+        h.sort_unstable();
+        let name: String = self.name.chars().take(40).collect();
+        format!("{name}|{rarity}|{:08x}", crate::reshape::fnv(h.into_iter().flatten()))
+    }
+
     /// The same part, whatever is laid on it and however it was raised: its slot, name (which says the maker), and the rarity and shape it was made with.
     pub fn same_as(&self, other: &Part) -> bool {
         let sorted = |h: &[HexCoord]| {

@@ -467,7 +467,7 @@ impl SculptPiece {
     }
 }
 
-mod slot_serde {
+pub(crate) mod slot_serde {
     use super::BodySlot;
     use serde::{Deserialize, Deserializer, Serializer};
     pub fn serialize<S: Serializer>(s: &BodySlot, ser: S) -> Result<S::Ok, S::Error> {
@@ -488,9 +488,15 @@ mod slot_serde {
     }
 }
 
+/// Largest sculpt file read or written.
+const MAX_FILE: usize = 8 * 1024 * 1024;
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct SculptSet {
     pub pieces: Vec<SculptPiece>,
+    /// What was done to the worn parts and kits themselves (`reshape.rs`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub worn: Vec<crate::reshape::Reshape>,
 }
 
 impl SculptSet {
@@ -499,15 +505,18 @@ impl SculptSet {
     }
 
     pub fn parse(text: &str) -> Result<Self, String> {
-        if text.len() > 2 * 1024 * 1024 {
+        if text.len() > MAX_FILE {
             return Err("sculpt file too large".into());
         }
         let set: SculptSet = serde_json::from_str(text).map_err(|e| format!("bad sculpt json: {e}"))?;
-        if set.pieces.len() > 64 {
+        if set.pieces.len() > 64 || set.worn.len() > 200 {
             return Err("too many sculpt pieces".into());
         }
         for p in &set.pieces {
             p.validate()?;
+        }
+        for r in &set.worn {
+            r.validate()?;
         }
         Ok(set)
     }
@@ -516,14 +525,15 @@ impl SculptSet {
         Self::path().and_then(|p| std::fs::read_to_string(p).ok()).and_then(|t| Self::parse(&t).ok()).unwrap_or_default()
     }
 
-    pub fn save_default(&self) {
-        let Some(p) = Self::path() else { return };
+    /// Save it where the game reads it. Nothing is written that could not be read back.
+    pub fn save_default(&self) -> Result<(), String> {
+        let text = serde_json::to_string(self).map_err(|e| e.to_string())?;
+        Self::parse(&text)?;
+        let Some(p) = Self::path() else { return Ok(()) };
         if let Some(dir) = p.parent() {
             let _ = std::fs::create_dir_all(dir);
         }
-        if let Ok(text) = serde_json::to_string_pretty(self) {
-            let _ = std::fs::write(p, text);
-        }
+        std::fs::write(p, text).map_err(|e| e.to_string())
     }
 
     pub fn append_to_parts(&self, parts: &mut [PartMesh]) {
@@ -549,7 +559,7 @@ pub fn raycast_verts(verts: &[Vertex], origin: [f32; 3], dir: [f32; 3]) -> Optio
     best
 }
 
-fn tri_normal(a: [f32; 3], b: [f32; 3], c: [f32; 3]) -> [f32; 3] {
+pub(crate) fn tri_normal(a: [f32; 3], b: [f32; 3], c: [f32; 3]) -> [f32; 3] {
     let ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
     let ac = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
     let n = [ab[1] * ac[2] - ab[2] * ac[1], ab[2] * ac[0] - ab[0] * ac[2], ab[0] * ac[1] - ab[1] * ac[0]];
@@ -657,19 +667,19 @@ mod tests {
         // Huge scale rejected
         let mut bad_scale = set.pieces[0].clone();
         bad_scale.scale = [500.0, 1.0, 1.0];
-        let bad_json = serde_json::to_string(&SculptSet { pieces: vec![bad_scale] }).unwrap();
+        let bad_json = serde_json::to_string(&SculptSet { pieces: vec![bad_scale], ..Default::default() }).unwrap();
         assert!(SculptSet::parse(&bad_json).is_err(), "huge scale rejected");
 
         // Huge position rejected
         let mut bad_pos = set.pieces[0].clone();
         bad_pos.pos = [0.0, 99.0, 0.0];
-        let bad_json = serde_json::to_string(&SculptSet { pieces: vec![bad_pos] }).unwrap();
+        let bad_json = serde_json::to_string(&SculptSet { pieces: vec![bad_pos], ..Default::default() }).unwrap();
         assert!(SculptSet::parse(&bad_json).is_err(), "out-of-bounds position rejected");
 
         // Out-of-bounds triangle index rejected
         let mut bad_tri = set.pieces[0].clone();
         bad_tri.tris.push([0, 1, 9999]);
-        let bad_json = serde_json::to_string(&SculptSet { pieces: vec![bad_tri] }).unwrap();
+        let bad_json = serde_json::to_string(&SculptSet { pieces: vec![bad_tri], ..Default::default() }).unwrap();
         assert!(SculptSet::parse(&bad_json).is_err(), "out-of-range tri index rejected");
     }
 
@@ -682,7 +692,7 @@ mod tests {
                 for v in part.verts.iter().step_by(50) {
                     let mut p = SculptPiece::new(part.slot, SculptShape::Box, [0.5; 3]);
                     p.pos = v.pos;
-                    let text = serde_json::to_string(&SculptSet { pieces: vec![p] }).unwrap();
+                    let text = serde_json::to_string(&SculptSet { pieces: vec![p], ..Default::default() }).unwrap();
                     assert!(SculptSet::parse(&text).is_ok(), "{name} {:?} {:?}", part.slot, v.pos);
                 }
             }

@@ -594,12 +594,7 @@ impl App {
             return;
         }
         if a == garage::GarageAction::Sculpt {
-            if let (Some(b), Some(slot)) = (self.session.as_ref().map(|s| &s.editor.build), self.session.as_ref().map(|s| s.tab)) {
-                let chassis = kitted(pixbots_build::Chassis::shaped(&self.args.bot.shape, self.args.bot.look), &self.wear.kit_pick).with_palette(self.livery());
-                let parts = pixbots_build::build_meshes(b, &chassis, self.wear.mesh_mode);
-                let verts = parts.into_iter().find(|p| p.slot == slot).map(|p| p.verts).unwrap_or_default();
-                self.studio.sculptor = Some(sculpt::Sculptor::new(slot, verts, &self.studio.sculpts, chassis.style.palette));
-            }
+            self.open_sculptor();
             return;
         }
         if a == garage::GarageAction::PaintShop {
@@ -671,6 +666,13 @@ impl App {
         }
     }
 
+    /// The sculpting studio, with the part shown on the bench in the kit it wears.
+    fn open_sculptor(&mut self) {
+        let Some((b, slot)) = self.session.as_ref().map(|s| (&s.editor.build, s.tab)) else { return };
+        let chassis = kitted(pixbots_build::Chassis::shaped(&self.args.bot.shape, self.args.bot.look), &self.wear.kit_pick).with_palette(self.livery());
+        self.studio.sculptor = Some(sculpt::Sculptor::of_bot(slot, b, &chassis, &self.studio.sculpts));
+    }
+
     /// Per frame: run the garage script once, push an edited build into the meshes and the sim body, save when asked.
     pub(crate) fn garage_editor_frame(&mut self, dt: f32) {
         if self.session.is_none() {
@@ -718,6 +720,18 @@ impl App {
                             }
                         }
                     }
+                    garage::Step::Sculpt(n) => {
+                        self.open_sculptor();
+                        let size = self.args.gfx.size;
+                        let middle = [size.0 as f32 * 0.5, size.1 as f32 * 0.5];
+                        if let Some(sc) = self.studio.sculptor.as_mut() {
+                            sc.pick(middle, size);
+                            sc.begin_stroke();
+                            (0..n).for_each(|_| sc.stroke(middle, size, false, false));
+                            sc.end_stroke();
+                        }
+                    }
+                    garage::Step::SculptDone => self.sculptor_finish(),
                     garage::Step::FlowOn(on) => {
                         if let Some(s) = self.session.as_mut() {
                             s.show_flow = on;
@@ -986,6 +1000,7 @@ impl App {
             K::Digit3 => sc.spawn(S::Sphere),
             K::Digit4 => sc.spawn(S::Cone),
             K::Digit5 => sc.spawn(S::Wedge),
+            K::Digit0 => sc.plain_kit(),
             K::KeyB => sc.cycle_brush(),
             K::KeyX => {
                 sc.mirror_x = !sc.mirror_x;
@@ -999,10 +1014,11 @@ impl App {
             K::Period => sc.adjust_strength(0.05),
             K::BracketLeft => sc.taper_active(-0.1, -0.1),
             K::BracketRight => sc.taper_active(0.1, 0.1),
-            K::KeyW => sc.nudge_active(0.0, 0.0, -0.3),
-            K::KeyS => sc.nudge_active(0.0, 0.0, 0.3),
-            K::KeyA => sc.nudge_active(-0.3, 0.0, 0.0),
-            K::KeyD => sc.nudge_active(0.3, 0.0, 0.0),
+            // (the part faces the player: its left is on the right)
+            K::KeyW => sc.nudge_active(0.0, 0.0, 0.3),
+            K::KeyS => sc.nudge_active(0.0, 0.0, -0.3),
+            K::KeyA => sc.nudge_active(0.3, 0.0, 0.0),
+            K::KeyD => sc.nudge_active(-0.3, 0.0, 0.0),
             K::ArrowUp => sc.nudge_active(0.0, 0.3, 0.0),
             K::ArrowDown => sc.nudge_active(0.0, -0.3, 0.0),
             K::ArrowLeft | K::KeyQ => {
@@ -1043,11 +1059,18 @@ impl App {
     }
 
     fn sculptor_finish(&mut self) {
-        let Some(sc) = self.studio.sculptor.take() else { return };
+        let Some(sc) = self.studio.sculptor.as_mut() else { return };
+        // what cannot be saved stays on the bench
+        match sc.to_set().and_then(|set| set.save_default().map(|()| set)) {
+            Ok(set) => self.studio.sculpts = set,
+            Err(e) => {
+                sc.message = format!("NOT SAVED: {}", e.to_uppercase());
+                return;
+            }
+        }
+        self.studio.sculptor = None;
         self.studio.dragging = false;
         self.studio.orbiting = false;
-        self.studio.sculpts = sc.into_set();
-        self.studio.sculpts.save_default();
         if let Some(g) = &self.gl {
             g.scene.set_sculpt(None);
         }

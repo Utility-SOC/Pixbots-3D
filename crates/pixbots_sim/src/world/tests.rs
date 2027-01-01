@@ -3588,6 +3588,28 @@ fn a_lance_beam_runs_through_every_bot_in_its_line_and_orbs_circle_and_strike() 
 }
 
 #[test]
+fn a_vampiric_shot_mends_the_bot_that_fired_it_by_a_share_of_what_it_took() {
+    // the owner, 2027-01-01: "the manual says the seeking and life leech aren't in vampiric yet?"
+    let run = |elem: usize, hurt: f32, on: bool| {
+        let (mut w, e) = flight_world((elem, 255), 0.0, &[[0.0, 0.0, -100.0]]);
+        w.set_status_enabled(on);
+        let max = w.bodies[0].as_ref().unwrap().max_hp();
+        if hurt > 0.0 {
+            w.bodies[0].as_mut().unwrap().damage(0, hurt);
+        }
+        let was = w.body(0).unwrap().integrity() * max;
+        volley(&mut w, 90);
+        let took = (1.0 - w.body(e[0]).unwrap().integrity()) * w.body(e[0]).unwrap().max_hp();
+        (w.body(0).unwrap().integrity() * max - was, took)
+    };
+    let (mended, took) = run(9, 20.0, true);
+    assert!(took > 0.0 && mended > 0.0 && mended <= took.min(20.0) + 0.1, "mended {mended} of {took}");
+    assert_eq!(run(7, 20.0, true).0, 0.0, "a kinetic shot mends nothing");
+    assert_eq!(run(9, 0.0, true).0, 0.0, "a whole bot gains nothing");
+    assert_eq!(run(9, 20.0, false).0, 0.0, "not without the elements' effects");
+}
+
+#[test]
 fn a_vampiric_shot_curves_onto_a_bot_that_a_plain_shot_of_the_same_aim_misses() {
     // the mount's aim is turned 20 degrees off the bot, 100 m away
     let off = 20.0f32.to_radians();

@@ -40,6 +40,10 @@ pub(super) fn aim_height(m: &MechState) -> f32 {
     m.pos[1] + (mid * m.s() - m.drop).max(1.0)
 }
 
+/// Share of a fully vampiric shot's damage that mends the shooter, and the vampiric share a shot needs for it (G's numbers).
+const LEECH: f32 = 0.3;
+const LEECH_MIN: f32 = 0.1;
+
 impl World {
     /// Enemies take cover and peek (`cover_command`).
     /// Homing shots lead their target (on in the game).
@@ -430,6 +434,7 @@ impl World {
             if let Some((vi, t)) = vehicle_hit {
                 // a shot through a weak spot lands on it (a critical hit)
                 let at = self.vehicle_weak_hit(vi, p0, p1).unwrap_or(lerp(t));
+                let had = self.vehicles[vi].hp.max(0.0);
                 if kind == WeaponKind::Kinetic {
                     let base = if sh.dmg > 0.0 { sh.dmg } else { self.weapons.get(sh.owner as usize).map_or(SHOT_DAMAGE, |w| w.damage) };
                     let dmg = base * self.rule_mult(sh.owner as usize);
@@ -438,6 +443,7 @@ impl World {
                 } else {
                     self.shot_lands(sh.owner as usize, kind, at, None, sh.dmg, sh.elem, 1.0 + sh.area);
                 }
+                self.leech(&sh, had - self.vehicles.get(vi).map_or(0.0, |v| v.hp.max(0.0)));
                 self.flying.shots.swap_remove(k);
                 continue;
             }
@@ -445,7 +451,9 @@ impl World {
             match (body_hit, env_t) {
                 (Some((j, ci, t)), e) if e.is_none_or(|et| t <= et) => {
                     self.events.chain_hit.clear();
+                    let had = self.hit_points(j);
                     self.shot_lands(sh.owner as usize, kind, lerp(t), Some((j, ci)), sh.dmg, sh.elem, 1.0 + sh.area);
+                    self.leech(&sh, had - self.hit_points(j));
                     // what a Resonator handed this shot (2026-12-17): each element leaves its status too, at half strength (G's 0.5 proc), a
                     // lightning one also chains on from the bot it hit, and a vortex one drags every bot the shot reached, once, to the impact
                     if sh.procs != 0 && self.statuses.enabled && sh.dmg > 0.0 {
@@ -490,6 +498,23 @@ impl World {
                 self.flying.shots[k].pos = p1;
                 k += 1;
             }
+        }
+    }
+
+    /// The hit points bot `j` has left.
+    fn hit_points(&self, j: usize) -> f32 {
+        self.bodies.get(j).and_then(|b| b.as_ref()).map_or(0.0, |b| b.integrity() * b.max_hp())
+    }
+
+    /// A vampiric shot mends the bot that fired it (G: 0.3 of the shot's damage times its vampiric share, never more than it really took). Only cubes
+    /// that still stand are mended. A boss gains nothing: it is long enough in the felling.
+    fn leech(&mut self, sh: &Shot, took: f32) {
+        let (owner, share) = (sh.owner as usize, crate::flight::shares(&sh.mix).vampiric);
+        if !self.statuses.enabled || sh.dmg <= 0.0 || share <= LEECH_MIN || took <= 0.0 {
+            return;
+        }
+        if self.mechs.get(owner).is_some_and(|m| !m.dead) && !self.bosses.active.iter().any(|b| b.0 == owner) {
+            self.heal_body(owner, (sh.dmg * self.rule_mult(owner) * LEECH * share).min(took));
         }
     }
 
