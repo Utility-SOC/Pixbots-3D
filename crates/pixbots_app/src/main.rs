@@ -690,7 +690,7 @@ fn sim_paused(garage_open: bool, cutscene: bool, phase: pixbots_sim::Phase, brea
 }
 
 fn resolve_build(arg: Option<&str>) -> Option<pixbots_build::Build> {
-    let home = std::env::var("HOME").ok()?;
+    let home = std::env::var("HOME").unwrap_or_default(); // (Windows has none; only the old game's own data is looked for there)
     let root = format!("{home}/.local/share/godot/app_userdata/Pixbots-G");
     let name = arg.unwrap_or("testbed"); // the default build is the all-Mythic testbed (config/builds/testbed.json); `--build starter` is the plain one
                                          // a share code (PXB1-...), or a text file holding one: decoded, and its energy worked out again here

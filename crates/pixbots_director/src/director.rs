@@ -417,8 +417,9 @@ impl Director {
         if let Some(d) = std::env::var_os("PIXBOTS3D_DATA") {
             return Some(std::path::Path::new(&d).join("learned.json"));
         }
-        let home = std::env::var_os("HOME")?;
-        Some(std::path::Path::new(&home).join(".local/share/pixbots3d/learned.json"))
+        // (Windows has no HOME: the same folder as the game's other saves)
+        let (key, under) = if cfg!(windows) { ("APPDATA", "Pixbots/learned.json") } else { ("HOME", ".local/share/pixbots3d/learned.json") };
+        Some(std::path::Path::new(&std::env::var_os(key)?).join(under))
     }
 
     pub fn save(&self, path: &std::path::Path) -> Result<(), String> {

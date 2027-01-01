@@ -104,11 +104,20 @@ fn component(p: &Part) -> Value {
 /// `~/.local/share/pixbots3d/loadouts` (created on demand by `save_build`), or `$PIXBOTS3D_DATA/loadouts` when that is set (validation and
 /// tests use it so they never touch the player's real saves).
 pub fn user_dir() -> Option<std::path::PathBuf> {
-    if let Some(d) = std::env::var_os("PIXBOTS3D_DATA") {
-        return Some(std::path::Path::new(&d).join("loadouts"));
+    Some(data_dir()?.join("loadouts"))
+}
+
+/// The player's own folder: `$PIXBOTS3D_DATA`, else `%APPDATA%\Pixbots` on Windows (which has no HOME) and `~/.local/share/pixbots3d` elsewhere.
+pub fn data_dir() -> Option<std::path::PathBuf> {
+    data_dir_from(cfg!(windows), |k| std::env::var_os(k))
+}
+
+fn data_dir_from(windows: bool, var: impl Fn(&str) -> Option<std::ffi::OsString>) -> Option<std::path::PathBuf> {
+    if let Some(d) = var("PIXBOTS3D_DATA") {
+        return Some(d.into());
     }
-    let home = std::env::var_os("HOME")?;
-    Some(std::path::Path::new(&home).join(".local/share/pixbots3d/loadouts"))
+    let (key, under) = if windows { ("APPDATA", "Pixbots") } else { ("HOME", ".local/share/pixbots3d") };
+    var(key).map(|h| std::path::Path::new(&h).join(under))
 }
 
 pub fn save_build(b: &Build, path: &std::path::Path) -> Result<(), String> {
@@ -193,5 +202,18 @@ mod tests {
         assert!(path.exists() && !path.with_extension("json.tmp").exists());
         assert!(crate::load::load_build(path.to_str().unwrap()).is_ok());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_players_folder_is_found_on_windows_too() {
+        let var = |k: &str| match k {
+            "APPDATA" => Some("C:/Users/p/AppData/Roaming".into()),
+            "HOME" => Some("/home/p".into()),
+            _ => None,
+        };
+        assert_eq!(data_dir_from(true, var).unwrap(), std::path::Path::new("C:/Users/p/AppData/Roaming/Pixbots"));
+        assert_eq!(data_dir_from(false, var).unwrap(), std::path::Path::new("/home/p/.local/share/pixbots3d"));
+        assert_eq!(data_dir_from(true, |_| None), None);
+        assert_eq!(data_dir_from(true, |_| Some("/x".into())).unwrap(), std::path::Path::new("/x"), "a folder that was chosen wins");
     }
 }
