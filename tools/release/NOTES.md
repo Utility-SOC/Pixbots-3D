@@ -1,46 +1,38 @@
 # What is new
 
-## Mod tools, in the download
-- **`pixbots_modtools`** is now part of the Windows and Linux downloads, with its own launcher: double-click it. `MODTOOLS.md` beside it explains each page.
-- It edits cutscenes, characters, animation, terrain, cameras, builds, tables and every other data file, makes and checks mods, and packs them to share.
-- Everything it writes is checked by the same code the game reads it with.
+An early alpha. Start a new game to see it at its best: the lessons, the early waves and the rewards have all changed.
 
-## Make your own game modes
-- **Game modes > Make your own**: choose a table, one side or two, capture rings and a clock, then add rules of the form "when this happens, do that" (waves, reinforcements, vehicles, messages, moving the ring, winning).
-- Four starting patterns: survive the waves, king of the hill, race to a score, assault. "Try it with bots only" plays a match unseen and tells you how it ends.
-- Two ready-made modes are included: **Last Stand** and **Two Hills**.
-- The built-in modes' numbers (waves, lives, costs, score limits, respawn time, gold, cooldowns) can be changed too.
-- Modes are data only: a file can hold nothing but the listed words and numbers in range, so a mod or a stranger's server cannot run anything on your machine.
+## Fighting
+- **Target lock**: `V` locks the enemy at the crosshair, `T` the closest (press again for the next one out), `R` goes back to the previous one. Seeking missiles go for the locked target. Torso lock is now on `J`, throttle mode on `L`.
+- **Missiles** fly straight at one bot or vehicle and stay with it; common ones pass close by more often. Area missiles do not seek, and their blast grows with rarity.
+- **Solid terrain**: what stands up from the table stops you, or is crushed if it can break.
+- The mouse wheel, or holding the middle button and sliding, zooms the camera.
+- The first boss is less durable and brings at most two helicopters. Waves no longer stall.
 
-## Hosting
-- **`pixbots_host`**: run up to eight servers from one machine, each with its own mode and port, each a separate row in the multiplayer browser. It has a window, or runs in a terminal with `--headless`.
+## Your bot
+- New part layouts: every part folds from its hexes by one rule. Bots from older saves are changed to them when they load.
+- New bodies with a real waist and hips, and armour angles of each maker's own.
+- Energy intakes can be moved like links, and every torso has a way back for the energy of the head and backpack.
+- Tiles you move or put back keep their charge and settings. A powered Actuator makes the bot 10 to 25% faster.
 
-## Playing together across versions
-- This release and 0.1.0-alpha.20261214 can join each other's LAN games. The exception is a host using changed rules or a custom mode: older games are told to update.
+## Rewards
+- The pick of three between waves waits for you.
+- The parts list shows the price, maker, hexes and rarity of every part, and asks before it takes money. Waves pay less, and paint is cheap.
+- **Tournament stakes**, by choice: put up three tiles and finish in the top four to get them back with three better ones. First place also wins the prize kit, which needs a stake. Lower down, they are gone.
 
-## Sound
-- Stereo: the music's instruments are spread left and right, and effects come from where they happen.
-- Cloaked bots and tanks can be located by ear; when none is near, you hear the nearest enemy engine.
-- **Your own music**: the modtools turn an MP3 or WAV into music the game plays, with instruments made after the recording. This needs two free tools you install yourself, ffmpeg and basic-pitch; the Sound import page tells you how and stays locked until they are found.
+## Starting out
+- Every new game opens with the lessons, and the first enemy waits until they are over.
 
-## Languages and seeing
-- Translations: the modtools' Language page, a Language setting in the game, and `--lang-collect` to gather untranslated lines. No translations are shipped yet.
-- The game now draws Latin, Cyrillic, Greek, Hebrew, Arabic, Thai, Chinese, Japanese and Korean text, among others. Indic, Khmer, Myanmar and Tibetan scripts are not supported yet.
-- Colour-vision profiles in Settings: off, deuteranopia, protanopia, tritanopia.
+## Safer and steadier
+- Damaged saves, mods and bots, and hostile servers, are refused instead of stopping the game.
+- Windows and Linux work out fights with the same maths, so LAN games stay in step.
+- The Linux download runs on Ubuntu 22.04 and anything newer.
+- New Resonator: it passes effects on between energy streams.
 
-## Fixes
-- **Garage input on Windows**: fixed mouse clicks being swallowed and the OS cursor locking when entering the flat garage after starting a new game (`needs_free_cursor` now keeps the cursor free in the flat garage, cutscenes, sculpting, paint shop, and menus).
-- **Windows launchers**: added `play.bat`, `play-classic.bat`, `modtools.bat`, and `host.bat` using `pushd "%~dp0"` and `%*` argument forwarding.
-- **Body kits**: tile markers and protruding weapon muzzles are now hidden under fitted body kits.
-- **Modtools startup**: `pixbots_modtools` now opens immediately with a startup progress bar while loading configs.
-- The data check now covers every file under `config/`, not only scenes and characters.
-- A new mod's name can no longer put it outside the mods folder, and a mod's story can no longer point at files outside the game.
-
-## Also in this release
-- **Carrier piloting & RTS orders**: pilot the Carrier (`V`) while keeping the command bar and selection rings (`C` toggles Command Cursor, `F1`–`F5` launch units); mixed vehicle + bot selection (`Shift`-select, `Ctrl+A` select all); Right-Click enemy **Target** orders and `P` **Patrol** routes.
-- **Customize submenu, Kit Sculpting & Hobby Workbench**: new `CUSTOMIZE ^` drawer with **Kit Sculpting** (5 shapes, end tapering, Pull/Push/Inflate/Flatten/Pinch/Grab/Round/Square/Move brushes, live X-symmetry, `Shift`=Smooth, `Ctrl`=Invert, Undo/Redo, 3-axis rotation & scale, surface snap, limb mirroring), **Paint Shop**, and **Build It Yourself** all set on a 3D hobby workbench with cutting mat, paint pots, tools, and pegboard.
-- **Standalone Server Host (`pixbots_host`)**: in-depth 4-tab server configuration GUI (General & Mode, Players & CPU, Mode Rules knobs, Network & Mods), deterministic CPU bot backfill in plain modes, and mode/map/CPU bot visibility in the LAN server browser.
+## Good to know
+- Everyone in a LAN game needs this version.
+- Not finished: arms may poke into walls, and geyser jets can be walked through. Target lock has no gamepad button yet.
 
 ## Credits and licences
+- The libraries and fonts inside the programs, with their licences, are in `THIRD_PARTY_LICENCES.txt`.
 - Text in other scripts uses GNU Unifont, under the SIL Open Font License (see `UNIFONT-LICENSE.txt`).
-- ffmpeg and basic-pitch are not included; each has its own licence.

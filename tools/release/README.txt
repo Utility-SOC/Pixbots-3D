@@ -27,6 +27,7 @@ CONTROLS (all keys can be changed in Settings)
   W A S D        drive          Mouse         aim
   Left click     fire           Right click   zoom
   F              second fire group  [ ]      switch fire group
+  V              lock the enemy at the crosshair; T the closest, R the previous one
   Shift          jumpjets       Q / E         turn the legs
   Tab            the garage     Enter         start the next wave
   G / 5          use / pick a power-up
