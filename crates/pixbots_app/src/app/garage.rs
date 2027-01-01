@@ -202,42 +202,7 @@ impl App {
                 self.flat.popup = None;
                 self.flat.element_pick = false;
             }
-            Some(flat::Hit::PartRow(i)) => {
-                let choice = match (self.flat.parts.as_ref(), self.session.as_ref()) {
-                    (Some(lib), Some(s)) => lib.iter().filter(|c| c.part.slot == s.tab).nth(i).cloned(),
-                    _ => None,
-                };
-                if let (Some(choice), Some(s)) = (choice, self.session.as_mut()) {
-                    if let Some(buy) = choice.shop.clone() {
-                        // the game shop: pay once (prize money), then it is yours to refit; an arm pack fits both arms
-                        if !buy.owned && !self.market.owned_shop.contains(buy.id) {
-                            if self.paint.money < buy.cost {
-                                s.message = Some((format!("not enough money: {} costs {} and you have {}", choice.part.name, buy.cost, self.paint.money), 0.0));
-                                self.flat.parts = None;
-                                self.flat.layout = None;
-                                return;
-                            }
-                            self.paint.money -= buy.cost;
-                            save_paint(&self.paint);
-                            self.market.owned_shop.insert(buy.id.to_string());
-                            save_owned(&self.market.owned_shop);
-                        }
-                        for part in buy.parts {
-                            s.use_part(part, self.world.haul_mut());
-                        }
-                        self.refresh_player_build();
-                        self.flat.parts = None;
-                        self.flat.layout = None;
-                        return;
-                    }
-                    // a found component stays yours once fitted, like a bought one (2026-11-27, the user: it was used up on fitting, so swapping
-                    // to another part and back lost it for good): it stays in the list to refit whenever
-                    s.use_part(choice.part, self.world.haul_mut());
-                    self.refresh_player_build();
-                }
-                self.flat.parts = None;
-                self.flat.layout = None;
-            }
+            Some(flat::Hit::PartRow(i)) => self.part_row_click(i),
             Some(flat::Hit::PartSell(i)) => {
                 let choice = match (self.flat.parts.as_ref(), self.session.as_ref()) {
                     (Some(lib), Some(s)) => lib.iter().filter(|c| c.part.slot == s.tab).nth(i).cloned(),
@@ -248,6 +213,7 @@ impl App {
                     let worn_any =
                         self.session.as_ref().is_some_and(|s| buy.parts.iter().any(|p| s.editor.build.part(p.slot).is_some_and(|w| same_part(w, p))));
                     if !(buy.owned || self.market.owned_shop.contains(buy.id)) {
+                        self.part_row_click(i); // the price is a button too
                     } else if worn_any {
                         if let Some(s) = self.session.as_mut() {
                             s.message = Some(("you are wearing that part: fit another one first, then sell it back".to_string(), 0.0));
@@ -584,6 +550,7 @@ impl App {
             }
         }
         if a == garage::GarageAction::Parts {
+            self.flat.buying = None;
             self.flat.parts = if self.flat.parts.is_some() { None } else { Some(Self::read_library(self.world.haul(), &self.market.owned_shop)) };
             self.flat.layout = None;
             return;
@@ -1167,32 +1134,21 @@ impl App {
             .filter_map(|d| {
                 let slot = pixbots_build::partgen::slot_of_drop(d.slot)?;
                 let part = pixbots_build::kitted::part_for(slot, d.rarity, d.maker(), d.seed, d.kit)?;
-                let label = format!(
-                    "FOUND  {} {}   {} HEXES  {}",
-                    ["COMMON", "UNCOMMON", "RARE", "LEGENDARY", "MYTHIC"][d.rarity.min(4) as usize],
-                    part.name.to_uppercase(),
-                    part.hexes.len(),
-                    d.prefix.to_uppercase()
-                );
+                let label = super::parts_list::part_row(&part.name, Some(d.maker()), &part, &format!("FOUND ({})", d.prefix));
                 Some(PartChoice { part, label, found: Some(d.clone()), shop: None })
             })
             .collect();
         // the game shop's components: one row for each slot an item fits (an arm pack shows on both arms and fits both when bought)
         for item in pixbots_build::catalog::all() {
             let have = owned.contains(item.id);
-            let tag = match item.kind {
-                pixbots_build::catalog::Kind::Backpack => "BACKPACK",
-                pixbots_build::catalog::Kind::ArmPack => "ARM PACK",
-                pixbots_build::catalog::Kind::Arm => "ARM",
-            };
-            let price = if have { "OWNED".to_string() } else { format!("{}  {} MONEY", item.price().trim_start_matches('$'), item.cost()) };
+            let what = format!("{}{}", if have { "OWNED: " } else { "SHOP: " }, pixbots_build::catalog::tagline(item.id));
             for part in &item.parts {
-                let label = format!("SHOP {tag}  {}  {}  {}", item.name.to_uppercase(), price, pixbots_build::catalog::tagline(item.id));
+                let label = super::parts_list::part_row(item.name, Some(item.maker), part, &what);
                 out.push(PartChoice {
                     part: part.clone(),
                     label,
                     found: None,
-                    shop: Some(ShopBuy { id: item.id, cost: item.cost(), parts: item.parts.clone(), owned: have }),
+                    shop: Some(ShopBuy { id: item.id, name: item.name, cost: item.cost(), parts: item.parts.clone(), owned: have }),
                 });
             }
         }
@@ -1205,7 +1161,10 @@ impl App {
         dirs.push(stock);
         let mod_dirs: Vec<std::path::PathBuf> = pixbots_build::modfs::loaded().iter().map(|m| m.dir.join("config/builds")).collect();
         dirs.extend(mod_dirs.iter().map(|d| d.as_path()));
-        out.extend(pixbots_build::library::scan(&dirs).into_iter().map(|e| PartChoice { label: e.label(), part: e.part, found: None, shop: None }));
+        out.extend(pixbots_build::library::scan(&dirs).into_iter().map(|e| {
+            let maker = pixbots_build::partgen::maker_of(&e.part);
+            PartChoice { label: super::parts_list::part_row(&e.part.name, maker, &e.part, &format!("FROM {}", e.from)), part: e.part, found: None, shop: None }
+        }));
         out
     }
 

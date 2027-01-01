@@ -347,6 +347,7 @@ impl App {
                 codex: args_codex,
                 manual_page: args_manual_page,
                 manual_after_welcome: false,
+                buying: None,
                 parts: if args_parts { Some(Self::read_library(&pixbots_sim::Haul::default(), &Default::default())) } else { None },
                 groups: args_groups,
                 weapons: args_weapons.then_some(0),

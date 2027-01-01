@@ -140,6 +140,8 @@ pub(crate) struct FlatGarage {
     pub(crate) manual_after_welcome: bool,
     /// The parts browser is open over the flat garage, with the library it lists (read from disk when it opens).
     pub(crate) parts: Option<Vec<PartChoice>>,
+    /// The shop part that was clicked once and asks for a second click before it is paid for.
+    pub(crate) buying: Option<String>,
     /// The fire groups panel is open over the flat garage.
     pub(crate) groups: bool,
     /// The weapons screen is open over the flat garage, on this tab (0 all weapons, 1 to 6 a fire group).

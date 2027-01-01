@@ -733,7 +733,7 @@ fn parts_view(
 ) -> PartsView {
     hits.push(Area { rect: [0.0, 0.0, w, h], hit: Hit::PartsClose, round: false });
     let mut view = PartsView { title: title.clone(), note: note.clone(), rows: Vec::new(), sells: Vec::new() };
-    const SELL_W: f32 = 150.0;
+    const SELL_W: f32 = 190.0;
     for (k, label) in rows.iter().enumerate() {
         let y = ry + 86.0 + k as f32 * 40.0;
         let sell = prices.get(k).cloned().flatten();

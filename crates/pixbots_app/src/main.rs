@@ -409,6 +409,7 @@ struct PartChoice {
 #[derive(Clone, Debug)]
 struct ShopBuy {
     id: &'static str,
+    name: &'static str,
     cost: u32,
     parts: Vec<pixbots_build::model::Part>,
     owned: bool,

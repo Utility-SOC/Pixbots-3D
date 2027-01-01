@@ -268,7 +268,7 @@ fn parts_browser(out: &mut Canvas, f: &HudFrame, fl: &Flat) {
     out.fill(veil, [0.03, 0.04, 0.09, 0.95]);
     let mut head = out.batch();
     head.text(rx + 30.0, ry + 22.0, 16.0, &pv.title, 1.5);
-    head.text(rx + 30.0, ry + 48.0, 10.0, "CLICK A PART TO FIT IT   SELL A FOUND PART ON THE RIGHT   CLICK ANYWHERE ELSE TO CLOSE   Z UNDOES", 1.0);
+    head.text(rx + 30.0, ry + 48.0, 10.0, "CLICK A PART TO FIT IT. BUYING TAKES TWO CLICKS, AND THE PART IS YOURS IN EVERY RUN. CLICK ELSEWHERE TO CLOSE", 1.0);
     out.fill(head, [1.0, 0.85, 0.3, 0.98]);
     for b in pv.rows.iter().chain(&pv.sells) {
         button(out, acc, b, 12.0);

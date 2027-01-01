@@ -5,6 +5,7 @@ mod frame;
 mod garage;
 mod gl;
 mod input;
+pub(crate) mod parts_list;
 mod run;
 mod screens;
 mod start;

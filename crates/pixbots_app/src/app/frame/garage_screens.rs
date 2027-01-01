@@ -48,6 +48,7 @@ impl App {
                         (None, Some(b)) if b.owned || self.market.owned_shop.contains(b.id) => {
                             Some(if wearing { "WEARING IT".to_string() } else { format!("SELL BACK {}", b.cost / 2) })
                         }
+                        (None, Some(b)) => Some(crate::app::parts_list::price_button(b.id, b.cost, self.paint.money, self.flat.buying.as_deref())),
                         _ => None,
                     }
                 })
