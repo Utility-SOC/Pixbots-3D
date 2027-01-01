@@ -18,11 +18,12 @@ target/release/pixbots --validate-mods                   # the game's own check 
 | **Animation** | keyframe clips: tracks for x, y, tilt and squash, drag the keys, easing, loop, scrub, a stand-in figure | clips |
 | **Characters (figures)** | a character's body: boxes and tapered boxes with colours, three views, **Render in the game** | `config/characters/<id>/figure.json` (use it in a scene as `"figure": "fig:<id>"`) |
 | **Kits** | look at any maker's body kit at any tier and in any paint scheme, rendered by the game | `config/tables/kit_tiers.json` (Files) |
+| **Kit editor** | pieces of your own on any part of a bot, over any maker's kit (see below) | `config/sculpts/<name>.json`, or the kit your own bot wears |
 | **Terrain** | lay out a hand-made table on a top-down map, **Render in the game** | `config/terrain/*.json` (play it with `--terrain-file`) |
 | **Cameras** | the cutscene camera shots (eye, target, lens, push-in), **Render in the game** | `config/tables/cameras.json` |
 | **Puzzles** (in Files) | routing puzzles: the part, the fixed tiles, the stock, the goal; every save is solved by the game's solver first, so an unsolvable puzzle is refused | `config/puzzles/*.json` (play with `--puzzle N`) |
 | **Files** | every config file as an editable tree (numbers, text, lists, objects) | all of `config/` |
-| **Builds** | the garage's hex editor for builds and enemy designs, with the real energy flow | `config/builds`, `config/enemies` |
+| **Builds** | the garage's hex editor for builds and enemy designs, with the real energy flow: place, remove, turn and move tiles (links and intakes too), and set a weapon's charge, pattern, warhead and groups | `config/builds`, `config/enemies` |
 | **Game modes** | the numbers each multiplayer mode is played by, and modes of your own (see below) | `config/modes/<mode>.json`, `config/modes/custom/*.json` |
 | **Language** | translations: English on the left, yours on the right | `config/lang/<code>.json` |
 | **Sound import** | turn a recording into music the game plays (needs ffmpeg and basic-pitch) | `config/music/<garage\|combat\|boss>.mid` and `.instruments.json` |
@@ -45,6 +46,16 @@ target/release/pixbots --validate-mods                   # the game's own check 
 With no mod, each table's built-in default is exactly the number the game always used (tested), so nothing moves.
 
 Numbers have limits, so that no table can stop the game: 0 to a billion in `tiles`, `loot`, `weapons` and `shots`, and 0 to a million in `enemy_roles` (`aim_noise` at most 3.2, half a turn). Some have tighter limits of their own; the check names the number. A table with a number outside its limits is not used, and the game says so.
+
+## The kit editor
+The game's sculpting studio, with more in it. Pieces made in one open in the other.
+
+- **Add** a cylinder, box, sphere, cone or wedge, or **bring in a model** from another 3D program (`.obj`, up to 4096 corners and triangles, without textures). **Send out** writes the whole kit as an `.obj`.
+- **Pick and move** drags a piece over the part. **Brush** pulls, pushes, inflates, flattens, pinches, grabs, rounds and squares, on both halves at once if you like (Shift smooths, Ctrl turns the brush round). **Corners** moves single corners.
+- Exact numbers for place, turn and size, any colour, twist, bend, smooth all, finer, and 100 steps of undo.
+- **Mirror** a piece, or copy everything on an arm or a leg to the other side.
+- **Save** keeps the kit in the game's folder or in a mod, so it can be shared. **Wear it on my bot** puts it on your own bot; what it wore is kept as `sculpts.json.bak`. Close the game first: it reads the file when it starts.
+- A kit holds up to 64 pieces. Pieces are looks only.
 
 ## Mods
 A mod is a folder `mods/<name>/` (next to the game's `config/`, or in the player's data folder under `mods/`) with a `mod.json` (`{"name": "...", "version": "1"}`) and files laid out like `config/`. A file in a mod **replaces the file of the same path** in `config/`; the last mod in the load order wins (`mods/order.txt`, one folder name a line, otherwise alphabetical). A mod that does not parse is skipped with a message, so a broken mod cannot crash the game. `docs/mod_example/` is a small one.

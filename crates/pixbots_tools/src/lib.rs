@@ -5,6 +5,7 @@ pub mod edit;
 pub mod events;
 #[cfg(feature = "gui")]
 pub mod gui;
+pub mod kitwork;
 pub mod pack;
 pub mod sound;
 

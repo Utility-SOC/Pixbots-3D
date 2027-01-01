@@ -29,6 +29,14 @@ An early alpha. Start a new game to see it at its best: the lessons, the early w
 - The Linux download runs on Ubuntu 22.04 and anything newer.
 - New Resonator: it passes effects on between energy streams.
 
+## Mod tools
+- **Kit editor**, new: everything the game's sculpting studio does, plus exact numbers, any colour, single corners, twist and bend, and models from other 3D programs (`.obj`). Save a kit, share it in a mod, or wear it on your own bot.
+- The Builds page moves tiles, links and intakes, and sets a weapon's charge, pattern, warhead and groups. The Kits page shows every level, tournament kits included.
+
+## Fixes
+- **Windows**: saved bots, sculpted pieces and what the enemies learn about you are now kept. They were never written before.
+- Pieces sculpted on a head, backpack or chest no longer disappear at the next start, and the mirror button mirrors turned pieces correctly.
+
 ## Good to know
 - Everyone in a LAN game needs this version.
 - Not finished: arms may poke into walls, and geyser jets can be walked through. Target lock has no gamepad button yet.

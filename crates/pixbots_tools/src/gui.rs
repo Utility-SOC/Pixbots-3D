@@ -29,6 +29,7 @@ enum Tab {
     Animation,
     Figures,
     Kits,
+    KitEditor,
     Terrain,
     Cameras,
     Files,
@@ -39,6 +40,9 @@ enum Tab {
 
 pub struct App {
     pages: modpages::Pages,
+    kit_page: kitedit::KitPage,
+    /// The tile on the Builds page that goes to the next hex clicked.
+    lifting: Option<HexCoord>,
     root: PathBuf,
     tab: Tab,
     status: String,
@@ -111,6 +115,8 @@ pub struct App {
     stages_json: Value,
     beats_json: Value,
 }
+
+const PATTERNS: [&str; 5] = ["normal", "shotgun", "burst all round", "beam", "mortar"];
 
 const SLOTS: [(BodySlot, &str); 7] = [
     (BodySlot::Torso, "Torso"),
@@ -237,6 +243,7 @@ impl App {
                 "files" => Tab::Files,
                 "figures" => Tab::Figures,
                 "kits" => Tab::Kits,
+                "kiteditor" => Tab::KitEditor,
                 "terrain" => Tab::Terrain,
                 "cameras" => Tab::Cameras,
                 "builds" => Tab::Builds,
@@ -328,6 +335,8 @@ impl App {
         progress(1.0, "Ready.");
         App {
             pages: Default::default(),
+            kit_page: Default::default(),
+            lifting: None,
             cam_json,
             cam_sel: 0,
             terr_list,
@@ -449,7 +458,7 @@ impl App {
     }
 
     fn scenes_ui(&mut self, ui: &mut egui::Ui) {
-        egui::Panel::left("scene_list").default_size(220.0).show_inside(ui, |ui| {
+        egui::Panel::left("scene_list").default_size(220.0).show(ui, |ui| {
             ui.heading("Scenes");
             // rebuild the story's scenes and the reps' visits from their sources (config/story/scenes.json and the reps' data); a scene
             // edited here is kept as it is (the generators skip any file not marked GENERATED)
@@ -471,7 +480,7 @@ impl App {
             });
         });
         let before = self.scene.clone();
-        egui::CentralPanel::default().show_inside(ui, |ui| {
+        egui::CentralPanel::default().show(ui, |ui| {
             let Some(path) = self.scene_path.clone() else {
                 ui.label("Pick a scene on the left, or make a new event in the Events tab.");
                 return;
@@ -844,7 +853,7 @@ impl App {
     }
 
     fn characters_ui(&mut self, ui: &mut egui::Ui) {
-        egui::Panel::left("char_list").default_size(200.0).show_inside(ui, |ui| {
+        egui::Panel::left("char_list").default_size(200.0).show(ui, |ui| {
             egui::ScrollArea::vertical().id_salt("char_list_scroll").auto_shrink([false; 2]).show(ui, |ui| {
                 ui.heading("Characters");
                 for id in self.chars.clone() {
@@ -854,7 +863,7 @@ impl App {
                 }
             });
         });
-        egui::CentralPanel::default().show_inside(ui, |ui| {
+        egui::CentralPanel::default().show(ui, |ui| {
             egui::ScrollArea::vertical().id_salt("char_sheet_scroll").auto_shrink([false; 2]).show(ui, |ui| {
             let Some(id) = self.char_sel.clone() else {
                 ui.label("Pick a character on the left.");
@@ -882,7 +891,7 @@ impl App {
                 }
                 return;
             };
-            ui.heading(&sheet.name.clone());
+            ui.heading(sheet.name.clone());
             ui.horizontal(|ui| {
                 ui.label("name");
                 ui.text_edit_singleline(&mut sheet.name);
@@ -1145,7 +1154,7 @@ impl App {
     }
 
     fn files_ui(&mut self, ui: &mut egui::Ui) {
-        egui::Panel::left("file_list").default_size(300.0).show_inside(ui, |ui| {
+        egui::Panel::left("file_list").default_size(300.0).show(ui, |ui| {
             ui.heading("Config files");
             ui.text_edit_singleline(&mut self.file_filter);
             egui::ScrollArea::vertical().show(ui, |ui| {
@@ -1169,7 +1178,7 @@ impl App {
                 }
             });
         });
-        egui::CentralPanel::default().show_inside(ui, |ui| {
+        egui::CentralPanel::default().show(ui, |ui| {
             let Some(i) = self.file_sel else {
                 ui.label("Pick any config file: tables, story beats, Frank's lines, builds, scenes. Every save is checked with the game's own parser first.");
                 return;
@@ -1204,7 +1213,7 @@ impl App {
     }
 
     fn builds_ui(&mut self, ui: &mut egui::Ui) {
-        egui::Panel::left("build_list").default_size(240.0).show_inside(ui, |ui| {
+        egui::Panel::left("build_list").default_size(240.0).show(ui, |ui| {
             ui.heading("Builds");
             egui::ScrollArea::vertical().show(ui, |ui| {
                 for (rel, p) in self.build_list.clone() {
@@ -1214,6 +1223,7 @@ impl App {
                                 self.editor = Some(Editor::new(b));
                                 self.build_path = Some(p);
                                 self.pick = None;
+                                self.lifting = None;
                                 self.status = format!("Opened {rel}");
                             }
                             Err(e) => self.status = format!("{rel}: {e}"),
@@ -1222,7 +1232,7 @@ impl App {
                 }
             });
         });
-        egui::CentralPanel::default().show_inside(ui, |ui| {
+        egui::CentralPanel::default().show(ui, |ui| {
             let Some(ed) = self.editor.as_mut() else {
                 ui.label("Pick a build (or an enemy design) on the left.");
                 return;
@@ -1232,6 +1242,7 @@ impl App {
                     if ui.selectable_label(self.slot == i, *name).clicked() {
                         self.slot = i;
                         self.pick = None;
+                        self.lifting = None;
                     }
                 }
                 ui.separator();
@@ -1311,6 +1322,14 @@ impl App {
                 if let Some(pos) = resp.interact_pointer_pos() {
                     self.pick =
                         part.hexes.iter().copied().min_by(|a, b| at(*a).distance(pos).total_cmp(&at(*b).distance(pos))).filter(|h| at(*h).distance(pos) < size);
+                    if let (Some(from), Some(to)) = (self.lifting.take(), self.pick) {
+                        let link = part.tiles.iter().any(|t| t.coord == from && pixbots_build::flow::is_link(&t.tile_type));
+                        let r = if link { ed.move_link(slot, from, to) } else { ed.move_tile(slot, from, to) };
+                        if let Err(e) = r {
+                            self.status = e.say().to_string();
+                            self.pick = Some(from);
+                        }
+                    }
                 }
             }
             if let Some(h) = self.pick {
@@ -1337,8 +1356,38 @@ impl App {
                         if ui.button("Level up").clicked() {
                             let _ = ed.upgrade(slot, h, 10);
                         }
+                        if ui
+                            .selectable_label(self.lifting == Some(h), "Move")
+                            .on_hover_text("Then click the hex it goes to. Links and intakes move too.")
+                            .clicked()
+                        {
+                            self.lifting = if self.lifting == Some(h) { None } else { Some(h) };
+                        }
                     }
                 });
+                if let Some(t) = tile.as_ref().filter(|t| ["Weapon Mount", "Missile Rack"].contains(&t.tile_type.as_str())) {
+                    ui.horizontal(|ui| {
+                        let mut said = None;
+                        if ui.button(format!("Charge x{}", t.charge)).on_hover_text("What it may be set to depends on the Accumulators beside it").clicked() {
+                            said = ed.cycle_charge(slot, h).err();
+                        }
+                        if t.tile_type == "Weapon Mount" && ui.button(format!("Pattern: {}", PATTERNS.get(t.pattern as usize).unwrap_or(&"?"))).clicked() {
+                            said = ed.cycle_pattern(slot, h).err();
+                        }
+                        if t.tile_type == "Missile Rack" && ui.button(if t.mode == 0 { "Warhead: seeking" } else { "Warhead: area" }).clicked() {
+                            said = ed.set_mode(slot, h, 1 - t.mode.min(1)).err();
+                        }
+                        ui.label("groups");
+                        for g in 0..6u8 {
+                            if ui.selectable_label(t.groups & (1 << g) != 0, format!("{}", g + 1)).clicked() {
+                                said = ed.toggle_group(slot, h, g).err();
+                            }
+                        }
+                        if let Some(e) = said {
+                            self.status = e.say().to_string();
+                        }
+                    });
+                }
                 ui.horizontal(|ui| {
                     egui::ComboBox::from_id_salt("tt").selected_text(pixbots_sim::loot::TILE_TYPES[self.tile_type]).show_ui(ui, |ui| {
                         for (i, t) in pixbots_sim::loot::TILE_TYPES.iter().enumerate() {
@@ -1442,7 +1491,7 @@ impl App {
     }
 
     fn figures_ui(&mut self, ui: &mut egui::Ui) {
-        egui::Panel::left("fig_list").default_size(200.0).show_inside(ui, |ui| {
+        egui::Panel::left("fig_list").default_size(200.0).show(ui, |ui| {
             egui::ScrollArea::vertical().id_salt("fig_list_scroll").auto_shrink([false; 2]).show(ui, |ui| {
                 ui.heading("Characters");
                 for id in self.fig_ids.clone() {
@@ -1472,7 +1521,7 @@ impl App {
             });
         });
         let ctx = ui.ctx().clone();
-        egui::CentralPanel::default().show_inside(ui, |ui| {
+        egui::CentralPanel::default().show(ui, |ui| {
             let (Some(id), Some(fig)) = (self.fig_id.clone(), self.fig.as_mut()) else {
                 ui.label("Pick a character, or make a new one: a figure is boxes and tapered boxes with a colour each, about 45 units tall, its front toward +z.");
                 return;
@@ -1628,7 +1677,7 @@ impl App {
 
     fn terrain_ui(&mut self, ui: &mut egui::Ui) {
         use pixbots_sim::recipes::ART;
-        egui::Panel::left("terr_list").default_size(220.0).show_inside(ui, |ui| {
+        egui::Panel::left("terr_list").default_size(220.0).show(ui, |ui| {
             egui::ScrollArea::vertical().id_salt("terr_list_scroll").auto_shrink([false; 2]).show(ui, |ui| {
                 ui.heading("Tables");
                 for p in self.terr_list.clone() {
@@ -1692,7 +1741,7 @@ impl App {
             });
         });
         let ctx = ui.ctx().clone();
-        egui::CentralPanel::default().show_inside(ui, |ui| {
+        egui::CentralPanel::default().show(ui, |ui| {
             let Some(path) = self.terr_path.clone() else {
                 ui.label("Pick a table on the left or make a new one. Click the map to place the chosen piece; click a piece to select it.");
                 return;
@@ -1922,7 +1971,11 @@ impl App {
                     ui.selectable_value(&mut self.kit_id, i, *m);
                 }
             });
-            ui.add(egui::Slider::new(&mut self.kit_tier, 0..=5).text("tier (5 is the champion kit)"));
+            egui::ComboBox::from_id_salt("kittier").selected_text(pixbots_build::kit_tier::tier_name(self.kit_tier)).show_ui(ui, |ui| {
+                for t in 0..=pixbots_build::kit_tier::MAX_TIER {
+                    ui.selectable_value(&mut self.kit_tier, t, pixbots_build::kit_tier::tier_name(t));
+                }
+            });
         });
         ui.horizontal(|ui| {
             ui.label("paint pots (main, limbs, trim; blank for none):");
@@ -1972,7 +2025,7 @@ impl App {
 
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        egui::Panel::top("tabs").show_inside(ui, |ui| {
+        egui::Panel::top("tabs").show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.selectable_value(&mut self.tab, Tab::Events, "Events");
                 ui.selectable_value(&mut self.tab, Tab::Tables, "Tables & ads");
@@ -1981,6 +2034,7 @@ impl eframe::App for App {
                 ui.selectable_value(&mut self.tab, Tab::Animation, "Animation");
                 ui.selectable_value(&mut self.tab, Tab::Figures, "Characters (figures)");
                 ui.selectable_value(&mut self.tab, Tab::Kits, "Kits");
+                ui.selectable_value(&mut self.tab, Tab::KitEditor, "Kit editor");
                 ui.selectable_value(&mut self.tab, Tab::Terrain, "Terrain");
                 ui.selectable_value(&mut self.tab, Tab::Cameras, "Cameras");
                 ui.selectable_value(&mut self.tab, Tab::Files, "Files");
@@ -2004,58 +2058,59 @@ impl eframe::App for App {
         match self.tab {
             Tab::Modes => {
                 egui::CentralPanel::default()
-                    .show_inside(ui, |ui| {
+                    .show(ui, |ui| {
                         egui::ScrollArea::vertical().id_salt("modes_page").auto_shrink([false; 2]).show(ui, |ui| self.pages.modes_ui(&self.root, ui)).inner
                     })
                     .inner
             }
-            Tab::Language => egui::CentralPanel::default().show_inside(ui, |ui| self.pages.language_ui(&self.root, ui)).inner,
+            Tab::Language => egui::CentralPanel::default().show(ui, |ui| self.pages.language_ui(&self.root, ui)).inner,
             Tab::Sound => {
                 egui::CentralPanel::default()
-                    .show_inside(ui, |ui| {
+                    .show(ui, |ui| {
                         egui::ScrollArea::vertical().id_salt("sound_page").auto_shrink([false; 2]).show(ui, |ui| self.pages.sound_ui(&self.root, ui)).inner
                     })
                     .inner
             }
-            Tab::Events => egui::CentralPanel::default().show_inside(ui, |ui| self.events_ui(ui)).inner,
+            Tab::Events => egui::CentralPanel::default().show(ui, |ui| self.events_ui(ui)).inner,
             Tab::Tables => {
                 egui::CentralPanel::default()
-                    .show_inside(ui, |ui| egui::ScrollArea::vertical().id_salt("tables_page").auto_shrink([false; 2]).show(ui, |ui| self.tables_ui(ui)).inner)
+                    .show(ui, |ui| egui::ScrollArea::vertical().id_salt("tables_page").auto_shrink([false; 2]).show(ui, |ui| self.tables_ui(ui)).inner)
                     .inner
             }
             Tab::Scenes => self.scenes_ui(ui),
             Tab::Characters => self.characters_ui(ui),
-            Tab::Animation => egui::CentralPanel::default().show_inside(ui, |ui| self.animation_ui(ui)).inner,
+            Tab::Animation => egui::CentralPanel::default().show(ui, |ui| self.animation_ui(ui)).inner,
             Tab::Figures => self.figures_ui(ui),
             Tab::Kits => {
                 egui::CentralPanel::default()
-                    .show_inside(ui, |ui| egui::ScrollArea::vertical().id_salt("kits_ui_page").auto_shrink([false; 2]).show(ui, |ui| self.kits_ui(ui)).inner)
+                    .show(ui, |ui| egui::ScrollArea::vertical().id_salt("kits_ui_page").auto_shrink([false; 2]).show(ui, |ui| self.kits_ui(ui)).inner)
                     .inner
             }
+            Tab::KitEditor => self.kit_page.ui(&self.root, ui),
             Tab::Terrain => self.terrain_ui(ui),
             Tab::Cameras => {
                 egui::CentralPanel::default()
-                    .show_inside(ui, |ui| {
-                        egui::ScrollArea::vertical().id_salt("cameras_ui_page").auto_shrink([false; 2]).show(ui, |ui| self.cameras_ui(ui)).inner
-                    })
+                    .show(ui, |ui| egui::ScrollArea::vertical().id_salt("cameras_ui_page").auto_shrink([false; 2]).show(ui, |ui| self.cameras_ui(ui)).inner)
                     .inner
             }
             Tab::Files => self.files_ui(ui),
             Tab::Builds => self.builds_ui(ui),
             Tab::Mods => {
                 egui::CentralPanel::default()
-                    .show_inside(ui, |ui| egui::ScrollArea::vertical().id_salt("mods_ui_page").auto_shrink([false; 2]).show(ui, |ui| self.mods_ui(ui)).inner)
+                    .show(ui, |ui| egui::ScrollArea::vertical().id_salt("mods_ui_page").auto_shrink([false; 2]).show(ui, |ui| self.mods_ui(ui)).inner)
                     .inner
             }
             Tab::Check => {
                 egui::CentralPanel::default()
-                    .show_inside(ui, |ui| egui::ScrollArea::vertical().id_salt("check_ui_page").auto_shrink([false; 2]).show(ui, |ui| self.check_ui(ui)).inner)
+                    .show(ui, |ui| egui::ScrollArea::vertical().id_salt("check_ui_page").auto_shrink([false; 2]).show(ui, |ui| self.check_ui(ui)).inner)
                     .inner
             }
         }
     }
 }
 
+#[path = "gui/kitedit.rs"]
+mod kitedit;
 #[path = "gui/modpages.rs"]
 mod modpages;
 
@@ -2106,7 +2161,7 @@ impl eframe::App for BootApp {
             return;
         }
         ui.ctx().request_repaint();
-        egui::CentralPanel::default().show_inside(ui, |ui| {
+        egui::CentralPanel::default().show(ui, |ui| {
             ui.centered_and_justified(|ui| {
                 ui.vertical_centered(|ui| {
                     ui.heading("Starting Pixbots modtools...");
@@ -2159,6 +2214,22 @@ fn hull(pts: &[egui::Pos2]) -> Vec<egui::Pos2> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The pages drawn once with no window, a weapon picked and a tile lifted on the Builds page.
+    #[test]
+    fn the_builds_and_kits_pages_draw() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let mut app = App::new(root.clone());
+        let b = pixbots_build::load_build(&root.join("config/builds/starter.json").to_string_lossy()).unwrap();
+        let (slot, at) =
+            (b.parts.iter()).find_map(|p| p.tiles.iter().find(|t| t.tile_type == "Weapon Mount").map(|t| (p.slot, t.coord))).expect("the starter has a gun");
+        app.slot = SLOTS.iter().position(|s| s.0 == slot).unwrap();
+        app.editor = Some(Editor::new(b));
+        (app.pick, app.lifting) = (Some(at), Some(at));
+        egui::__run_test_ui(|ui| app.builds_ui(ui));
+        app.kit_tier = pixbots_build::kit_tier::MAX_TIER;
+        egui::__run_test_ui(|ui| app.kits_ui(ui));
+    }
 
     #[test]
     fn a_ppm_is_read_and_a_cut_short_one_is_refused() {
