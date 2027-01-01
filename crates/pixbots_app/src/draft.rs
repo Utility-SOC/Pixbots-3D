@@ -80,7 +80,7 @@ pub fn blurb(kind: &str) -> &'static str {
         "Passive Tap" => "PASSES ENERGY ON AND SENDS A COPY OUT A SECOND FACE",
         "Phase Shifter" => "WALK THROUGH THE TABLE'S PIECES. ONLY WORKS AT MYTHIC",
         "Point-Defence Turret" => "SHOOTS DOWN ENEMY SHOTS CLOSE TO YOU",
-        "Ram Plate" => "RUN INTO AN ENEMY TO HURT IT",
+        "Ram Plate" => "RUN INTO AN ENEMY TO HURT IT. LAND ON ONE TO CRUSH IT",
         "Reactive Plating" => "ANSWERS A HIT FROM CLOSE BY. NEEDS NO ENERGY",
         "Reflector" => "BENDS ENERGY SO IT CAN TURN A CORNER",
         "Remediation Matrix" => "GUARDS AGAINST EVERY STATUS. NEEDS A LOT OF ENERGY",

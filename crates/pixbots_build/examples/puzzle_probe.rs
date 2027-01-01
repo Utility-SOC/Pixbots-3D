@@ -20,8 +20,16 @@ fn report(name: &str, part: Part) {
 fn main() {
     let mut core = at("Core Reactor", 0, 0, 0);
     core.faces = vec![0];
-    let mk =
-        |tiles: Vec<Tile>, hexes: Vec<HexCoord>| Part { slot: BodySlot::Torso, rarity: 0, name: "p".into(), hexes, fixed_sinks: vec![], tiles, blocks: None };
+    let mk = |tiles: Vec<Tile>, hexes: Vec<HexCoord>| Part {
+        slot: BodySlot::Torso,
+        rarity: 0,
+        name: "p".into(),
+        hexes,
+        fixed_sinks: vec![],
+        tiles,
+        blocks: None,
+        grown: None,
+    };
     report("straight 4", mk(vec![core.clone(), at("Weapon Mount", 0, 4, 0)], line(4)));
     report(
         "straight 4 + 3 amps",

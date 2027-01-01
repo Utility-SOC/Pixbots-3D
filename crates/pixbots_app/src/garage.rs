@@ -85,6 +85,8 @@ pub enum GarageAction {
     /// Spend scrap to raise the tile under the cursor one level.
     Upgrade,
     Promote,
+    /// Spend scrap to raise the part shown one rarity, for good: it gives hexes to lay by hand (`layouts.rs`).
+    RaisePart,
     /// Open or close the Synergy Codex (handled by the app: it owns the overlay).
     Codex,
     /// Run the Test Range: fire the build at a dummy and report the damage per second (handled by the app: it knows the chassis).
@@ -205,9 +207,17 @@ pub struct Session {
     /// Tiles lifted off the grid, latest last, so that one put back is set as it was: the haul counts only types, rarities and levels, and a
     /// weapon set to 16x came back as a plain one that fired often and weakly (the owner, 2026-12-31).
     lifted: Vec<Tile>,
+    /// Every part taken off in this run, as it was built (`layouts.rs`).
+    layouts: Vec<layouts::Layout>,
+    /// The bot on the bench is a loaned one (a tournament's spares): its parts are not remembered or raised.
+    pub on_loan: bool,
+    /// RAISE was pressed once, on this part at this rarity: the next press pays.
+    raise_asked: Option<(BodySlot, u8)>,
     /// The tile being dragged from one hex to another: it keeps everything, a Drone Bay's drone included.
     moving: Option<Tile>,
 }
+
+mod layouts;
 
 /// How many lifted tiles the garage remembers.
 const LIFTED_KEPT: usize = 64;
@@ -299,6 +309,9 @@ impl Session {
             paths_cache: std::cell::RefCell::new(None),
             held_link: None,
             lifted: Vec::new(),
+            layouts: Vec::new(),
+            on_loan: false,
+            raise_asked: None,
             moving: None,
         }
     }
@@ -519,18 +532,29 @@ impl Session {
         self.message = Some((s.into(), 0.0));
     }
 
-    /// Put a part from the library into its slot: the old part's loose tiles go back to the haul so nothing is lost. One undo step.
+    /// Put a part into its slot, just as it is: the old part is remembered (`layouts.rs`) and its loose tiles go back to the haul, so nothing is lost. One undo
+    /// step. Returns how many tiles went back.
+    pub fn try_part(&mut self, mut part: pixbots_build::model::Part, haul: &mut Haul) -> Result<usize, pixbots_build::editor::EditError> {
+        let worn = self.editor.build.part(part.slot).cloned();
+        for raised in self.layouts.iter().map(|l| &l.part).chain(&worn) {
+            part.keep_growth(raised);
+        }
+        let tiles = self.editor.replace_part(part)?;
+        for t in &tiles {
+            haul.give(LootTile::leveled(&t.tile_type, t.rarity, t.level));
+        }
+        if let Some(worn) = worn {
+            self.remember(worn);
+        }
+        self.edited();
+        Ok(tiles.len())
+    }
+
+    /// Put a part from the library into its slot, and say so.
     pub fn use_part(&mut self, part: pixbots_build::model::Part, haul: &mut Haul) {
         let name = part.name.clone();
-        match self.editor.replace_part(part) {
-            Ok(tiles) => {
-                let n = tiles.len();
-                for t in tiles {
-                    haul.give(LootTile::leveled(&t.tile_type, t.rarity, t.level));
-                }
-                self.edited();
-                self.say(format!("fitted {name}: {n} loose tile{} went back to the haul (Z undoes)", if n == 1 { "" } else { "s" }));
-            }
+        match self.try_part(part, haul) {
+            Ok(n) => self.say(format!("fitted {name}: {n} loose tile{} went back to the haul (Z undoes)", if n == 1 { "" } else { "s" })),
             Err(e) => self.say(e.say()),
         }
     }
@@ -566,6 +590,7 @@ impl Session {
 
     fn edited(&mut self) {
         self.scrub = None; // a replay of the old layout would lie
+        *self.paths_cache.borrow_mut() = None;
         self.changed = true;
         self.unsaved = true;
         self.flow = self.editor.flow();
@@ -611,11 +636,8 @@ impl Session {
                 return v.clone();
             }
         }
-        let incoming = if part.tiles.iter().any(|t| pixbots_build::flow::is_reactor(&t.tile_type)) {
-            Vec::new()
-        } else {
-            pixbots_build::autofill::incoming_for(&self.flow, slot)
-        };
+        // (a limb with a reactor of its own is fed by the torso all the same: until 2027-01-01 those arrows went out)
+        let incoming = if slot == BodySlot::Torso { Vec::new() } else { pixbots_build::autofill::incoming_for(&self.flow, slot) };
         let mut out: Vec<((i32, i32), u8)> = Vec::new();
         for step in pixbots_build::flow::trace_part(part, incoming) {
             for p in step {
@@ -941,6 +963,7 @@ impl Session {
                     Err(e) => self.say(e.say()),
                 }
             }
+            GarageAction::RaisePart => self.raise_part(haul),
             GarageAction::ScrubNext => self.scrub(target.map(|t| t.0), 1),
             GarageAction::ScrubPrev => self.scrub(target.map(|t| t.0), -1),
             GarageAction::ScrubOff => self.scrub = None,
@@ -1385,7 +1408,7 @@ pub fn accessory_lines(tile_type: &str, build: &pixbots_build::Build, flow: &pix
             let g = pixbots_build::gadgets::gadgets(build, flow);
             let s = pixbots_sim::STANDARD_BOT_SCALE;
             match tile_type {
-                "Ram Plate" => format!("RUN INTO AN ENEMY TO HIT IT FOR UP TO {:.0}\nFASTER HITS HARDER. MORE ENERGY IN: HARDER", g.ram.unwrap_or(0.0) * 1.5),
+                "Ram Plate" => format!("RUN INTO AN ENEMY TO HIT IT FOR UP TO {:.0}\nFASTER HITS HARDER. MORE ENERGY IN: HARDER\nLAND ON ONE: UP TO {:.0}% OF ITS HEALTH", g.ram.unwrap_or(0.0) * 1.5, g.stomp.unwrap_or(0.0) * 100.0),
                 "Capacitor" => format!("THE FIRST VOLLEY OF EACH WAVE HITS {:.1}X\nIT CHARGES BETWEEN WAVES. MORE ENERGY IN: A BIGGER FIRST VOLLEY", g.capacitor.unwrap_or(1.0)),
                 "Decoy Projector" => {
                     let (every, lasts) = g.decoy.unwrap_or((0.0, 0.0));
@@ -1547,6 +1570,8 @@ pub enum Step {
     Grant(String, u8, u32),
     /// Add scrap to the haul (`scrap 500`).
     Scrap(u32),
+    /// Lay this many of a raised part's new hexes, along its edge (`layhex 4`).
+    LayHex(u32),
     Select(String, u8),
     Act(GarageAction, Option<Target>),
     FlowOn(bool),
@@ -1580,6 +1605,7 @@ pub fn parse_script(text: &str) -> Result<Vec<Step>, String> {
         out.push(match w[0] {
             "grant" => Step::Grant(name(1)?, num(2)? as u8, if w.len() > 3 { num(3)? as u32 } else { 1 }),
             "scrap" => Step::Scrap(num(1)? as u32),
+            "layhex" => Step::LayHex(num(1)?.clamp(0, 22) as u32),
             "tab" => {
                 Step::Tab(slot_by_name(w.get(1).copied().ok_or_else(|| format!("'{raw}': missing part"))?).ok_or_else(|| format!("'{raw}': unknown part"))?)
             }
@@ -1588,6 +1614,7 @@ pub fn parse_script(text: &str) -> Result<Vec<Step>, String> {
             "autoupgrade" => Step::Act(GarageAction::AutoUpgrade, Some(target_slot_only(w.get(1).copied().unwrap_or("torso"))?)),
             "sell" => Step::Act(GarageAction::SellUpTo(num(1)? as u8), None),
             "upgrade" => Step::Act(GarageAction::Upgrade, Some(target(1)?)),
+            "raisepart" => Step::Act(GarageAction::RaisePart, None),
             "promote" => Step::Act(GarageAction::Promote, Some(target(1)?)),
             "select" => Step::Select(name(1)?, num(2)? as u8),
             "place" => Step::Act(GarageAction::Place, Some(target(1)?)),
@@ -2071,6 +2098,7 @@ mod tests {
             fixed_sinks: vec![],
             tiles: vec![core],
             blocks: None,
+            grown: None,
         };
         Build { name: "t".into(), parts: vec![torso] }
     }
@@ -2309,6 +2337,7 @@ mod tests {
             fixed_sinks: vec![],
             tiles: vec![bay],
             blocks: None,
+            grown: None,
         };
         let mut s = Session::new(Build { name: "b".into(), parts: vec![torso] });
         let mut haul = Haul::default();
@@ -2339,7 +2368,8 @@ mod tests {
         let mut mount = Tile::fresh("Weapon Mount", 1);
         mount.coord = HexCoord::new(0, -3);
         let hexes: Vec<HexCoord> = (-3..=3).flat_map(|q| (-3..=3).map(move |r| HexCoord::new(q, r))).filter(|h| (h.q + h.r).abs() <= 3).collect();
-        let torso = Part { slot: BodySlot::Torso, rarity: 2, name: "torso".into(), hexes, fixed_sinks: vec![], tiles: vec![core, mount], blocks: None };
+        let torso =
+            Part { slot: BodySlot::Torso, rarity: 2, name: "torso".into(), hexes, fixed_sinks: vec![], tiles: vec![core, mount], blocks: None, grown: None };
         let mut s = Session::new(Build { name: "b".into(), parts: vec![torso] });
         let mut haul = Haul::default();
         for _ in 0..30 {
@@ -2381,7 +2411,7 @@ mod tests {
         r.coord = HexCoord::new(2, 0);
         tiles.push(r);
         let hexes: Vec<HexCoord> = (-3..=3).flat_map(|q| (-3..=3).map(move |r| HexCoord::new(q, r))).filter(|h| (h.q + h.r).abs() <= 3).collect();
-        let torso = Part { slot: BodySlot::Torso, rarity: 2, name: "torso".into(), hexes, fixed_sinks: vec![], tiles, blocks: None };
+        let torso = Part { slot: BodySlot::Torso, rarity: 2, name: "torso".into(), hexes, fixed_sinks: vec![], tiles, blocks: None, grown: None };
         let mut s = Session::new(Build { name: "b".into(), parts: vec![torso] });
         let mut haul = Haul::default();
         for _ in 0..3 {
@@ -2408,7 +2438,8 @@ mod tests {
         let mut mount = Tile::fresh("Weapon Mount", 1);
         mount.coord = HexCoord::new(3, 0);
         let hexes: Vec<HexCoord> = (-3..=3).flat_map(|q| (-3..=3).map(move |r| HexCoord::new(q, r))).filter(|h| (h.q + h.r).abs() <= 3).collect();
-        let torso = Part { slot: BodySlot::Torso, rarity: 2, name: "torso".into(), hexes, fixed_sinks: vec![], tiles: vec![core, mount], blocks: None };
+        let torso =
+            Part { slot: BodySlot::Torso, rarity: 2, name: "torso".into(), hexes, fixed_sinks: vec![], tiles: vec![core, mount], blocks: None, grown: None };
         let mut s = Session::new(Build { name: "b".into(), parts: vec![torso] });
         let mut haul = Haul::default();
         haul.give(LootTile::new("Amplifier", 1));
@@ -2462,7 +2493,8 @@ mod tests {
         let mut mount = Tile::fresh("Weapon Mount", 1);
         mount.coord = HexCoord::new(3, 0);
         let hexes: Vec<HexCoord> = (-3..=3).flat_map(|q| (-3..=3).map(move |r| HexCoord::new(q, r))).filter(|h| (h.q + h.r).abs() <= 3).collect();
-        let torso = Part { slot: BodySlot::Torso, rarity: 2, name: "torso".into(), hexes, fixed_sinks: vec![], tiles: vec![core, mount], blocks: None };
+        let torso =
+            Part { slot: BodySlot::Torso, rarity: 2, name: "torso".into(), hexes, fixed_sinks: vec![], tiles: vec![core, mount], blocks: None, grown: None };
         let mut s = Session::new(Build { name: "b".into(), parts: vec![torso] });
         let mut haul = Haul::default();
         let roll = pixbots_build::build_roll(&s.editor.build, &pixbots_build::Chassis::standard());
@@ -2492,6 +2524,32 @@ mod tests {
         s.select(&haul, "Amplifier", 1);
         s.apply(GarageAction::Place, Some((BodySlot::Torso, (0, 0))), &mut haul);
         assert!(s.scrub.is_none(), "an edit ends the replay");
+    }
+
+    #[test]
+    fn a_reactor_in_a_limb_adds_arrows_and_takes_none_away() {
+        // the owner, 2027-01-01: "Sometimes when I add a reactor to a limb the energy flow arrows disappear"
+        let b = pixbots_build::load_build(concat!(env!("CARGO_MANIFEST_DIR"), "/../../config/builds/starter.json")).unwrap();
+        let mut tried = 0;
+        for slot in [BodySlot::LeftArm, BodySlot::RightArm, BodySlot::LeftLeg, BodySlot::RightLeg] {
+            let mut s = Session::new(b.clone());
+            let before = s.paths(slot);
+            if before.is_empty() {
+                continue; // (the first bot's legs are not fed)
+            }
+            let part = s.editor.build.part(slot).unwrap();
+            let on = |h: &HexCoord| before.iter().any(|(at, _)| *at == (h.q, h.r));
+            let Some(free) = part.hexes.iter().find(|h| part.tile_index_at(**h).is_none() && !on(h)).copied() else { continue };
+            let mut h = Haul::default();
+            h.give(LootTile::new("Core Reactor", 0));
+            s.select(&h, "Core Reactor", 0);
+            s.apply(GarageAction::Place, Some((slot, (free.q, free.r))), &mut h);
+            assert!(s.tile_at((slot, (free.q, free.r))).is_some(), "{:?}", s.message);
+            let after = s.paths(slot);
+            assert!(before.iter().all(|a| after.contains(a)), "{slot:?}: the torso's energy is still drawn");
+            tried += 1;
+        }
+        assert!(tried > 0);
     }
 
     #[test]
@@ -2561,7 +2619,7 @@ mod intake_tests {
         let tile = |kind: &str, rarity, q, faces: Vec<u8>| Tile { coord: HexCoord::new(q, 0), faces, ..Tile::fresh(kind, rarity) };
         let fixed = |kind: &str, q, faces| Tile { is_fixed: true, ..tile(kind, 0, q, faces) };
         let row = |lo: i32, hi: i32| (lo..=hi).map(|q| HexCoord::new(q, 0)).collect::<Vec<_>>();
-        let part = |slot, hexes, tiles| Part { slot, rarity: 0, name: "part".into(), hexes, fixed_sinks: vec![], tiles, blocks: None };
+        let part = |slot, hexes, tiles| Part { slot, rarity: 0, name: "part".into(), hexes, fixed_sinks: vec![], tiles, blocks: None, grown: None };
         Build {
             name: "intakes".into(),
             parts: vec![
@@ -2648,7 +2706,16 @@ mod accessory_tests {
         let hexes: Vec<HexCoord> = (0..4).map(|q| HexCoord::new(q, 0)).collect();
         let b = Build {
             name: "b".into(),
-            parts: vec![Part { slot: BodySlot::Torso, rarity: 3, name: "t".into(), hexes, fixed_sinks: vec![], tiles: vec![core, cloak], blocks: None }],
+            parts: vec![Part {
+                slot: BodySlot::Torso,
+                rarity: 3,
+                name: "t".into(),
+                hexes,
+                fixed_sinks: vec![],
+                tiles: vec![core, cloak],
+                blocks: None,
+                grown: None,
+            }],
         };
         let f = pixbots_build::simulate_build(&b);
         let text = accessory_lines("Cloak Generator", &b, &f).expect("a cloak line");
@@ -2665,7 +2732,7 @@ mod accessory_tests {
         let hexes: Vec<HexCoord> = (0..4).map(|q| HexCoord::new(q, 0)).collect();
         let b = Build {
             name: "b".into(),
-            parts: vec![Part { slot: BodySlot::Torso, rarity: 3, name: "t".into(), hexes, fixed_sinks: vec![], tiles: vec![core], blocks: None }],
+            parts: vec![Part { slot: BodySlot::Torso, rarity: 3, name: "t".into(), hexes, fixed_sinks: vec![], tiles: vec![core], blocks: None, grown: None }],
         };
         let s = super::Session::new(b);
         let h = super::Haul::default();

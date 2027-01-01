@@ -42,7 +42,16 @@ pub fn seed(slot: BodySlot) -> Option<Part> {
         hexes.push(HexCoord::new(0, 0));
     }
     let blocks: Vec<[i32; 3]> = hexes.iter().map(|h| crate::mesh::fold_cell(*h)).collect();
-    Some(Part { slot, rarity: 0, name: format!("Custom {}", slot_word(slot)), hexes, fixed_sinks: stock.fixed_sinks.clone(), tiles, blocks: Some(blocks) })
+    Some(Part {
+        slot,
+        rarity: 0,
+        name: format!("Custom {}", slot_word(slot)),
+        hexes,
+        fixed_sinks: stock.fixed_sinks.clone(),
+        tiles,
+        blocks: Some(blocks),
+        grown: None,
+    })
 }
 
 /// How many blocks the slot's starting point has (they cannot be taken away).

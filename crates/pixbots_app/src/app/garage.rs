@@ -128,6 +128,7 @@ impl App {
                     | flat::Hit::PopLift
                     | flat::Hit::PopUpgrade
                     | flat::Hit::PopPromote
+                    | flat::Hit::NewHex(_)
                     | flat::Hit::PartRow(_)
                     | flat::Hit::GroupMember(..)
             )
@@ -172,6 +173,14 @@ impl App {
                 self.flat.drag = Some(FlatDrag::Row(i));
             }
             Some(flat::Hit::Search) => {}
+            Some(flat::Hit::NewHex(h)) => {
+                self.audio.sfx(pixbots_audio::sfx::Sfx::Click, 0.0, None);
+                if let Some(s) = self.session.as_mut() {
+                    s.lay_hex(h);
+                }
+                self.refresh_player_build();
+                self.flat.layout = None;
+            }
             Some(flat::Hit::Button(a)) => {
                 self.audio.sfx(pixbots_audio::sfx::Sfx::Click, 0.0, None);
                 self.garage_do(a)
@@ -227,7 +236,7 @@ impl App {
                         if let Some(s) = self.session.as_mut() {
                             s.message = Some((format!("sold {} back for {price} money ({} in the wallet)", choice.part.name, self.paint.money), 0.0));
                         }
-                        self.flat.parts = Some(Self::read_library(self.world.haul(), &self.market.owned_shop));
+                        self.flat.parts = Some(self.library());
                         self.flat.layout = None;
                     }
                 } else if let (Some(choice), Some(found)) = (choice.as_ref(), choice.as_ref().and_then(|c| c.found.clone())) {
@@ -250,7 +259,7 @@ impl App {
                             if let Some(s) = self.session.as_mut() {
                                 s.message = Some((format!("sold {} for {price} money ({} in the wallet)", choice.part.name, self.paint.money), 0.0));
                             }
-                            self.flat.parts = Some(Self::read_library(self.world.haul(), &self.market.owned_shop));
+                            self.flat.parts = Some(self.library());
                             self.flat.layout = None;
                         }
                     }
@@ -551,7 +560,7 @@ impl App {
         }
         if a == garage::GarageAction::Parts {
             self.flat.buying = None;
-            self.flat.parts = if self.flat.parts.is_some() { None } else { Some(Self::read_library(self.world.haul(), &self.market.owned_shop)) };
+            self.flat.parts = if self.flat.parts.is_some() { None } else { Some(self.library()) };
             self.flat.layout = None;
             return;
         }
@@ -673,6 +682,16 @@ impl App {
                     garage::Step::Grant(name, rarity, n) => {
                         for _ in 0..n {
                             self.world.debug_grant(pixbots_sim::LootDrop::Tile(pixbots_sim::LootTile::new(&name, rarity)));
+                        }
+                    }
+                    garage::Step::LayHex(n) => {
+                        for k in 0..n as usize {
+                            if let Some(s) = self.session.as_mut() {
+                                let edge = s.editor.build.part(s.tab).map(|p| p.edge()).unwrap_or_default();
+                                if let Some(h) = edge.get(k * 7 % edge.len().max(1)) {
+                                    s.lay_hex((h.q, h.r));
+                                }
+                            }
                         }
                     }
                     garage::Step::Scrap(n) => self.world.haul_mut().scrap += n,
@@ -921,12 +940,9 @@ impl App {
         };
         let (slot, rarity, n) = (part.slot, part.rarity, part.hexes.len());
         let saved_part = part.clone();
-        let result = self.session.as_mut().map(|s| s.editor.replace_part(part));
+        let result = self.session.as_mut().map(|s| s.try_part(part, self.world.haul_mut()));
         match result {
-            Some(Ok(displaced)) => {
-                for t in displaced {
-                    self.world.haul_mut().give(pixbots_sim::LootTile::new(&t.tile_type, t.rarity));
-                }
+            Some(Ok(_)) => {
                 Self::save_diy_part(&saved_part);
                 self.studio.builder = None;
                 if let Some(g) = &self.gl {

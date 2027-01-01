@@ -459,6 +459,7 @@ mod tests {
                 fixed_sinks: vec![],
                 tiles,
                 blocks: None,
+                grown: None,
             }],
         }
     }
@@ -747,6 +748,7 @@ mod charge_tests {
                 fixed_sinks: vec![],
                 tiles,
                 blocks: None,
+                grown: None,
             }],
         }
     }
@@ -769,6 +771,7 @@ mod charge_tests {
                 fixed_sinks: vec![],
                 tiles: vec![at("Core Reactor", 0, 0), rack],
                 blocks: None,
+                grown: None,
             }],
         }
     }
@@ -924,6 +927,7 @@ mod charge_tests {
                 fixed_sinks: vec![],
                 tiles,
                 blocks: None,
+                grown: None,
             }],
         });
         let (a, b) = (HexCoord::new(1, 0), HexCoord::new(2, 0));

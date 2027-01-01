@@ -97,6 +97,9 @@ fn component(p: &Part) -> Value {
         if let Some(b) = &p.blocks {
             c["diy_blocks"] = json!(b);
         }
+        if let Some(g) = &p.grown {
+            c["grown"] = json!([g.rarity, g.hexes, g.left]);
+        }
         c
     }
 }
@@ -161,6 +164,7 @@ mod tests {
             fixed_sinks: vec![HexCoord::new(3, 0)],
             tiles: vec![core, inf, rf, link],
             blocks: None,
+            grown: None,
         };
         Build { name: "round trip".into(), parts: vec![torso] }
     }

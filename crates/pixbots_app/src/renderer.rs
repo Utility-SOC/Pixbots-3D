@@ -423,6 +423,8 @@ pub struct FeelView {
     pub down: Option<Vec<(String, f32)>>,
     /// The enemy the player has locked, and what it is called.
     pub target: Option<(pixbots_sim::Locked, String)>,
+    /// What it is doing.
+    pub target_doing: Vec<&'static str>,
 }
 
 #[derive(Clone, Copy)]
@@ -1907,7 +1909,11 @@ impl Renderer {
                 map.target = self.feel.borrow().target.as_ref().map(|(t, _)| [t.pos[0], t.pos[2]]);
                 map
             }),
-            target: self.feel.borrow().target.as_ref().map(|(t, name)| hud_view::target(t, name, m, &vp_draw, (w, h))),
+            target: self.feel.borrow().target.as_ref().map(|(t, name)| {
+                let doing = self.feel.borrow().target_doing.iter().map(|s| s.to_string()).collect();
+                crate::hud::TargetHud { doing, ..hud_view::target(t, name, m, &vp_draw, (w, h)) }
+            }),
+            jam: if snap.game.jammed > 0 { Some((0.25 + 0.75 * (snap.game.jammed as f32 / 60.0).min(1.0), snap.tick)) } else { None },
             extract: hud_view::extraction(snap, m, &vp, (w, h)),
             capture: hud_view::capture(snap, m),
             menu: self.menu.borrow().clone(),

@@ -922,7 +922,7 @@ mod tests {
     }
 
     fn torso(radius: i32, tiles: Vec<Tile>) -> Part {
-        Part { slot: BodySlot::Torso, rarity: 2, name: "t".into(), hexes: disc(radius), fixed_sinks: vec![], tiles, blocks: None }
+        Part { slot: BodySlot::Torso, rarity: 2, name: "t".into(), hexes: disc(radius), fixed_sinks: vec![], tiles, blocks: None, grown: None }
     }
 
     fn stock(amps: u32, reflectors: u32) -> Vec<StockItem> {
@@ -1032,6 +1032,7 @@ mod tests {
             fixed_sinks: vec![HexCoord::new(-1, 3)],
             tiles: vec![ret],
             blocks: None,
+            grown: None,
         };
         let mut incoming = flow::probe_packet(100.0, 0); // raw energy: an infuser converts it
         incoming.dir = 0;
@@ -1066,6 +1067,7 @@ mod tests {
                 l
             }],
             blocks: None,
+            grown: None,
         };
         let mut ret = Tile::fresh("Torso Return", 0);
         ret.coord = HexCoord::new(-1, 3);
@@ -1078,6 +1080,7 @@ mod tests {
             fixed_sinks: vec![HexCoord::new(-1, 3)],
             tiles: vec![ret],
             blocks: None,
+            grown: None,
         };
         let b = Build { name: "b".into(), parts: vec![torso, pack] };
         assert_eq!(goal_for(&b.parts[1]), Goal::Returns);

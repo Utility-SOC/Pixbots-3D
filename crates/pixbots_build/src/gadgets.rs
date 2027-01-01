@@ -1,6 +1,6 @@
 //! Seven tiles new in 3D (2026-11-28; the user: "add them"). Each reads the energy the flow carries into its tiles and, like every accessory,
 //! gets better with more (`k = e / (e + HALF_ENERGY)`).
-//! - **Ram Plate**: running into an enemy bot hurts it, harder the faster you go and the more energy the plates get.
+//! - **Ram Plate**: running into an enemy bot hurts it, harder the faster you go and the more energy the plates get. Landing on one crushes it.
 //! - **Capacitor**: banks energy between waves; the first volley of each wave hits `1 + CAPACITOR_MAX * k` times as hard.
 //! - **Decoy Projector**: now and then leaves a hologram of the bot where it stands; enemies chase and shoot it while it lasts.
 //! - **Point-Defence Turret**: shoots down enemy shots that come near the bot, one at a time on a short cooldown.
@@ -13,6 +13,9 @@ use pixbots_sim::Gadgets;
 
 pub const HALF_ENERGY: f64 = 60.0;
 pub const RAM_DAMAGE: f32 = 120.0;
+/// Landing on an enemy with a Ram Plate: the share of its hit points a hard landing takes, unpowered; three times that at full power (the owner,
+/// 2027-01-01: "if I have a well powered ram plate equipped and i land on an enemy it should probably destroy them").
+pub const STOMP_SHARE: f32 = 0.45;
 pub const CAPACITOR_MAX: f32 = 3.0;
 pub const DECOY_EVERY: f32 = 14.0;
 pub const DECOY_LASTS: f32 = 3.0;
@@ -50,6 +53,7 @@ pub fn gadgets(build: &Build, flow: &BuildFlow) -> Gadgets {
     let (e, n, _) = fed(build, flow, "Ram Plate");
     if n > 0 {
         g.ram = Some(RAM_DAMAGE * (1.0 + 2.0 * k(e)));
+        g.stomp = Some(STOMP_SHARE * (1.0 + 2.0 * k(e)));
     }
     let (e, n, _) = fed(build, flow, "Capacitor");
     if n > 0 {
@@ -141,7 +145,10 @@ mod tests {
         t.coord = HexCoord::new(amps as i32 + 1, 0);
         tiles.push(t);
         let hexes: Vec<HexCoord> = (0..10).map(|q| HexCoord::new(q, 0)).collect();
-        Build { name: "b".into(), parts: vec![Part { slot: BodySlot::Torso, rarity: 3, name: "t".into(), hexes, fixed_sinks: vec![], tiles, blocks: None }] }
+        Build {
+            name: "b".into(),
+            parts: vec![Part { slot: BodySlot::Torso, rarity: 3, name: "t".into(), hexes, fixed_sinks: vec![], tiles, blocks: None, grown: None }],
+        }
     }
 
     fn of(b: &Build) -> Gadgets {
@@ -171,6 +178,7 @@ mod tests {
             fixed_sinks: vec![],
             tiles: vec![mount.clone(), chop],
             blocks: None,
+            grown: None,
         };
         assert_eq!(crate::shots::chopper_split(&part, &mount), 8);
     }
@@ -179,6 +187,7 @@ mod tests {
     fn each_new_tile_turns_up_and_more_energy_makes_it_better() {
         assert_eq!(of(&rig(0, "Amplifier", 1)), Gadgets { overclock_heat: 1.0, ..Default::default() }, "none of them: nothing set");
         assert!(of(&rig(6, "Ram Plate", 1)).ram > of(&rig(0, "Ram Plate", 1)).ram);
+        assert!(of(&rig(6, "Ram Plate", 1)).stomp > of(&rig(0, "Ram Plate", 1)).stomp && of(&rig(0, "Ram Plate", 1)).stomp.is_some());
         assert!(of(&rig(6, "Capacitor", 1)).capacitor > of(&rig(0, "Capacitor", 1)).capacitor);
         let (slow, fast) = (of(&rig(0, "Decoy Projector", 1)).decoy.unwrap(), of(&rig(6, "Decoy Projector", 1)).decoy.unwrap());
         assert!(fast.0 < slow.0 && fast.1 > slow.1, "more often, longer");

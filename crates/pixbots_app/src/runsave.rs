@@ -136,6 +136,8 @@ pub struct RunSave {
     /// Upgraded tiles of the stash: (tile type, rarity, level, count).
     pub upgraded: Vec<(String, u8, u8, u32)>,
     pub parts: Vec<SavedPart>,
+    /// The layouts of parts taken off: a part code and the hexes whose tile was missing (`garage/layouts.rs`).
+    pub layouts: Vec<(String, Vec<(i32, i32)>)>,
     pub scrap: u32,
     pub story_wave: u32,
     pub story: Option<pixbots_build::story::StoryState>,

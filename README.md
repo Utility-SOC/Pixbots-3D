@@ -127,7 +127,7 @@ parts.
 | Freeze Guard, Shock Guard, Stun Guard | Cut how long ice slows you, or lightning locks you. |
 | Status Resist | Cuts burning and poison, and the others a little. |
 | Remediation Matrix | Mythic: guards against every status, but needs a lot of energy. |
-| Ram Plate | Run into an enemy to hit it: harder the faster you go. |
+| Ram Plate | Run into an enemy to hit it: harder the faster you go. Land on one to crush it: a well powered plate destroys most enemies in one landing. |
 | Capacitor | Charges between waves; the first volley of each wave hits several times as hard. |
 | Decoy Projector | Now and then leaves a hologram of you behind; enemies chase and shoot it while it lasts. |
 | Point-Defence Turret | Shoots down enemy shots that come near you, one at a time. |

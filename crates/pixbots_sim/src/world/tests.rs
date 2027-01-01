@@ -4937,3 +4937,61 @@ fn a_bomber_can_be_locked_to_watch_it_but_missiles_cannot_hold_it() {
     let t = w.locked().expect("a bomber can be locked");
     assert!(!t.missiles && w.missile_lock(0).is_none());
 }
+
+#[test]
+fn landing_on_an_enemy_with_a_ram_plate_crushes_it() {
+    // the owner, 2027-01-01: "if I have a well powered ram plate equipped and i land on an enemy it should probably destroy them"
+    use crate::weapons::Gadgets;
+    let drop_on = |stomp: Option<f32>, boss: bool, from: f32| {
+        let (mut w, e) = duel_world();
+        w.set_jumpjets(0, Some(JumpjetSpec::BASE));
+        w.set_gadgets(Gadgets { stomp, ..Default::default() });
+        if boss {
+            w.bosses.active.push((e, crate::boss::BossState::default()));
+        }
+        let at = w.mechs[e].pos;
+        w.mechs[0].pos = [at[0] + 0.5, from, at[2]];
+        for s in 0..90 {
+            w.tick(&[PlayerCommand { player: 0, seq: s + 1, ..Default::default() }]);
+            if w.mechs[0].vel_y > 0.0 {
+                break;
+            }
+        }
+        (w.mechs[e].dead, w.mechs[e].integrity)
+    };
+    let (none, unfed, fed) = (drop_on(None, false, 30.0), drop_on(Some(0.45), false, 30.0), drop_on(Some(1.2), false, 30.0));
+    println!("no plate {none:?}, unfed {unfed:?}, well fed {fed:?}");
+    assert!(!none.0 && none.1 > 0.99, "no plate: nothing");
+    assert!(!unfed.0 && unfed.1 < 0.75, "an unfed plate hurts a lot");
+    assert!(fed.0, "a well fed one destroys it");
+    let boss = drop_on(Some(1.2), true, 30.0);
+    assert!(!boss.0 && boss.1 < 0.9, "a boss loses a quarter at most: {boss:?}");
+    // a tank too
+    let (mut w, _) = duel_world();
+    w.set_jumpjets(0, Some(JumpjetSpec::BASE));
+    w.set_gadgets(Gadgets { stomp: Some(1.2), ..Default::default() });
+    let i = w.spawn_vehicle(crate::vehicle::VehicleKind::Tank, 1, [-60.0, 60.0], 0.0);
+    let at = w.vehicles()[i].pos;
+    w.mechs[0].pos = [at[0], 40.0, at[2]];
+    for s in 0..90 {
+        let v = w.vehicles[i].pos;
+        (w.mechs[0].pos[0], w.mechs[0].pos[2]) = (v[0], v[2]); // it drives about
+        w.tick(&[PlayerCommand { player: 0, seq: s + 1, ..Default::default() }]);
+        if !w.vehicles.iter().any(|v| v.alive && v.team == 1) {
+            return;
+        }
+    }
+    panic!("the tank lived");
+}
+
+#[test]
+fn the_screen_is_told_what_the_locked_enemy_is_doing() {
+    let (mut w, e) = duel_world();
+    assert!(w.target_doing().is_empty(), "nothing locked");
+    w.targeting.lock = Some(crate::projectile::Prey::Bot(e as u16));
+    w.statuses.of.resize(w.mechs.len(), Default::default());
+    w.statuses.of[e].burning = 2.0;
+    w.bosses.active.push((e, crate::boss::BossState { phase: crate::boss::Phase::Tell(crate::boss::Move::Charge, 30), ..Default::default() }));
+    let d = w.target_doing();
+    assert_eq!((d[0], *d.last().unwrap()), ("WARNING: ABOUT TO CHARGE", "BURNING"), "{d:?}");
+}

@@ -136,7 +136,7 @@ impl Puzzle {
             element,
             charge: g.get("charge").and_then(|c| c.as_u64()).unwrap_or(1) as u16,
         };
-        let start = Part { slot: BodySlot::Torso, rarity: 0, name: name.clone(), hexes, fixed_sinks: Vec::new(), tiles, blocks: None };
+        let start = Part { slot: BodySlot::Torso, rarity: 0, name: name.clone(), hexes, fixed_sinks: Vec::new(), tiles, blocks: None, grown: None };
         Ok(Puzzle {
             name,
             lesson: v.get("lesson").and_then(|l| l.as_str()).unwrap_or("").to_string(),

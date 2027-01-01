@@ -162,6 +162,12 @@ pub const BLAST_TOTAL: f32 = 3.0;
 /// Ram Plate: the least speed toward an enemy (m/s at full bot scale) that counts as a ram, and seconds between rams.
 pub const RAM_MIN_SPEED: f32 = 8.0;
 pub const RAM_COOLDOWN: f32 = 0.5;
+/// Landing on an enemy with a Ram Plate: the slowest fall that counts (m/s) and the fall that hits at full force, the most of a boss or a
+/// tournament rival one landing takes, and how fast the bot hops off.
+pub const STOMP_MIN_FALL: f32 = 5.0;
+pub const STOMP_FULL_FALL: f32 = 16.0;
+pub const STOMP_BIG_SHARE: f32 = 0.25;
+pub const STOMP_HOP: f32 = 9.0;
 /// Phase Shifter: power drained per tick for each piece the bot stands in (G: 2%), the most it can drain, and seconds to recover once clear.
 pub const PHASE_DRAIN: f32 = 0.02;
 pub const PHASE_DRAIN_MAX: f32 = 0.8;

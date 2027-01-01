@@ -5,6 +5,15 @@ use crate::*;
 impl App {
     /// What the start button says.
     pub(super) fn start_label(&self, snap: Option<&pixbots_sim::Snapshot>) -> String {
+        if self.cup.run.is_none() {
+            let (have, cap) = self.cup.weight;
+            if self.cup.weigh != WeighIn::No {
+                return if have > cap { format!("TOO BIG: {have} OF {cap}") } else { format!("START THE TOURNAMENT ({have} OF {cap})") };
+            }
+            if self.cup.spares_backup.is_some() {
+                return "START THE TOURNAMENT (LOANED BOT)".to_string();
+            }
+        }
         // the next wave's house rule is told here too (the banner is hidden on this screen)
         let told = snap
             .map(|sn| {

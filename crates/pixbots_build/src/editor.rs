@@ -38,6 +38,10 @@ pub enum EditError {
     NoRoom,
     /// The change would take the bot over its point budget (masochism's ON A BUDGET).
     OverBudget,
+    /// A Mythic part cannot be raised.
+    TopRarity,
+    /// A new hex must touch the part, and there must be one left to lay.
+    NotOnEdge,
 }
 
 impl EditError {
@@ -59,6 +63,8 @@ impl EditError {
             EditError::MaxLevel => "that tile is at its top level",
             EditError::NoRoom => "it takes three hexes: there is no way round that fits there",
             EditError::OverBudget => "over the point budget (ON A BUDGET): the budget grows with the waves",
+            EditError::TopRarity => "that part is already mythic",
+            EditError::NotOnEdge => "a new hex goes on a free cell beside the part",
         }
     }
 }
@@ -154,6 +160,28 @@ impl Editor {
         let undo = self.restore(s);
         self.undo.push(undo);
         true
+    }
+
+    /// Do `f` to the part in `slot` for good: in every undo and redo step that holds the same part too, so none of them takes it back.
+    fn for_good<T>(&mut self, slot: BodySlot, f: impl Fn(&mut Part) -> Option<T>) -> Option<T> {
+        let p = self.build.parts.iter_mut().find(|p| p.slot == slot)?;
+        let was = p.clone();
+        let r = f(p)?;
+        for (_, old) in self.undo.iter_mut().chain(self.redo.iter_mut()).flatten().filter(|(_, o)| o.same_as(&was)) {
+            let _ = f(old);
+        }
+        Some(r)
+    }
+
+    /// Raise the part in `slot` one rarity, for good (`grow.rs`). Returns how many hexes there are to lay for it.
+    pub fn raise_part(&mut self, slot: BodySlot) -> Result<u8, EditError> {
+        self.build.part(slot).ok_or(EditError::NoSuchPart)?;
+        self.for_good(slot, Part::raise).ok_or(EditError::TopRarity)
+    }
+
+    /// Lay one of those hexes, for good.
+    pub fn lay_hex(&mut self, slot: BodySlot, hex: HexCoord) -> Result<(), EditError> {
+        self.for_good(slot, |p| p.lay_hex(hex).then_some(())).ok_or(EditError::NotOnEdge)
     }
 
     /// Put `tile` on `hex` of `slot`. The tile keeps the faces, rotation and element it was made with.
@@ -658,6 +686,7 @@ mod tests {
                 fixed_sinks: vec![],
                 tiles: vec![core],
                 blocks: None,
+                grown: None,
             };
             let mut ed = Editor::new(Build { name: "b".into(), parts: vec![part] });
             let got = ed.set_element(BodySlot::Torso, HexCoord::new(0, 0), crate::shots::NUCLEAR as u8).unwrap();
@@ -670,7 +699,7 @@ mod tests {
         use crate::model::Part;
         // a strip two rows deep, five long
         let hexes: Vec<HexCoord> = (0..5).flat_map(|q| [HexCoord::new(q, 0), HexCoord::new(q, 1)]).collect();
-        let part = Part { slot: BodySlot::Torso, rarity: 3, name: "t".into(), hexes, fixed_sinks: vec![], tiles: vec![], blocks: None };
+        let part = Part { slot: BodySlot::Torso, rarity: 3, name: "t".into(), hexes, fixed_sinks: vec![], tiles: vec![], blocks: None, grown: None };
         let mut ed = Editor::new(Build { name: "b".into(), parts: vec![part] });
         let mut lance = Tile::fresh("Lance Mount", 2);
         lance.rotation = 0;
@@ -690,8 +719,16 @@ mod tests {
         assert_eq!(lifted.tile_type, "Lance Mount");
         assert!(ed.build.part(BodySlot::Torso).unwrap().tile_index_at(HexCoord::new(2, 0)).is_none(), "all three hexes are free again");
         // no room at all: a lone hex
-        let tiny =
-            Part { slot: BodySlot::Head, rarity: 0, name: "h".into(), hexes: vec![HexCoord::new(0, 0)], fixed_sinks: vec![], tiles: vec![], blocks: None };
+        let tiny = Part {
+            slot: BodySlot::Head,
+            rarity: 0,
+            name: "h".into(),
+            hexes: vec![HexCoord::new(0, 0)],
+            fixed_sinks: vec![],
+            tiles: vec![],
+            blocks: None,
+            grown: None,
+        };
         let mut ed = Editor::new(Build { name: "b".into(), parts: vec![tiny] });
         assert_eq!(ed.place(BodySlot::Head, HexCoord::new(0, 0), Tile::fresh("Lance Mount", 0)), Err(EditError::NoRoom));
     }
@@ -715,7 +752,7 @@ mod tests {
             let hexes: Vec<HexCoord> = (0..3).flat_map(|q| [HexCoord::new(q, 0), HexCoord::new(q, 1)]).collect();
             Build {
                 name: "b".into(),
-                parts: vec![Part { slot: BodySlot::Torso, rarity: 3, name: "t".into(), hexes, fixed_sinks: vec![], tiles, blocks: None }],
+                parts: vec![Part { slot: BodySlot::Torso, rarity: 3, name: "t".into(), hexes, fixed_sinks: vec![], tiles, blocks: None, grown: None }],
             }
         };
         for (n, armed) in [(1, false), (3, true)] {
@@ -784,6 +821,7 @@ mod tests {
             fixed_sinks: vec![HexCoord::new(6, 0)],
             tiles: vec![core, link],
             blocks: None,
+            grown: None,
         };
         Editor::new(Build { name: "t".into(), parts: vec![torso] })
     }

@@ -250,6 +250,8 @@ pub enum Hit {
     Drawer(u8),
     Deploy,
     Hex(Target),
+    /// A free cell along the edge of a raised part, for one of its new hexes.
+    NewHex((i32, i32)),
     Search,
     Face(u8),
     PopTurn,
@@ -514,6 +516,14 @@ pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start
     let drect = if x + dw < left - 14.0 { drect } else { [left - dw - 14.0, 50.0, dw, 30.0] };
     flat.deploy = Some(FlatBtn { label: start_label.to_string(), rect: drect, on: true, hover: inside(drect, cursor) });
     hits.push(Area { rect: drect, hit: Hit::Deploy, round: false });
+
+    // the part's own rarity: raise it for scrap, then lay the hexes that gives
+    if let Some((label, on)) = tab.filter(|p| from(3) || p.to_lay() > 0).and_then(|p| s.raise_label(p)) {
+        let bw = crate::hud::Batch::text_width(&label, 11.0) + 22.0;
+        let rect = [14.0, 86.0, bw, 28.0];
+        flat.controls.push(FlatBtn { label, rect, on, hover: inside(rect, cursor) });
+        hits.push(Area { rect, hit: Hit::Button(GarageAction::RaisePart), round: false });
+    }
 
     // the haul controls above the right column's list: search, type filter, sort
     {
@@ -811,8 +821,12 @@ fn lay_grid(
             (*c, ux, uy)
         })
         .collect();
-    let (minx, maxx) = pts.iter().fold((f32::MAX, f32::MIN), |a, p| (a.0.min(p.1), a.1.max(p.1)));
-    let (miny, maxy) = pts.iter().fold((f32::MAX, f32::MIN), |a, p| (a.0.min(p.2), a.1.max(p.2)));
+    // a raised part with hexes still to lay shows where they may go
+    let edge: Vec<(HexCoord, f32, f32)> =
+        if part.to_lay() > 0 { part.edge().into_iter().map(|c| (c, unit_xy(c.q, c.r).0, unit_xy(c.q, c.r).1)).collect() } else { Vec::new() };
+    let all = || pts.iter().chain(&edge);
+    let (minx, maxx) = all().fold((f32::MAX, f32::MIN), |a, p| (a.0.min(p.1), a.1.max(p.1)));
+    let (miny, maxy) = all().fold((f32::MAX, f32::MIN), |a, p| (a.0.min(p.2), a.1.max(p.2)));
     let (ext_x, ext_y) = ((maxx - minx) + 3f32.sqrt(), (maxy - miny) + 2.0);
     let (avail_w, avail_h) = (left - 80.0, h - 60.0 - bar_h - 70.0 - coach_h);
     let r = (avail_w / ext_x).min(avail_h / ext_y).clamp(14.0, 58.0);
@@ -862,6 +876,25 @@ fn lay_grid(
             broken: s.breaks().contains(&target),
         });
         hits.push(Area { rect: [px - r * 0.866, py - r * 0.866, r * 1.732, r * 1.732], hit: Hit::Hex(target), round: true });
+    }
+    // (after the part's own, which are matched to its hexes one by one)
+    for (c, ux, uy) in edge {
+        let (px, py) = (cx + ux * r, cy + uy * r);
+        let hover = (cursor[0] - px).powi(2) + (cursor[1] - py).powi(2) <= (r * 0.866).powi(2);
+        flat.hexes.push(FlatHex {
+            c: [px, py],
+            r: r * 0.80,
+            fill: if hover { [0.12, 0.42, 0.50] } else { [0.05, 0.13, 0.17] },
+            rim: [0.30, 0.90, 1.00],
+            label: "+".into(),
+            hover,
+            empty: true,
+            ticks: Vec::new(),
+            glyph: None,
+            picked: false,
+            broken: false,
+        });
+        hits.push(Area { rect: [px - r * 0.866, py - r * 0.866, r * 1.732, r * 1.732], hit: Hit::NewHex((c.q, c.r)), round: true });
     }
 }
 

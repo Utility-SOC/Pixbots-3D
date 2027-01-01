@@ -293,8 +293,53 @@ impl World {
         }
     }
 
+    /// The player coming down on an enemy, bot or vehicle, with a Ram Plate: it takes a share of its hit points, more the harder the fall.
+    fn stomp(&mut self) {
+        let (Some(share), me) = (self.gadgets.spec.stomp, self.mechs[0]) else { return };
+        let fall = -me.vel_y;
+        if me.dead || me.pos[1] <= 0.0 || fall < STOMP_MIN_FALL || self.gadgets.ram_cd > 0.0 {
+            return;
+        }
+        let force = share * (0.4 + 0.6 * ((fall - STOMP_MIN_FALL) / (STOMP_FULL_FALL - STOMP_MIN_FALL)).clamp(0.0, 1.0)) * self.rule_mult(0);
+        let apart = |p: [f32; 3]| (p[0] - me.pos[0]).dhypot(p[2] - me.pos[2]);
+        let under = (1..self.mechs.len())
+            .filter(|&j| !self.mechs[j].dead && self.mechs[j].team != me.team && self.bodies[j].is_some())
+            .filter(|&j| {
+                let e = &self.mechs[j];
+                let up = me.pos[1] - e.pos[1];
+                up > 2.0 * e.s() && up <= 14.0 * e.s().max(me.s()) && apart(e.pos) < me.radius() + e.radius()
+            })
+            .min_by(|a, b| apart(self.mechs[*a].pos).total_cmp(&apart(self.mechs[*b].pos)));
+        let at = [me.pos[0], me.pos[1], me.pos[2]];
+        if let Some(j) = under {
+            let max = self.bodies[j].as_ref().map_or(0.0, |b| b.max_hp());
+            let big = self.waves.match_mode || self.bosses.active.iter().any(|b| b.0 == j);
+            let dmg = max * if big { force.min(STOMP_BIG_SHARE) } else { force };
+            self.note_damage(0, j, 7, dmg);
+            self.strike(j, dmg);
+        } else {
+            let reach = |v: &crate::vehicle::Vehicle| v.kind.stats().radius;
+            let Some(i) = self.vehicles.iter().position(|v| {
+                let up = me.pos[1] - v.pos[1];
+                v.active() && v.team != me.team && up >= 0.0 && up <= reach(v) + 3.0 && apart(v.pos) < reach(v) + me.radius()
+            }) else {
+                return;
+            };
+            let v = &self.vehicles[i];
+            let dmg = v.max_hp * if v.kind.naval() { force.min(STOMP_BIG_SHARE) } else { force };
+            self.vehicle_struck(i, dmg, at);
+        }
+        self.gadgets.ram_cd = RAM_COOLDOWN;
+        self.flying.blasts.push(Blast { pos: at, radius: 9.0 * me.s(), kind: WeaponKind::Kinetic });
+        self.events.impacts.push(at);
+        if self.jumpjets[0].is_some() {
+            self.mechs[0].vel_y = STOMP_HOP; // off it again, not stood in the wreck
+        }
+    }
+
     /// Living bots do not overlap: any two closer than two radii are pushed apart equally (then kept on the map).
     pub(super) fn separate_bots(&mut self) {
+        self.stomp();
         let n = self.mechs.len();
         let mut rams: Vec<(usize, [f32; 3], f32)> = Vec::new();
         for i in 0..n {

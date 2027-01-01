@@ -159,6 +159,73 @@ impl World {
         pick
     }
 
+    /// What the locked enemy is doing and what is wrong with it, the most telling first (for the screen).
+    pub fn target_doing(&self) -> Vec<&'static str> {
+        let mut out = Vec::new();
+        match self.targeting.lock {
+            Some(Prey::Bot(j)) => {
+                let j = j as usize;
+                let Some(m) = self.mechs.get(j) else { return out };
+                let recent = self.tactics.last_fire.get(j).is_some_and(|t| *t > 0 && self.tick.saturating_sub(*t) < TICK_HZ / 2);
+                match self.bosses.active.iter().find(|b| b.0 == j).map(|b| b.1.phase) {
+                    Some(crate::boss::Phase::Tell(mv, _)) => out.push(match mv {
+                        crate::boss::Move::Ring => "WARNING: RING OF FIRE",
+                        crate::boss::Move::Charge => "WARNING: ABOUT TO CHARGE",
+                        crate::boss::Move::Summon => "WARNING: CALLING HELP",
+                    }),
+                    Some(crate::boss::Phase::Charging(_)) => out.push("CHARGING"),
+                    _ => {}
+                }
+                use crate::brain::Mode;
+                let mode = self.tactics.minds.get(j).map(|x| x.mode).filter(|_| self.tactics.smart);
+                let covered = self.tactics.cover.get(j).is_some_and(|c| c.0.is_some());
+                out.push(match mode {
+                    _ if self.tactics.hold.get(j).is_some_and(|t| *t > 0) => "WAITING TO STRIKE",
+                    Some(Mode::Chase) => "HUNTING YOU",
+                    Some(Mode::Search) => "SEARCHING FOR YOU",
+                    Some(Mode::Patrol) => "PATROLLING",
+                    _ if covered => "USING COVER",
+                    _ if recent => "FIRING",
+                    _ => "ATTACKING",
+                });
+                let e = self.esys.get(j);
+                let s = self.statuses.of.get(j).copied().unwrap_or_default();
+                let more = [
+                    (m.toppled, "CRAWLING"),
+                    (m.jetting, "JUMPING"),
+                    (m.stealth > 0.0, "CLOAKED"),
+                    (m.smoked, "IN SMOKE"),
+                    (e.is_some_and(|e| e.shield > 0.0), "SHIELDED"),
+                    (e.is_some_and(|e| e.jam.is_some()), "JAMMING"),
+                    (e.is_some_and(|e| e.heal.is_some()), "REPAIRING ALLIES"),
+                    (s.paralysed > 0.0, "STUNNED"),
+                    (s.frozen > 0.0, "FROZEN"),
+                    (s.burning > 0.0, "BURNING"),
+                    (s.poisoned > 0.0, "POISONED"),
+                    (s.scalded > 0.0, "SCALDED"),
+                ];
+                out.extend(more.into_iter().filter(|x| x.0).map(|x| x.1));
+            }
+            Some(Prey::Vehicle(id)) => {
+                use crate::vehicle::VehicleKind as V;
+                let Some(v) = self.vehicles.iter().find(|v| v.id == id) else { return out };
+                out.push(match v.kind {
+                    _ if v.burst_left > 0 => "FIRING",
+                    V::Helicopter => "CIRCLING",
+                    V::Bomber => "ON A BOMBING RUN",
+                    V::Tank => "ROLLING IN",
+                    V::Carrier => "LAUNCHING AIRCRAFT",
+                    _ => "SHELLING THE SHORE",
+                });
+                if v.stealthy() {
+                    out.push("STEALTH");
+                }
+            }
+            None => {}
+        }
+        out
+    }
+
     /// The enemy the player has locked, for the screen.
     pub fn locked(&self) -> Option<Locked> {
         match self.targeting.lock? {

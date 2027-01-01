@@ -203,6 +203,18 @@ pub(crate) struct StoryProgress {
     pub(crate) cutscene_click: bool,
 }
 
+/// A bot too heavy for the tournament's league: what the player is doing about it. Only a card lends them a bot (the owner, 2027-01-01: a stray
+/// Enter had swapped the bot for the spares a fifth of a second after the garage opened, and it looked wiped).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) enum WeighIn {
+    #[default]
+    No,
+    /// The two cards are up: fit lighter parts, or play on a loaned bot.
+    Ask,
+    /// In the garage, fitting lighter parts: Start goes on when the bot fits, and asks again while it does not.
+    Fitting,
+}
+
 /// The tournament under way, and the player's bot put aside for it.
 pub(crate) struct CupState {
     /// The tournament in progress (after every 25th wave), the last wave one was started for, the last tournament's result (ids, best first) and the run's seed.
@@ -213,8 +225,11 @@ pub(crate) struct CupState {
     pub(crate) auto_at: f32,
     pub(crate) match_at: f32,
     pub(crate) last_result: Vec<String>,
-    /// The wave a tournament's displacement refusal was last said on (said once).
-    pub(crate) displacement_told: u32,
+    pub(crate) weigh: WeighIn,
+    /// The bot's displacement and the most the league allows, while it is being weighed.
+    pub(crate) weight: (u32, u32),
+    /// Start was pressed in the garage, on the way to a tournament.
+    pub(crate) start: bool,
     /// The player's own bot while they play a tournament on the spares (given back when it ends), and the copies of its tiles put in
     /// the haul for building the spares out (taken back out when it ends).
     pub(crate) spares_backup: Option<pixbots_build::Build>,
@@ -233,7 +248,9 @@ impl Default for CupState {
                 .and_then(|d| std::fs::read_to_string(d.join("tournament_last.txt")).ok())
                 .map(|t| t.lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect())
                 .unwrap_or_default(),
-            displacement_told: 0,
+            weigh: WeighIn::No,
+            weight: (0, 0),
+            start: false,
             spares_backup: None,
             spares_copies: Vec::new(),
         }

@@ -1010,7 +1010,16 @@ mod tests {
     }
 
     fn line_part(slot: BodySlot, len: i32, tiles: Vec<Tile>) -> Part {
-        Part { slot, rarity: 0, name: "test".into(), hexes: (0..=len).map(|q| HexCoord::new(q, 0)).collect(), fixed_sinks: vec![], tiles, blocks: None }
+        Part {
+            slot,
+            rarity: 0,
+            name: "test".into(),
+            hexes: (0..=len).map(|q| HexCoord::new(q, 0)).collect(),
+            fixed_sinks: vec![],
+            tiles,
+            blocks: None,
+            grown: None,
+        }
     }
 
     fn weapons(f: &BuildFlow) -> f64 {
@@ -1116,6 +1125,7 @@ mod tests {
             fixed_sinks: vec![],
             tiles: vec![tile("Core Reactor", 0, 0), sp, tile("Weapon Mount", 2, 0), tile("Weapon Mount", 1, 1)],
             blocks: None,
+            grown: None,
         };
         let f = simulate_build(&Build { name: "s".into(), parts: vec![part] });
         let mounts: Vec<f64> = f.outputs.iter().filter(|o| o.kind == OutputKind::Weapon).map(|o| o.magnitude).collect();
@@ -1169,6 +1179,7 @@ mod tests {
                 fixed_sinks: vec![],
                 tiles: vec![tile("Core Reactor", 0, 0), rf, tile("Weapon Mount", 1, 1)],
                 blocks: None,
+                grown: None,
             };
             let f = simulate_build(&Build { name: "r".into(), parts: vec![part] });
             if weapons(&f) > 5.0 {
@@ -1191,6 +1202,7 @@ mod tests {
             fixed_sinks: vec![],
             tiles: vec![tile("Core Reactor", 0, 0), link],
             blocks: None,
+            grown: None,
         };
         // the arm: energy enters from the west of the origin heading east
         let arm = Part {
@@ -1201,6 +1213,7 @@ mod tests {
             fixed_sinks: vec![],
             tiles: vec![tile("Weapon Mount", 2, 0)],
             blocks: None,
+            grown: None,
         };
         let f = simulate_build(&Build { name: "a".into(), parts: vec![torso, arm] });
         assert!(f.delivered(OutputKind::Link(BodySlot::LeftArm)) > 9.0, "the link took the packet");
@@ -1221,6 +1234,7 @@ mod tests {
                 fixed_sinks: vec![],
                 tiles: vec![c],
                 blocks: None,
+                grown: None,
             };
             made_energy(&part)
         };
@@ -1339,7 +1353,7 @@ mod tests {
         let mut mount = Tile::fresh("Weapon Mount", 1);
         mount.coord = pixbots_core::hex::HexCoord::new(2, 0);
         let hexes: Vec<_> = (-2..=2).map(|q| pixbots_core::hex::HexCoord::new(q, 0)).collect();
-        let part = Part { slot: BodySlot::Torso, rarity: 2, name: "t".into(), hexes, fixed_sinks: vec![], tiles: vec![core, mount], blocks: None };
+        let part = Part { slot: BodySlot::Torso, rarity: 2, name: "t".into(), hexes, fixed_sinks: vec![], tiles: vec![core, mount], blocks: None, grown: None };
         let steps = trace_part(&part, Vec::new());
         assert!(steps.len() >= 4, "{} steps", steps.len());
         let at: Vec<(i32, i32)> = steps.iter().take(4).map(|s| s[0].coord).collect();

@@ -241,6 +241,8 @@ pub struct DecoyGenSpec {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Gadgets {
     pub ram: Option<f32>,
+    /// A Ram Plate under a bot that lands on an enemy: the share of the enemy's hit points a full-speed landing takes.
+    pub stomp: Option<f32>,
     pub capacitor: Option<f32>,
     pub decoy: Option<(f32, f32)>,
     pub decoy_gens: [Option<DecoyGenSpec>; 8],
@@ -256,6 +258,7 @@ impl Default for Gadgets {
     fn default() -> Self {
         Gadgets {
             ram: None,
+            stomp: None,
             capacitor: None,
             decoy: None,
             decoy_gens: [None; 8],

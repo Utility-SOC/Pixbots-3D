@@ -66,6 +66,7 @@ pub fn starter_loadout(rarity: u8) -> Part {
         fixed_sinks: vec![origin, jet.coord],
         tiles: vec![core, mount, jet],
         blocks: None,
+        grown: None,
     }
 }
 
@@ -156,7 +157,7 @@ mod tests {
         let hexes: Vec<HexCoord> = (0..8).map(|q| HexCoord::new(q, 0)).collect();
         Build {
             name: "b".into(),
-            parts: vec![Part { slot: BodySlot::Torso, rarity: 2, name: "torso".into(), hexes, fixed_sinks: vec![], tiles, blocks: None }],
+            parts: vec![Part { slot: BodySlot::Torso, rarity: 2, name: "torso".into(), hexes, fixed_sinks: vec![], tiles, blocks: None, grown: None }],
         }
     }
 

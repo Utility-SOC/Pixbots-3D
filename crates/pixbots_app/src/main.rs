@@ -386,9 +386,9 @@ fn step_choice(cur: Option<usize>, n: usize, forward: bool) -> Option<usize> {
 }
 
 /// The component the debug panel grants: a chosen maker and slot, or whichever the seed gives. (Slots use the loot numbering: 0 torso, 1 and 2 arms, 3 and 4 legs, 5 head.)
-/// Two parts are the same component (the one worn and a library entry) when their name and hex pattern match; their tiles may differ.
+/// Two parts are the same component (the one worn and a library entry) when `Part::same_as` says so; their tiles may differ.
 fn same_part(a: &pixbots_build::model::Part, b: &pixbots_build::model::Part) -> bool {
-    a.slot == b.slot && a.name == b.name && a.hexes == b.hexes
+    a.same_as(b)
 }
 
 fn debug_component(seed: u32, rarity: u8, pick: (Option<usize>, Option<usize>)) -> pixbots_sim::ComponentDrop {
@@ -1129,6 +1129,9 @@ fn main() {
         app.world.restore_progress(r.score, r.lives);
         *app.world.haul_mut() = runsave::to_haul(&r);
         app.draft.offers = runsave::to_offers(&r);
+        if let Some(s) = app.session.as_mut() {
+            s.load_layouts(&r.layouts);
+        }
         if let (Some((_, st)), Some(saved)) = (app.story.book.as_mut(), r.story) {
             *st = saved;
         }

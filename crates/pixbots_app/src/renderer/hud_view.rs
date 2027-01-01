@@ -144,6 +144,7 @@ pub(super) fn target(t: &pixbots_sim::Locked, name: &str, m: &pixbots_sim::MechS
         dist: (t.pos[0] - m.pos[0]).hypot(t.pos[2] - m.pos[2]),
         left: t.left,
         missiles: t.missiles,
+        doing: Vec::new(),
     }
 }
 

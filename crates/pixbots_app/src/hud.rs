@@ -115,6 +115,8 @@ pub struct TargetHud {
     pub left: f32,
     /// Seeking missiles can hold it (not a stealthy vehicle).
     pub missiles: bool,
+    /// What it is doing, the most telling first.
+    pub doing: Vec<String>,
 }
 
 /// The shop board during a tournament: the three brackets as columns of names still in (the mark: 0 plain, 1 the player's next opponent, 2 the player), those who
@@ -406,6 +408,8 @@ pub struct HudFrame {
     pub minimap: Option<Minimap>,
     pub extract: Option<ExtractHud>,
     pub target: Option<TargetHud>,
+    /// An enemy jammer has the player: how badly (0..1) and the tick, which the reticle's disruption runs on.
+    pub jam: Option<(f32, u32)>,
     /// The player is standing in a capture ring: (label, colour, progress 0..1).
     pub capture: Option<(String, [f32; 3], f32)>,
     /// The War Room, drawn over everything else in the garage.
@@ -534,6 +538,7 @@ pub fn paint(w: f32, h: f32, f: &HudFrame) -> Canvas {
         fight::minimap,
         fight::extraction,
         fight::target,
+        fight::target_panel,
         fight::fuel_gauge,
         fight::engine_gauge,
         messages::franks_note,
@@ -604,7 +609,16 @@ mod tests {
             gauge: Some((0.8, 0.6)),
             boss: Some(("THE LANDLORD".into(), 0.5, 0.7, 1.0)),
             minimap: Some(Minimap { half: [100.0, 100.0], enemies: vec![[10.0, 20.0]], ..Default::default() }),
-            target: Some(TargetHud { at: [640.0, 30.0], half: 900.0, name: "GUNSHIP".into(), dist: 80.0, left: 0.5, ..Default::default() }),
+            target: Some(TargetHud {
+                at: [640.0, 30.0],
+                half: 900.0,
+                name: "GUNSHIP".into(),
+                dist: 80.0,
+                left: 0.5,
+                doing: vec!["CIRCLING".into(), "BURNING".into()],
+                ..Default::default()
+            }),
+            jam: Some((1.0, 77)),
             fire_groups: vec![("GROUP 1".into(), true), ("PULSE CANNON".into(), false)],
             subtitle: Some("(A CAT, FAR TOO CLOSE)".into()),
             ..Default::default()

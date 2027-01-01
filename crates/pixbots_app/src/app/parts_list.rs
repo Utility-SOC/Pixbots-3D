@@ -55,7 +55,34 @@ pub(crate) fn part_row(name: &str, maker: Option<usize>, part: &pixbots_build::m
     format!("{name}   {}   {} HEXES   {rarity}   {from}", maker.unwrap_or("NO MAKER"), part.hexes.len()).to_uppercase()
 }
 
+/// Put what the garage remembers of the parts into the list's rows.
+fn with_remembered(rows: &mut Vec<PartChoice>, s: &garage::Session) {
+    let mut off: Vec<PartChoice> = Vec::new();
+    for part in s.remembered().chain(&s.editor.build.parts) {
+        let yours = |c: &&mut PartChoice| (c.found.is_some() || c.shop.is_some()) && c.part.same_as(part);
+        if let Some(c) = rows.iter_mut().find(yours) {
+            if part.grown.is_some() {
+                let from = c.label.rsplit("   ").next().unwrap_or_default().to_string();
+                c.part = part.clone();
+                c.label = part_row(&part.name, pixbots_build::partgen::maker_of(part), part, &from);
+            }
+        } else if !s.on_loan && !s.editor.build.parts.iter().any(|w| w.same_as(part)) {
+            let label = part_row(&part.name, pixbots_build::partgen::maker_of(part), part, "YOURS, TAKEN OFF");
+            off.push(PartChoice { part: part.clone(), label, found: None, shop: None });
+        }
+    }
+    rows.splice(0..0, off);
+}
+
 impl App {
+    /// The parts list with this run's own work on it: raised parts as they are now, and first the parts taken off that no other row holds (the first bot's).
+    pub(crate) fn library(&self) -> Vec<PartChoice> {
+        let mut rows = Self::read_library(self.world.haul(), &self.market.owned_shop);
+        let Some(s) = self.session.as_ref() else { return rows };
+        with_remembered(&mut rows, s);
+        rows
+    }
+
     /// A click on row `i` of the parts list (or on its price): fit the part, or buy it first.
     pub(crate) fn part_row_click(&mut self, i: usize) {
         let choice = match (self.flat.parts.as_ref(), self.session.as_ref()) {
@@ -68,6 +95,8 @@ impl App {
             return;
         };
         let mut bought = None;
+        // (a part out of a saved build comes with that build's layout; your own parts with the one you gave them)
+        let yours = choice.found.is_some() || choice.shop.is_some() || choice.part.blocks.is_some() || choice.label.ends_with("YOURS, TAKEN OFF");
         let parts = match choice.shop {
             None => vec![choice.part], // (a found component stays yours once fitted, like a bought one, 2026-11-27: it stays in the list)
             Some(buy) => {
@@ -95,7 +124,11 @@ impl App {
             }
         };
         for part in parts {
-            s.use_part(part, self.world.haul_mut());
+            if yours {
+                s.refit_part(part, self.world.haul_mut());
+            } else {
+                s.use_part(part, self.world.haul_mut());
+            }
         }
         if let Some(text) = bought {
             s.message = Some((text, 0.0));
@@ -153,6 +186,34 @@ mod tests {
             assert!(!c.label.contains(".99") && !c.label.contains(".95") && c.label.len() <= 90, "{}", c.label);
             assert_eq!(c.label.contains("OWNED"), c.shop.as_ref().is_some_and(|b| b.id == "ghost_pack"), "{}", c.label);
         }
+    }
+
+    #[test]
+    fn a_part_of_the_first_bot_taken_off_stays_in_the_list_and_a_raised_one_shows_what_it_is_now() {
+        let b = pixbots_build::load_build(concat!(env!("CARGO_MANIFEST_DIR"), "/../../config/builds/starter.json")).unwrap();
+        let mut haul = pixbots_sim::Haul {
+            parts: vec![pixbots_sim::ComponentDrop { slot: 0, rarity: 2, seed: 5, prefix: "Salvaged", kit: 0 }],
+            scrap: 10_000,
+            ..Default::default()
+        };
+        let mut s = garage::Session::new(b);
+        let list = |haul: &pixbots_sim::Haul, s: &garage::Session| {
+            let mut rows = App::read_library(haul, &HashSet::new());
+            with_remembered(&mut rows, s);
+            rows
+        };
+        let first = list(&haul, &s);
+        assert!(!first[0].label.contains("TAKEN OFF"), "what is worn is not listed as taken off");
+        let found = first[0].part.clone();
+        s.refit_part(found.clone(), &mut haul);
+        assert!(list(&haul, &s)[0].label.ends_with("YOURS, TAKEN OFF"));
+        for _ in 0..2 {
+            s.apply(garage::GarageAction::RaisePart, None, &mut haul);
+        }
+        let rows = list(&haul, &s);
+        let row = rows.iter().find(|c| c.found.is_some()).unwrap();
+        assert!(row.part.rarity == 3 && row.label.contains("LEGENDARY") && row.label.contains("FOUND"), "{}", row.label);
+        assert_eq!(rows.iter().filter(|c| c.part.same_as(&found)).count(), 1);
     }
 
     #[test]

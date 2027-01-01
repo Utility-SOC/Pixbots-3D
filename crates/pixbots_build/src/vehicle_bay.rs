@@ -85,7 +85,7 @@ pub fn default_loadout(kind: VehicleKind) -> Part {
         amp.coord = a;
         tiles.push(amp);
     }
-    Part { slot: BodySlot::Torso, rarity: 1, name: name.into(), hexes, fixed_sinks: vec![reactor_at], tiles, blocks: None }
+    Part { slot: BodySlot::Torso, rarity: 1, name: name.into(), hexes, fixed_sinks: vec![reactor_at], tiles, blocks: None, grown: None }
 }
 
 /// Evaluate a vehicle's hex-grid loadout into a `DroneShot` (without Nuclear or Vortex).

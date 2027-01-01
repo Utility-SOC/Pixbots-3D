@@ -316,6 +316,34 @@ pub(super) fn target(out: &mut Canvas, f: &HudFrame) {
     out.fill(left, red);
 }
 
+/// The locked enemy at the top in the middle: its name, what is left of it and what it is doing (the owner, 2027-01-01).
+pub(super) fn target_panel(out: &mut Canvas, f: &HudFrame) {
+    let (true, Some(t)) = (f.show_reticle, &f.target) else { return };
+    let cx = out.w * 0.5;
+    let y = if f.boss.is_some() { 90.0 } else { 34.0 }; // under the wave line, or the boss's own bar
+    let left = t.left.clamp(0.0, 1.0);
+    let name = format!("{}   {:.0}%", t.name, (left * 100.0).ceil());
+    let doing = t.doing.iter().take(4).map(String::as_str).collect::<Vec<_>>().join("  +  ");
+    let (nw, dw) = (Batch::text_width(&name, 14.0), Batch::text_width(&doing, 10.0));
+    let bw = nw.max(dw).max(220.0) + 24.0;
+    let mut back = out.batch();
+    back.rect(cx - bw * 0.5, y, bw, 54.0);
+    out.fill(back, [0.03, 0.03, 0.06, 0.66]);
+    let mut n = out.batch();
+    n.text(cx - nw * 0.5, y + 6.0, 14.0, &name, 1.4);
+    out.fill(n, [1.0, 0.88, 0.80, 0.97]);
+    let mut track = out.batch();
+    track.rect(cx - bw * 0.5 + 12.0, y + 26.0, bw - 24.0, 6.0);
+    out.fill(track, [0.25, 0.10, 0.10, 0.85]);
+    let mut bar = out.batch();
+    bar.rect(cx - bw * 0.5 + 12.0, y + 26.0, (bw - 24.0) * left, 6.0);
+    out.fill(bar, [1.0, 0.36, 0.26, 0.95]);
+    let mut d = out.batch();
+    d.text(cx - dw * 0.5, y + 38.0, 10.0, &doing, 1.1);
+    let warn = t.doing.first().is_some_and(|s| s.starts_with("WARNING") || s == "CHARGING");
+    out.fill(d, if warn { [1.0, 0.85, 0.2, 1.0] } else { [0.85, 0.92, 1.0, 0.95] });
+}
+
 /// The way to the extraction marker, or the seconds until it is up.
 pub(super) fn extraction(out: &mut Canvas, f: &HudFrame) {
     let w = out.w;
@@ -635,6 +663,55 @@ pub(super) fn weapon_list(out: &mut Canvas, f: &HudFrame) {
 }
 
 /// Where the aim and the torso point.
+/// The reticle inside an enemy jammer's field: its ring breaks up, tears sideways in bands and splits into colours, and static crackles round it (the
+/// owner, 2027-01-01). It wanders about as far as the jammer throws the shots.
+fn jammed_reticle(out: &mut Canvas, a: [f32; 2], t: [f32; 2], r: f32, k: f32, tick: u32) {
+    // noise that holds for a few ticks, so it jerks and does not blur
+    let n = |i: u32, hold: u32| {
+        let mut x = i.wrapping_mul(0x9E37_79B9) ^ (tick / hold).wrapping_mul(0x85EB_CA6B);
+        x = (x ^ (x >> 15)).wrapping_mul(0x2C1B_3C6D);
+        x = (x ^ (x >> 12)).wrapping_mul(0x297A_2D39);
+        ((x ^ (x >> 15)) & 0xFFFF) as f32 / 32767.5 - 1.0
+    };
+    let at = [a[0] + n(1, 5) * 14.0 * k, a[1] + n(2, 5) * 9.0 * k];
+    let tear = |y: f32| {
+        let band = ((y - a[1]) / 9.0).floor() as i32 as u32;
+        if n(band.wrapping_add(700), 4) > 1.0 - 1.1 * k {
+            n(band.wrapping_add(900), 4) * 22.0 * k
+        } else {
+            0.0
+        }
+    };
+    let split = 2.0 + 5.0 * k * n(3, 3).abs();
+    for (ghost, (dx, col)) in [(-split, [1.0, 0.25, 0.45, 0.6]), (split, [0.25, 0.9, 1.0, 0.6]), (0.0, [0.92, 1.0, 0.95, 0.85])].into_iter().enumerate() {
+        let mut b = out.batch();
+        let p = |i: u32| {
+            let ang = i as f32 / 36.0 * std::f32::consts::TAU;
+            let rr = r * (1.0 + 0.22 * k * n(40 + i % 36, 3));
+            let y = at[1] + ang.sin() * rr;
+            [at[0] + dx + ang.cos() * rr + tear(y), y]
+        };
+        for i in 0..36 {
+            if n(100 + i + 50 * ghost as u32, 4) > 0.75 * k - 1.0 + 0.5 * k {
+                let (u, v) = (p(i), p(i + 1));
+                b.line(u[0], u[1], v[0], v[1], 1.3);
+            }
+        }
+        out.fill(b, col);
+    }
+    let mut specks = out.batch();
+    for i in 0..(10.0 + 26.0 * k) as u32 {
+        let (x, y) = (at[0] + n(200 + i, 2) * (r + 26.0), at[1] + n(300 + i, 2) * (r + 14.0));
+        specks.line(x, y, x + 3.0 + 9.0 * n(400 + i, 2).abs(), y, 1.0);
+    }
+    out.fill(specks, [0.75, 0.9, 1.0, 0.5]);
+    let (tx, ty) = (t[0] + n(5, 4) * 6.0 * k, t[1] + n(6, 4) * 6.0 * k);
+    let mut torso = out.batch();
+    torso.line(tx - 8.0, ty, tx + 8.0, ty, 1.0);
+    torso.line(tx, ty - 8.0, tx, ty + 8.0, 1.0);
+    out.fill(torso, [1.0, 1.0, 1.0, 0.6]);
+}
+
 pub(super) fn reticle(out: &mut Canvas, f: &HudFrame) {
     let acc = f.theme.accent();
     let sec = f.theme.secondary();
@@ -642,6 +719,9 @@ pub(super) fn reticle(out: &mut Canvas, f: &HudFrame) {
         if let (Some(a), Some(t)) = (f.aim_px, f.torso_px) {
             // Zoom: the aim ring is wide while the torso is far behind the aim and contracts to a tight ring as they converge.
             let r = 18.0 + (f.lead * 150.0).clamp(0.0, 80.0);
+            if let (Some((k, tick)), true) = (f.jam, f.inset.is_none()) {
+                return jammed_reticle(out, a, t, r, k, tick);
+            }
             let mut ring = out.batch();
             ring.ring(a[0], a[1], r, 1.0, 40);
             for k in 0..4 {

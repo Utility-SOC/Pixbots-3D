@@ -90,6 +90,9 @@ struct RawComp {
     /// A part built block by block: one [x, y, z] per hex, in `valid_hexes` order; only this game writes it.
     #[serde(default)]
     diy_blocks: Option<Vec<[i32; 3]>>,
+    /// A part raised in rarity: the rarity and number of hexes it was made with, and the hexes not laid yet; only this game writes it.
+    #[serde(default)]
+    grown: Option<(u8, usize, u8)>,
 }
 
 #[derive(Deserialize, Default)]
@@ -204,6 +207,8 @@ fn part_of(c: RawComp, depth: u8) -> Option<Part> {
             })
             .collect(),
         blocks: diy.filter(|b| b.len() == n_hexes),
+        // (four steps give 22 hexes at most)
+        grown: c.grown.filter(|g| g.1 <= n_hexes && g.0 <= 4 && g.2 <= 22).map(|(rarity, hexes, left)| crate::grow::Grown { rarity, hexes, left }),
     })
 }
 

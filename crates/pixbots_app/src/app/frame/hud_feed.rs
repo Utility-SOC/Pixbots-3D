@@ -100,6 +100,7 @@ impl App {
             reveal: self.juice.tally.as_ref().map_or(Vec::new(), |t| t.shown_cards()),
             bob: self.juice.bob(),
             target: self.world.locked().map(|t| (t, self.target_name(&t))),
+            target_doing: self.world.target_doing(),
             down: self.link.last_snap.as_ref().filter(|s| s.mechs.first().is_some_and(|m| m.dead)).map(|_| self.juice.hurt_report()).filter(|r| !r.is_empty()),
             boss: self.juice.boss.as_ref().map(|b| {
                 let card = if b.age < 0.3 {
