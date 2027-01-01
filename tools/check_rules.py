@@ -161,7 +161,7 @@ def check(base, bench):
         names = []
         for c in crates:
             if c not in listed:
-                r = sh(["cargo", "test", "--release", "-q", "-p", c, "--", "--list"])
+                r = sh(["cargo", "test", "--profile", "quick", "-q", "-p", c, "--", "--list"])
                 listed[c] = [l.rsplit(": ", 1)[0] for l in r.stdout.splitlines() if l.endswith(": test")]
             names += listed[c]
         for f in filters:
