@@ -23,6 +23,8 @@ pub(super) struct WaveFlow {
     pub(super) gap_ticks: u32,
     /// The player took the exit: the garage stays open until Confirm.
     pub(super) garage_hold: bool,
+    /// The next wave waits for the player to choose something on the table (the draft's cards). Not the garage: the breather stands still.
+    pub(super) pick_hold: bool,
     pub(super) exit_marker: Option<[f32; 2]>,
     /// The marker goes when this wave is cleared.
     pub(super) exit_expires: u32,
@@ -46,6 +48,7 @@ impl Default for WaveFlow {
             curve: false,
             gap_ticks: 0,
             garage_hold: false,
+            pick_hold: false,
             exit_marker: None,
             exit_expires: 0,
             gentle_start: false,
@@ -404,6 +407,15 @@ impl World {
         }
     }
 
+    /// Hold the next wave back while the player chooses something (the draft's cards). Unlike `set_wave_hold` this is not the garage: the breather
+    /// stands still at its full length, nothing starts the next wave (Enter neither), and letting go runs the ordinary countdown.
+    pub fn set_pick_hold(&mut self, hold: bool) {
+        if self.waves.pick_hold && !hold {
+            self.waves.gap_ticks = (WAVE_GAP_SECONDS * TICK_HZ as f32) as u32;
+        }
+        self.waves.pick_hold = hold;
+    }
+
     /// Continuous waves (the game turns them on; benches and tests leave them off). Extraction waves are not used while they are on: the optional exit replaces them.
     pub fn set_continuous(&mut self, on: bool) {
         self.waves.continuous = on;
@@ -487,6 +499,7 @@ impl World {
 
     pub(super) fn update_director(&mut self, confirm_pressed: bool) {
         match self.director.phase {
+            Phase::Ready | Phase::Cleared if self.waves.pick_hold => {} // a choice is open: the table waits for it
             Phase::Ready | Phase::Cleared => {
                 if confirm_pressed {
                     self.waves.garage_hold = false;

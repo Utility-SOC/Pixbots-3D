@@ -338,7 +338,7 @@ struct App {
     /// Wave sizes follow the game's curve.
     wave_curve: bool,
     /// The tile draft between waves.
-    draft: DraftState,
+    draft: draft::DraftState,
     /// Training: the course, the lesson in play and the controls card.
     school: School,
     /// The part builder, the sculpting studio and the paint shop.
@@ -1126,6 +1126,7 @@ fn main() {
     if let Some((r, _)) = loaded {
         app.world.restore_progress(r.score, r.lives);
         *app.world.haul_mut() = runsave::to_haul(&r);
+        app.draft.offers = runsave::to_offers(&r);
         if let (Some((_, st)), Some(saved)) = (app.story.book.as_mut(), r.story) {
             *st = saved;
         }

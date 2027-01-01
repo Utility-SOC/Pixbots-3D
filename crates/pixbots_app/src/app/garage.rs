@@ -369,6 +369,8 @@ impl App {
                     self.tournament_confirm();
                 } else if self.link.last_snap.as_ref().is_some_and(|s| s.game.phase == pixbots_sim::Phase::Fighting) {
                     self.close_garage();
+                } else if self.draft_action(Action::Confirm) {
+                    // the cards are up: they are answered first
                 } else if self.story.cutscene.is_none() && !self.story_gate() {
                     self.input.confirm_pulse.set(4);
                 }
@@ -542,10 +544,10 @@ impl App {
         }
     }
 
-    /// Whether the bot cannot be changed now (a wave is on, or about to start), telling the player so. Every way of changing the build asks this first: a
-    /// rebuilt bot is a whole one, so a change mid-wave would be a free repair.
+    /// Whether the bot cannot be changed now (a wave is on), telling the player so. Every way of changing the build asks this first: a rebuilt bot is a
+    /// whole one, so a change mid-wave would be a free repair. (Between waves it is repaired anyway, and the countdown stands still under an open garage.)
     fn rebuild_locked(&mut self) -> bool {
-        let locked = self.link.last_snap.as_ref().is_some_and(|s| s.game.phase == pixbots_sim::Phase::Fighting || s.game.auto_next.is_some());
+        let locked = self.link.last_snap.as_ref().is_some_and(|s| s.game.phase == pixbots_sim::Phase::Fighting);
         if let (true, Some(s)) = (locked, self.session.as_mut()) {
             s.message = Some(("the bot cannot be rebuilt mid-wave".to_string(), 0.0));
         }

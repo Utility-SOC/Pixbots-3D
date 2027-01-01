@@ -313,6 +313,7 @@ mod tests {
                 smoke: None,
                 orders: None,
                 auto_next: None,
+                pick_held: false,
                 exit_open: false,
                 in_match: false,
                 match_won: None,

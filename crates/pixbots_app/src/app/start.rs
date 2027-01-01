@@ -402,7 +402,7 @@ impl App {
             cup: CupState::default(),
             run_seed,
             wave_curve,
-            draft: DraftState { offer: None, salt: draft_salt, taken: false },
+            draft: draft::DraftState { salt: draft_salt, ..Default::default() },
             school: School {
                 course: training::Course::load(),
                 progress: warroom::data_dir().map(|d| training::Progress::load(&d)).unwrap_or_default(),

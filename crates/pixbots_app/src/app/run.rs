@@ -35,6 +35,8 @@ impl App {
                 && wave % 25 == 0
                 && phase == pixbots_sim::Phase::Cleared
                 && self.cup.wave_done != wave
+                && self.frank.phase == Some(phase) // the wave's end has been seen (its pay and its draft)...
+                && self.draft.offers.is_empty() // ...and the draft answered: the cards come before the tournament
                 && self.story.cutscene.is_none()
             {
                 // the league's displacement budget (the user, 2026-11-29): a bot over it waits in the garage until a part is swapped down; a
@@ -447,6 +449,8 @@ impl App {
             scrap,
             story_wave: self.story.wave,
             story: self.story.book.as_ref().map(|(_, st)| st.clone()),
+            // (a wave that will be played again makes its own offer again)
+            offers: self.draft.offers.iter().filter(|o| o.0 < wave).map(runsave::from_offer).collect(),
             ..Default::default()
         };
         let name = slot.map(str::to_string).unwrap_or_else(|| runsave::new_name(&dir));
@@ -602,37 +606,82 @@ impl App {
         }
     }
 
-    /// Whether the draft's cards are up: an offer waiting, on the table between waves, nothing else open.
+    /// Whether the draft's cards are up: an offer waiting between waves, on the table or over the garage, with nothing else in front.
     pub(crate) fn draft_open(&self) -> bool {
-        self.draft.offer.is_some()
-            && !self.garage
+        !self.draft.offers.is_empty()
+            && self.cup.run.is_none()
             && self.story.cutscene.is_none()
-            && self.menu.is_none()
-            && self.link.last_snap.as_ref().is_some_and(|s| s.game.phase == pixbots_sim::Phase::Cleared)
+            && self.photo.is_none()
+            && self.studio.builder.is_none()
+            && self.studio.sculptor.is_none()
+            && !self.studio.paint_shop_open
+            && !self.in_ui_menu()
+            && !self.warroom_open()
+            && self.link.last_snap.as_ref().is_some_and(|s| matches!(s.game.phase, pixbots_sim::Phase::Cleared | pixbots_sim::Phase::Ready))
     }
 
-    /// Keep card `k` of the draft: the tile goes in the haul.
-    pub(crate) fn draft_pick(&mut self, k: usize) {
-        if let Some((wave, tiles)) = self.draft.offer.take() {
-            let t = tiles[k.min(2)].clone();
-            if let Some(tr) = self.telemetry.as_mut() {
-                tr.log_event(
-                    self.time.run_time,
-                    "draft_pick",
-                    &format!("\"wave\":{wave},\"choice\":{k},\"tile\":\"{}\"", telemetry::Tracker::esc_str(&t.tile_type)),
-                );
-            }
-            self.hud.toasts.push((
-                format!("DRAFTED: {} {}", pixbots_sim::loot::RARITY_NAMES[t.rarity.min(4) as usize], t.tile_type).to_uppercase(),
-                t.rarity,
-                0.0,
-            ));
-            println!("[draft] wave {wave}: kept {} ({})", t.tile_type, t.rarity);
-            self.world.haul_mut().give(t);
-            self.draft.taken = true;
-            self.world.set_wave_hold(false);
-            self.audio.sfx(pixbots_audio::sfx::Sfx::WaveClear, 0.0, None);
+    /// The draft each frame: the next wave waits while an offer is open. (Not while the game flies the bot itself: nobody is there to choose.)
+    pub(crate) fn draft_frame(&mut self, dt: Duration) {
+        self.draft.shown = if self.draft_open() { self.draft.shown + dt.as_secs_f32().min(0.1) } else { 0.0 };
+        self.world.set_pick_hold(!self.draft.offers.is_empty() && self.cup.run.is_none() && !self.autopilot);
+    }
+
+    /// The keys that take card 1, 2, 3 and pass on all of them, as they are bound now.
+    pub(crate) fn draft_keys(&self) -> [String; 4] {
+        [Action::Weapon1, Action::Weapon2, Action::Weapon3, Action::Weapon4].map(|a| self.input.bindings.key_for(a).map_or("-".to_string(), menu::key_name))
+    }
+
+    /// An action while the cards are up: the weapon keys choose, and Start asks for a choice first. True when the cards took it.
+    pub(crate) fn draft_action(&mut self, action: Action) -> bool {
+        if !self.draft_open() {
+            return false;
         }
+        match action {
+            Action::Weapon1 => self.draft_pick(Some(0)),
+            Action::Weapon2 => self.draft_pick(Some(1)),
+            Action::Weapon3 => self.draft_pick(Some(2)),
+            Action::Weapon4 => self.draft_pick(None),
+            Action::Confirm => {
+                self.input.held.set(action, false);
+                self.hud.toasts.push((format!("CHOOSE A TILE FIRST ({} TAKES NONE)", self.draft_keys()[3]), 1, 0.0));
+            }
+            _ => return false,
+        }
+        true
+    }
+
+    /// The card under the pointer.
+    pub(crate) fn draft_hover(&self) -> Option<usize> {
+        let (w, h) = self.gl.as_ref().map(|g| (g.size.0 as f32, g.size.1 as f32))?;
+        let s = hud::ui_scale(h);
+        draft::card_at(w / s, h / s, self.garage_point())
+    }
+
+    /// Keep card `k` of the draft (the tile goes in the haul), or none of them.
+    pub(crate) fn draft_pick(&mut self, k: Option<usize>) {
+        let Some((wave, tile)) = self.draft.answer(k) else { return };
+        if let Some(tr) = self.telemetry.as_mut() {
+            let what = tile.as_ref().map_or(String::new(), |t| telemetry::Tracker::esc_str(&t.tile_type));
+            tr.log_event(
+                self.time.run_time,
+                "draft_pick",
+                &format!("\"wave\":{wave},\"choice\":{},\"tile\":\"{what}\"", k.map_or("null".to_string(), |k| k.to_string())),
+            );
+        }
+        match tile {
+            Some(t) => {
+                let name = format!("{} {}", pixbots_sim::loot::RARITY_NAMES[t.rarity.min(4) as usize], t.tile_type);
+                self.hud.toasts.push((format!("DRAFTED: {name}").to_uppercase(), t.rarity, 0.0));
+                println!("[draft] wave {wave}: kept {} ({})", t.tile_type, t.rarity);
+                self.world.haul_mut().give(t);
+                self.draft.taken = true;
+            }
+            None => {
+                self.hud.toasts.push(("NONE TAKEN".to_string(), 0, 0.0));
+                println!("[draft] wave {wave}: none taken");
+            }
+        }
+        self.audio.sfx(pixbots_audio::sfx::Sfx::WaveClear, 0.0, None);
     }
 
     /// Start the run with the pick: the maker's body kit and house livery on the chosen first build, and the maker's signature tile in the haul.

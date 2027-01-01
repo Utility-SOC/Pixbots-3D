@@ -198,11 +198,16 @@ pub(super) fn run_status(snap: &Snapshot, m: &pixbots_sim::MechState) -> Option<
 pub(super) fn banner(snap: &Snapshot, garage_open: bool, commanding: bool) -> Option<(String, String)> {
     match snap.game.phase {
         pixbots_sim::Phase::Ready if !garage_open && !commanding => Some(("GARAGE".to_string(), "PRESS ENTER TO START WAVE 1".to_string())),
+        pixbots_sim::Phase::Cleared if snap.game.auto_next.is_some() && garage_open => None, // (it lay over the grid of a garage opened in the breather)
         pixbots_sim::Phase::Cleared if snap.game.auto_next.is_some() => Some((
             format!("WAVE {} CLEARED", snap.game.wave),
             format!(
-                "NEXT WAVE IN {}{}",
-                snap.game.auto_next.unwrap_or(0).div_ceil(60),
+                "{}{}",
+                if snap.game.pick_held {
+                    "THE NEXT WAVE WAITS FOR YOUR CHOICE".to_string()
+                } else {
+                    format!("NEXT WAVE IN {}", snap.game.auto_next.unwrap_or(0).div_ceil(60))
+                },
                 if snap.game.exit_open { "   THE GARAGE EXIT IS OPEN (OPTIONAL)" } else { "" }
             ),
         )),
@@ -258,6 +263,12 @@ mod tests {
         snap.game.phase = Phase::Cleared;
         snap.game.wave = 3;
         assert!(banner(&snap, false, false).unwrap().1.contains("WAVE 4"));
+        snap.game.auto_next = Some(300);
+        assert!(banner(&snap, false, false).unwrap().1.contains("NEXT WAVE IN 5"));
+        assert_eq!(banner(&snap, true, false), None, "nothing over the grid of a garage opened in the breather");
+        snap.game.pick_held = true;
+        assert!(!banner(&snap, false, false).unwrap().1.contains("IN 5"), "no countdown while the draft waits");
+        snap.game.auto_next = None;
         snap.game.phase = Phase::Fighting;
         assert_eq!(banner(&snap, false, false), None);
     }

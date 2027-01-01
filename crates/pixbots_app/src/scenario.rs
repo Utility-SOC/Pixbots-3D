@@ -40,7 +40,7 @@ pub enum Step {
     Hold(Action, bool),
     Garage,
     Skip,
-    /// Keep card N (1 to 3) of the draft on offer.
+    /// Keep card N (1 to 3) of the draft on offer; 4 takes none.
     Draft(u8),
     /// Put the routing puzzle's solver answer on the part (lesson checks).
     Solve,
@@ -115,7 +115,7 @@ pub fn parse(text: &str) -> Result<Vec<Step>, String> {
                 Step::Hold(action_named(name).ok_or_else(|| format!("\"{line}\": no action called {name}"))?, w[0].eq_ignore_ascii_case("hold"))
             }
             "garage" => Step::Garage,
-            "draft" => Step::Draft((num(1)? as u8).clamp(1, 3)),
+            "draft" => Step::Draft((num(1)? as u8).clamp(1, 4)),
             "solve" => Step::Solve,
             "warroom" => Step::WarRoom,
             "diy" => Step::Diy,
@@ -279,6 +279,12 @@ impl crate::App {
                     true
                 }
                 Step::Confirm => {
+                    if self.draft_open() {
+                        // the next wave waits for the cards: a script that does not name one takes none
+                        self.draft.shown = self.draft.shown.max(crate::draft::FRESH_SECONDS);
+                        self.draft_pick(None);
+                        self.world.set_pick_hold(!self.draft.offers.is_empty());
+                    }
                     // Enter on a new game's finished lesson belongs to the lesson, as it does for a player
                     if self.story.training && self.school.lesson.as_ref().is_some_and(|l| l.done) {
                         self.next_story_lesson();
@@ -292,7 +298,8 @@ impl crate::App {
                     true
                 }
                 Step::Draft(k) => {
-                    self.draft_pick(*k as usize - 1);
+                    self.draft.shown = self.draft.shown.max(crate::draft::FRESH_SECONDS); // (a script has no fingers still on the keys)
+                    self.draft_pick((*k < 4).then_some(*k as usize - 1));
                     true
                 }
                 Step::Solve => {

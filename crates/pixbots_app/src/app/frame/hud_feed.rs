@@ -151,6 +151,8 @@ impl App {
     /// Tell the HUD what is new since the last frame.
     pub(super) fn feed_hud(&mut self, dt: Duration) {
         let controls_card = self.controls_card();
+        let draft_cards = self.draft.offers.first().filter(|_| self.draft_open()).map(|o| draft::cards(&o.1, self.draft_keys())).unwrap_or_default();
+        let draft_hover = self.draft_hover().filter(|_| !self.input.captured);
         if let Some(g) = self.gl.as_ref() {
             let (tiles, parts) = self.link.last_snap.as_ref().map_or((0, 0), |s| s.haul);
             let debug = self.debug_lines();
@@ -171,7 +173,8 @@ impl App {
                 toasts: self.hud.toasts.clone(),
                 debug,
                 lesson: self.lesson_hud(),
-                draft: if self.draft_open() { self.draft.offer.as_ref().map(|d| draft::lines(&d.1)).unwrap_or_default() } else { Vec::new() },
+                draft: draft_cards,
+                draft_hover,
                 controls_card,
             });
             let alpha = self.frank.note.as_ref().map(|n| (((FRANK_NOTE_SECONDS - n.1) / 1.5).clamp(0.0, 1.0), n.0.clone()));

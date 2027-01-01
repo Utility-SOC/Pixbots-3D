@@ -185,8 +185,9 @@ pub struct LootHud {
     pub toasts: Vec<(String, u8, f32)>,
     /// Debug panel lines: (text, selected). Empty when closed.
     pub debug: Vec<(String, bool)>,
-    /// The draft's three cards (text, rarity) while they are up; empty otherwise.
-    pub draft: Vec<(String, u8)>,
+    /// The draft's three cards and the pass row while they are up; empty otherwise. And the one under the pointer.
+    pub draft: Vec<crate::draft::Card>,
+    pub draft_hover: Option<usize>,
     /// The Training lesson in play (training.rs).
     pub lesson: Option<LessonHud>,
     /// Live-bound drive controls card shown in wave 1 until used or toggled.
@@ -537,13 +538,13 @@ pub fn paint(w: f32, h: f32, f: &HudFrame) -> Canvas {
         messages::haul_line,
         messages::toasts,
         messages::lesson,
-        messages::draft_cards,
         messages::debug_grants,
         garage::flat,
         garage::editor_panel,
         boards::tournament_board,
         boards::war_room,
         garage::inspector,
+        messages::draft_cards, // over the garage too
         garage::crosshair,
         messages::subtitle,
         fight::hits_and_numbers,

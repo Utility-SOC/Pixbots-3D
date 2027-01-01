@@ -476,6 +476,28 @@ fn with_continuous_waves_a_cleared_wave_starts_the_next_by_itself_after_five_sec
 }
 
 #[test]
+fn an_open_choice_holds_the_next_wave_without_being_the_garage_and_then_the_whole_breather_runs() {
+    let mut w = game_world();
+    w.set_continuous(true);
+    let mut seq = 0;
+    press_confirm(&mut w, &mut seq);
+    clear_wave(&mut w, &mut seq);
+    let before = w.state_hash();
+    w.set_pick_hold(true);
+    assert_ne!(w.state_hash(), before, "a held wave is state");
+    pass(&mut w, &mut seq, 1200);
+    press_confirm(&mut w, &mut seq);
+    let g = w.snapshot().game;
+    assert_eq!((g.wave, g.phase), (1, Phase::Cleared), "neither time nor Enter starts the next wave over an open choice");
+    assert!(g.pick_held && g.auto_next.is_some(), "still the breather on the table, not the garage");
+    w.set_pick_hold(false);
+    pass(&mut w, &mut seq, 250);
+    assert_eq!(w.snapshot().game.wave, 1, "the whole five seconds run after the choice");
+    pass(&mut w, &mut seq, 60);
+    assert_eq!(w.snapshot().game.wave, 2);
+}
+
+#[test]
 fn every_fifth_wave_offers_an_optional_garage_exit_that_stays_until_the_next_wave_is_cleared() {
     let mut w = game_world();
     w.set_continuous(true);

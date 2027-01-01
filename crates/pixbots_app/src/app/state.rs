@@ -338,14 +338,6 @@ pub(crate) struct Foes {
     pub(crate) arch_lives: u32,
 }
 
-/// The tile draft between waves.
-pub(crate) struct DraftState {
-    /// The draft on offer (the wave it came from, its three tiles) and the run's draft salt (the daily run shares one).
-    pub(crate) offer: Option<(u32, [pixbots_sim::LootTile; 3])>,
-    pub(crate) salt: u64,
-    pub(crate) taken: bool,
-}
-
 /// The shop's shelves, what was bought and the ad boards.
 pub(crate) struct Market {
     /// How full each maker's bay of shop shelves is (`pixbots_build::stock`), and the wave the shelves are drawn at.

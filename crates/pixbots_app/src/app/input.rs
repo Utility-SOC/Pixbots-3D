@@ -54,6 +54,15 @@ impl App {
         false
     }
 
+    /// The draft's cards take their keys before the garage does (its own number keys set a tile's faces); true when they did.
+    fn draft_key(&mut self, event: &winit::event::KeyEvent, code: winit::keyboard::KeyCode) -> bool {
+        let typing = self.session.as_ref().is_some_and(|s| s.typing);
+        if event.state != ElementState::Pressed || event.repeat || typing || !self.in_garage() {
+            return false; // (on the table they come through `action_pressed`)
+        }
+        self.input.bindings.action_for(code).is_some_and(|a| self.draft_action(a))
+    }
+
     /// The garage and its war room take their keys; true when one did.
     pub(crate) fn garage_key(&mut self, event: &winit::event::KeyEvent, code: winit::keyboard::KeyCode) -> bool {
         if event.state == ElementState::Pressed
@@ -338,6 +347,7 @@ impl App {
                 self.input.held.set(action, false);
                 self.next_lesson(el);
             }
+            a if self.draft_action(a) => {}
             Action::Confirm if self.cup.run.is_some() && self.story.cutscene.is_none() => {
                 self.tournament_confirm(); // Enter belongs to the board while a tournament runs
                 self.input.held.set(action, false);
@@ -380,14 +390,6 @@ impl App {
                     frank.silence(topic);
                     self.frank.note = Some(("Noted. I'll stop mentioning that one.".to_string(), FRANK_NOTE_SECONDS - 3.0, None));
                 }
-            }
-            Action::Weapon1 | Action::Weapon2 | Action::Weapon3 if self.draft_open() => {
-                let k = match action {
-                    Action::Weapon1 => 0,
-                    Action::Weapon2 => 1,
-                    _ => 2,
-                };
-                self.draft_pick(k);
             }
             Action::Weapon1 => self.input.weapon_req = 1,
             Action::Weapon2 => self.input.weapon_req = 2,
@@ -519,7 +521,7 @@ impl App {
 
     /// A key went down or up: whatever is open gets it first, then the game's bindings.
     pub(crate) fn on_key(&mut self, el: &ActiveEventLoop, event: &winit::event::KeyEvent, code: winit::keyboard::KeyCode) {
-        if self.screen_key(el, event, code) || self.garage_key(event, code) {
+        if self.screen_key(el, event, code) || self.draft_key(event, code) || self.garage_key(event, code) {
             return;
         }
         if event.state == ElementState::Pressed && !event.repeat && self.lan_key(code) {
@@ -707,6 +709,11 @@ impl App {
             }
         } else if state == ElementState::Released && self.command.press.is_some() {
             self.carrier_select_release();
+        } else if state == ElementState::Pressed && self.draft_open() && (self.draft_hover().is_some() || !self.in_garage()) {
+            // a click on a card; beside them on the table it does nothing (the pointer is free there, so it must not fire)
+            if let Some(k) = self.draft_hover() {
+                self.draft_pick((k < 3).then_some(k));
+            }
         } else if state == ElementState::Pressed && self.editing() {
             self.flat_click();
         } else if state == ElementState::Released && self.flat.drag.is_some() {

@@ -16,6 +16,17 @@ impl App {
         for a in &f.held {
             self.input.held.set(*a, true);
         }
+        if self.draft_open() {
+            // the pad has no number keys: while the cards are up its d-pad chooses
+            for (a, k) in [(Action::TurnLegsLeft, Some(0)), (Action::NextPower, Some(1)), (Action::TurnLegsRight, Some(2)), (Action::DroneOrders, None)] {
+                if f.held.contains(&a) && !self.input.pad_held.contains(&a) {
+                    self.draft_pick(k);
+                }
+            }
+            if f.held.contains(&Action::Confirm) && !self.input.pad_held.contains(&Action::Confirm) {
+                self.hud.toasts.push(("CHOOSE FIRST: D-PAD LEFT, UP OR RIGHT, DOWN TAKES NONE".to_string(), 1, 0.0));
+            }
+        }
         self.input.pad_held = f.held;
         if f.look != (0.0, 0.0) {
             self.input.mouse_dx += f.look.0;
@@ -51,6 +62,7 @@ impl App {
     pub(crate) fn needs_free_cursor(&self) -> bool {
         self.in_ui_menu()
             || (self.in_garage() && self.flat.on)
+            || self.draft_open()
             || self.story.cutscene.is_some()
             || self.studio.builder.is_some()
             || self.studio.sculptor.is_some()

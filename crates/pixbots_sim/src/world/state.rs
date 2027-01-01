@@ -50,6 +50,7 @@ impl World {
                 reboot: self.lives.reboot,
                 orders: (!self.wing.list.is_empty()).then(|| self.wing.order.index()),
                 auto_next: (self.waves.continuous && self.director.phase == Phase::Cleared && !self.waves.garage_hold).then_some(self.waves.gap_ticks),
+                pick_held: self.waves.pick_hold,
                 exit_open: self.waves.exit_marker.is_some(),
                 in_match: self.waves.match_mode && self.waves.match_result.is_none(),
                 match_won: self.waves.match_result,
@@ -243,6 +244,9 @@ impl World {
             // only while continuous waves are on, so the default hashes do not move
             h.u32(self.waves.gap_ticks);
             h.u32(self.waves.garage_hold as u32);
+            if self.waves.pick_hold {
+                h.u32(0x9C1C); // only while a choice is open
+            }
             if let Some(m) = self.waves.exit_marker {
                 h.f32(m[0]);
                 h.f32(m[1]);

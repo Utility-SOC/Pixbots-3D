@@ -158,45 +158,52 @@ pub(super) fn lesson(out: &mut Canvas, f: &HudFrame) {
     }
 }
 
-/// The draft: three cards across the middle, each with its rarity's colour bar, and the keys under them
+/// The draft: three cards across the middle, each with its rarity's colour bar and what the tile does, and the way past them underneath
 pub(super) fn draft_cards(out: &mut Canvas, f: &HudFrame) {
     let (w, h) = (out.w, out.h);
     let acc = f.theme.accent();
-    let splash = f.menu.as_ref().is_some_and(|m| m.splash);
-    if !f.loot.draft.is_empty() && !splash {
-        let (cw, ch, gap) = (250.0f32, 74.0f32, 22.0f32);
-        let n = f.loot.draft.len() as f32;
-        let x0 = (w - (cw * n + gap * (n - 1.0))) * 0.5;
-        let y0 = h * 0.48; // under the wave report, over the WAVE CLEARED banner
-        let mut title = out.batch();
-        let head = "KEEP ONE: PRESS 1, 2 OR 3";
-        title.text((w - Batch::text_width(head, 16.0)) * 0.5, y0 - 30.0, 16.0, head, 1.2);
-        out.fill(title, with(acc, 0.98));
-        for (i, (line, rarity)) in f.loot.draft.iter().enumerate() {
-            let x = x0 + i as f32 * (cw + gap);
-            let mut card = out.batch();
-            card.rect(x, y0, cw, ch);
-            out.fill(card, [0.05, 0.07, 0.14, 0.90]);
-            let c = rarity_rgb(*rarity);
-            let mut bar = out.batch();
-            bar.rect(x, y0, cw, 6.0);
-            out.fill(bar, [c[0], c[1], c[2], 0.95]);
-            // "1  RARE AMPLIFIER": the key big, the rarity and the tile under it
-            let (key, rest) = line.split_once("  ").unwrap_or(("", line.as_str()));
-            let mut k = out.batch();
-            k.text(x + 14.0, y0 + 18.0, 24.0, key, 1.4);
-            out.fill(k, [c[0], c[1], c[2], 0.98]);
-            let (rar, kind) = rest.split_once(' ').unwrap_or(("", rest));
+    if f.loot.draft.is_empty() || f.menu.as_ref().is_some_and(|m| m.splash) {
+        return;
+    }
+    let rects = crate::draft::card_rects(w, h);
+    let head = "KEEP ONE. THE NEXT WAVE WAITS FOR YOU";
+    let (hw, y0) = (Batch::text_width(head, 16.0), rects[0][1]);
+    let mut back = out.batch();
+    back.rect((w - hw) * 0.5 - 14.0, y0 - 38.0, hw + 28.0, 30.0);
+    out.fill(back, [0.05, 0.07, 0.14, 0.90]);
+    let mut title = out.batch();
+    title.text((w - hw) * 0.5, y0 - 31.0, 16.0, head, 1.2);
+    out.fill(title, with(acc, 0.98));
+    for (i, (card, [x, y, cw, ch])) in f.loot.draft.iter().zip(rects).enumerate() {
+        let over = f.loot.draft_hover == Some(i);
+        let mut b = out.batch();
+        b.rect(x, y, cw, ch);
+        out.fill(b, if over { [0.13, 0.18, 0.30, 0.97] } else { [0.05, 0.07, 0.14, 0.94] });
+        if i == 3 {
+            let line = format!("{}  {}", card.key, card.kind);
             let mut b = out.batch();
-            b.text(x + 52.0, y0 + 18.0, 11.0, rar, 1.0);
-            out.fill(b, [c[0], c[1], c[2], 0.95]);
-            let max_w = (cw - 64.0).max(20.0);
-            let kw = Batch::text_width(kind, 14.0);
-            let size = if kw > max_w && kw > 1.0 { (14.0 * max_w / kw).clamp(8.0, 14.0) } else { 14.0 };
-            let mut t = out.batch();
-            t.text(x + 52.0, y0 + 38.0, size, kind, 1.0);
-            out.fill(t, [0.95, 0.96, 0.98, 0.98]);
+            b.text(x + (cw - Batch::text_width(&line, 12.0)) * 0.5, y + 9.0, 12.0, &line, 1.0);
+            out.fill(b, [0.80, 0.86, 0.94, 0.95]);
+            continue;
         }
+        let c = rarity_rgb(card.rarity);
+        let mut bar = out.batch();
+        bar.rect(x, y, cw, 6.0);
+        out.fill(bar, [c[0], c[1], c[2], 0.95]);
+        // the key big, the rarity and the tile beside it, and what it does under them
+        let mut k = out.batch();
+        k.text(x + 14.0, y + 18.0, 24.0, &card.key, 1.4);
+        k.text(x + 52.0, y + 18.0, 11.0, &card.rarity_name, 1.0);
+        out.fill(k, [c[0], c[1], c[2], 0.98]);
+        let max_w = (cw - 64.0).max(20.0);
+        let kw = Batch::text_width(&card.kind, 14.0);
+        let size = if kw > max_w && kw > 1.0 { (14.0 * max_w / kw).clamp(8.0, 14.0) } else { 14.0 };
+        let mut t = out.batch();
+        t.text(x + 52.0, y + 38.0, size, &card.kind, 1.0);
+        for (n, line) in wrap_line(&card.text, 10.5, cw - 28.0).iter().take(3).enumerate() {
+            t.text(x + 14.0, y + 64.0 + n as f32 * 16.0, 10.5, line, 1.0);
+        }
+        out.fill(t, [0.95, 0.96, 0.98, 0.98]);
     }
 }
 

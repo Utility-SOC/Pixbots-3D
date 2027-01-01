@@ -329,6 +329,8 @@ pub struct GameView {
     pub orders: Option<u8>,
     /// Continuous waves: ticks until the next wave starts by itself (Some only while it is counting down; None when waves wait for Enter).
     pub auto_next: Option<u32>,
+    /// The next wave waits for a choice on the table (`World::set_pick_hold`): the countdown stands still.
+    pub pick_held: bool,
     /// The optional garage exit is on the table (after wave 5, 10, ...).
     pub exit_open: bool,
     /// A tournament match is being fought, and how the last one ended (`Some(true)`: the player won).

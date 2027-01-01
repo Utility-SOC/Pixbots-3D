@@ -526,7 +526,7 @@ impl App {
             if !snap.statuses.is_empty() {
                 topics.push("status");
             }
-            if self.draft.offer.is_some() {
+            if !self.draft.offers.is_empty() {
                 topics.push("draft");
             }
             if !snap.clouds.is_empty() {
@@ -1018,6 +1018,7 @@ impl App {
         }
         self.hud.toasts.retain(|t| t.2 < 4.5);
         self.ad_boards();
+        self.draft_frame(dt);
         self.feed_hud(dt);
         // A cutscene runs on its own clock; a click advances it, and it ends back in the garage.
         let click = std::mem::take(&mut self.story.cutscene_click);

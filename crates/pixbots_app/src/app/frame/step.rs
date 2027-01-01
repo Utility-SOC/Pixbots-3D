@@ -62,13 +62,11 @@ impl App {
         if let Some((phase, wave, auto)) = self.link.last_snap.as_ref().map(|sn| (sn.game.phase, sn.game.wave, sn.game.auto_next.is_some())) {
             if self.frank.phase != Some(phase) {
                 if phase == pixbots_sim::Phase::Cleared {
-                    // the draft: three tiles to choose from (an unpicked one waits for this breather instead of being replaced)
-                    if self.args.rules.draft && self.game_enabled && self.cup.run.is_none() && self.draft.offer.is_none() && wave > 0 {
-                        self.draft.offer = Some((wave, draft::offer(self.draft.salt, wave)));
+                    // the draft: three tiles to choose from (`draft_frame` holds the next wave until the player has answered)
+                    if self.args.rules.draft && self.game_enabled && self.cup.run.is_none() && self.draft.wave_cleared(wave) {
                         if let Some(tr) = self.telemetry.as_mut() {
                             tr.log_event(self.time.run_time, "draft_offer", &format!("\"wave\":{wave}"));
                         }
-                        self.world.set_wave_hold(true);
                     }
                     if let Some((data, state)) = self.story.book.as_mut() {
                         state.on_wave_cleared(data, wave);

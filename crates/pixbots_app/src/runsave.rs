@@ -139,6 +139,8 @@ pub struct RunSave {
     pub scrap: u32,
     pub story_wave: u32,
     pub story: Option<pixbots_build::story::StoryState>,
+    /// Draft offers not answered yet: the wave each came from and its three tiles (type, rarity).
+    pub offers: Vec<(u32, Vec<(String, u8)>)>,
     /// Seconds since 1970 when it was written (shown on the menus).
     pub saved_at: u64,
 }
@@ -163,11 +165,27 @@ impl RunSave {
         for t in &mut self.upgraded {
             t.2 = t.2.min(pixbots_sim::MAX_TILE_LEVEL);
         }
+        self.offers.retain(|o| o.0 > 0 && o.1.len() == 3 && o.1.iter().all(|t| pixbots_sim::loot::TILE_TYPES.contains(&t.0.as_str())));
+        self.offers.truncate(20);
+        for t in self.offers.iter_mut().flat_map(|o| o.1.iter_mut()) {
+            t.1 = t.1.min(4);
+        }
         self.parts.truncate(10_000);
         for p in &mut self.parts {
             (p.rarity, p.kit) = (p.rarity.min(4), p.kit.min(2));
         }
     }
+}
+
+/// A draft offer as it is saved.
+pub fn from_offer(o: &(u32, [pixbots_sim::LootTile; 3])) -> (u32, Vec<(String, u8)>) {
+    (o.0, o.1.iter().map(|t| (t.tile_type.clone(), t.rarity)).collect())
+}
+
+/// The saved draft offers, ready to go up again.
+pub fn to_offers(r: &RunSave) -> Vec<(u32, [pixbots_sim::LootTile; 3])> {
+    let three = |o: &(u32, Vec<(String, u8)>)| <[_; 3]>::try_from(o.1.iter().map(|t| pixbots_sim::LootTile::new(&t.0, t.1)).collect::<Vec<_>>()).ok();
+    r.offers.iter().filter_map(|o| Some((o.0, three(o)?))).collect()
 }
 
 /// The wave a run saved now picks up at: the next one after a clear (unless a tournament is due after it), else the one being fought.
@@ -368,6 +386,7 @@ mod tests {
             lives: 2,
             difficulty: 3,
             tiles: vec![("Amplifier".into(), 2, 3), ("Splitter".into(), 0, 1)],
+            offers: vec![from_offer(&(11, crate::draft::offer(5, 11)))],
             upgraded: vec![("Amplifier".into(), 2, 4, 1)],
             parts: vec![SavedPart { slot: 3, rarity: 4, seed: 77, prefix: "Prize".into(), kit: 2 }],
             scrap: 125,
@@ -379,6 +398,7 @@ mod tests {
         let file = saves(&dir).join(format!("{AUTO}.json"));
         let good = std::fs::read_to_string(&file).unwrap();
         let whole = serde_json::from_str(&good).unwrap();
+        assert_eq!(to_offers(&read(&dir).unwrap().0), vec![(11, crate::draft::offer(5, 11))], "an open draft offer comes back with the run");
         let (mut seed, mut read) = (41u64, 0);
         for n in 0..1500 {
             let cut = n % 10 == 0;
@@ -392,6 +412,7 @@ mod tests {
             assert!(!cut, "half a save is refused");
             read += 1;
             let _ = slot.label();
+            let _ = to_offers(&slot.save);
             let mut haul = to_haul(&slot.save);
             let total: u64 = haul.tiles.iter().map(|t| t.1 as u64).sum();
             assert_eq!(total, haul.tile_total() as u64, "the stash can be counted");
