@@ -565,7 +565,7 @@ pub fn board_text(run: &Run) -> crate::hud::TournamentBoard {
         Stage::Ante => "".to_string(),
         Stage::Board if run.player_out() => "YOU ARE OUT   ENTER: SEE THE RESULT".to_string(),
         Stage::Board if run.stake.is_empty() => "NO STAKE: NO CHAMPION KIT   ENTER: NEXT ROUND".to_string(),
-        Stage::Board => format!("{} TILES STAKED FOR THE CHAMPION KIT   ENTER: NEXT ROUND", run.stake.len()),
+        Stage::Board => format!("{} TILES STAKED: TOP {} WINS MORE   ENTER: NEXT ROUND", run.stake.len(), crate::stakes::PAID_PLACE),
         Stage::InMatch => "THE MATCH IS ON".to_string(),
         Stage::Results => "ENTER: TAKE YOUR PRIZE".to_string(),
     };

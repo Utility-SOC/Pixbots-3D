@@ -89,11 +89,6 @@ impl App {
                         }
                     }
                 }
-                if phase == pixbots_sim::Phase::GameOver {
-                    self.pay_for_the_loss(wave);
-                } else {
-                    self.hud.lost.clear();
-                }
                 self.frank.phase_tag = Some(match phase {
                     pixbots_sim::Phase::Ready => "first_garage",
                     pixbots_sim::Phase::Cleared if !auto => "garage_return",

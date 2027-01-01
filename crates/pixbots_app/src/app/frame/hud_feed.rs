@@ -176,7 +176,6 @@ impl App {
                 draft: draft_cards,
                 draft_hover,
                 draft_head,
-                lost: self.hud.lost.clone(),
                 controls_card,
             });
             let alpha = self.frank.note.as_ref().map(|n| (((FRANK_NOTE_SECONDS - n.1) / 1.5).clamp(0.0, 1.0), n.0.clone()));

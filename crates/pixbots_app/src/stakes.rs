@@ -1,68 +1,41 @@
-//! What a loss costs (the owner, 2026-12-31: "Loss can cost me tiles from my haul/inventory"): a few loose tiles, named on the screen. Only ever from the
-//! haul: never off the bot, never a maker's own tile, never the last of what a working bot cannot do without.
+//! The stake before a tournament: tiles from the haul, put up by choice, to win more (the owner, 2027-01-01: "that is for tournaments, and optional (If you
+//! ante you win more)"). A lost wave or run costs nothing. Never off the bot, never a maker's own tile, never the last of what a working bot cannot do without.
 
-use pixbots_sim::{Difficulty, Haul, LootTile};
+use pixbots_sim::{Haul, LootTile};
 
-/// Tiles a lost run costs, by difficulty (`Difficulty::ALL`): fewer on the easy one.
-pub const LOST_TILES: [u32; 6] = [1, 3, 3, 3, 3, 3];
-/// A loss this early costs nothing.
-pub const FREE_WAVES: u32 = 5;
 /// A bot needs one of each of these to work: the haul's last one stays.
 const NEEDED: [&str; 3] = ["Weapon Mount", "Missile Rack", "Microcore"];
 
-/// How many tiles a loss on `wave` takes.
-pub fn cost(d: Difficulty, wave: u32) -> u32 {
-    if wave <= FREE_WAVES {
-        return 0;
-    }
-    LOST_TILES[Difficulty::ALL.iter().position(|x| *x == d).unwrap_or(1)]
-}
-
-/// Whether a loss may take one of these from the haul. `own` is the tile the player's maker gives at the start of a run.
-pub fn may_lose(haul: &Haul, t: &LootTile, own: Option<&str>) -> bool {
+/// Whether one of these may be put up. `own` is the tile the player's maker gives at the start of a run.
+pub fn may_stake(haul: &Haul, t: &LootTile, own: Option<&str>) -> bool {
     let kind = t.tile_type.as_str();
     let makers = kind == "Heartwood Beacon" || (own == Some(kind) && t.rarity == pixbots_sim::loot::LEGENDARY);
     let count = || haul.tiles.iter().filter(|(x, _)| x.tile_type == kind).map(|(_, n)| *n).sum::<u32>();
     !makers && !pixbots_sim::loot::is_structural(kind) && !(NEEDED.contains(&kind) && count() <= 1)
 }
 
-/// Take `n` tiles out of the haul, each as likely as any other, and say which. The same run, wave and haul lose the same ones, so loading again changes nothing.
-pub fn take(haul: &mut Haul, n: u32, seed: u64, own: Option<&str>) -> Vec<LootTile> {
-    let mut lost = Vec::new();
-    let mut h = seed ^ 0xA5A5_1F2E_3D4C_5B6A;
-    for _ in 0..n {
-        let open: Vec<(LootTile, u32)> = haul.tiles.iter().filter(|(t, n)| *n > 0 && may_lose(haul, t, own)).cloned().collect();
-        let all: u64 = open.iter().map(|t| t.1 as u64).sum();
-        if all == 0 {
-            break;
-        }
-        h = (h ^ (h >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-        h = (h ^ (h >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-        h ^= h >> 31;
-        let mut at = h % all;
-        let Some(t) = open.iter().find(|t| {
-            let here = at < t.1 as u64;
-            at = at.saturating_sub(t.1 as u64);
-            here
-        }) else {
-            break;
-        };
-        if haul.take(&t.0) {
-            lost.push(t.0.clone());
-        }
-    }
-    lost
-}
-
 /// Tiles put up before a tournament to play for the champion kit (the owner, 2026-12-31: "I can even ante at the beginning of the tournament").
 pub const ANTE: usize = 3;
+/// The worst place that still pays the stake back, with the extra tiles.
+pub const PAID_PLACE: usize = 4;
+
+/// What a stake brings at the end besides the tournament's own prizes: for the first four places the tiles back and as many again, one rarity above the
+/// league's (Mythic at most); nothing below that, and the stake is gone.
+pub fn winnings(stake: &[LootTile], place: usize, league: u8, seed: u32) -> Vec<LootTile> {
+    if place > PAID_PLACE {
+        return Vec::new();
+    }
+    const POOL: [&str; 6] = ["Weapon Mount", "Amplifier", "Accumulator", "Shield Generator", "Splitter", "Reflector"];
+    let more = (0..stake.len()).map(|k| LootTile::new(POOL[(seed as usize % POOL.len() + k) % POOL.len()], (league + 1).min(4)));
+    stake.iter().cloned().chain(more).collect()
+}
 
 /// The tiles the haul would put up: of the league's rarity or better, the plainest and most plentiful first. None when it has not got enough.
 pub fn ante(haul: &Haul, league: u8, own: Option<&str>) -> Option<Vec<LootTile>> {
     let mut left = Haul { tiles: haul.tiles.clone(), ..Default::default() };
     let mut out = Vec::new();
     while out.len() < ANTE {
-        let good = left.tiles.iter().filter(|(t, n)| *n > 0 && t.rarity >= league.min(4) && may_lose(&left, t, own));
+        let good = left.tiles.iter().filter(|(t, n)| *n > 0 && t.rarity >= league.min(4) && may_stake(&left, t, own));
         let t = good.min_by_key(|(t, n)| (t.rarity, t.level, std::cmp::Reverse(*n), t.tile_type.clone()))?.0.clone();
         left.take(&t);
         out.push(t);
@@ -70,7 +43,7 @@ pub fn ante(haul: &Haul, league: u8, own: Option<&str>) -> Option<Vec<LootTile>>
     Some(out)
 }
 
-/// A tile as the loss screen names it.
+/// A tile as the screens name it.
 pub fn name(t: &LootTile) -> String {
     format!("{} {}", pixbots_sim::loot::RARITY_NAMES[t.rarity.min(4) as usize], t.tile_type).to_uppercase()
 }
@@ -85,6 +58,11 @@ pub fn list(tiles: &[LootTile]) -> String {
         }
     }
     seen.iter().map(|(t, n)| format!("{n} {t}")).collect::<Vec<_>>().join(", ")
+}
+
+/// What the card that puts the tiles up says.
+pub fn card_text(t: &[LootTile]) -> String {
+    format!("TOP {PAID_PLACE}: THEY COME BACK WITH {ANTE} BETTER ONES. 1ST: THE KIT TOO. ELSE THEY ARE GONE: {}", list(t))
 }
 
 #[cfg(test)]
@@ -102,19 +80,17 @@ mod tests {
     }
 
     #[test]
-    fn a_loss_costs_a_few_tiles_fewer_on_easy_and_none_in_the_first_waves() {
-        assert_eq!(Difficulty::ALL.map(|d| cost(d, FREE_WAVES)), [0; 6]);
-        assert_eq!(cost(Difficulty::Easy, 6), 1);
-        assert_eq!(cost(Difficulty::Medium, 6), 3);
-    }
-
-    #[test]
-    fn what_is_taken_leaves_the_haul_and_nothing_else_does() {
-        let (mut a, mut b) = (haul(), haul());
-        let lost = take(&mut a, 3, 77, Some("Cloak Generator"));
-        assert_eq!(lost.len(), 3);
-        assert_eq!(a.tile_total(), haul().tile_total() - 3);
-        assert_eq!(lost, take(&mut b, 3, 77, Some("Cloak Generator")), "a loaded run loses the same ones");
+    fn a_stake_wins_more_in_the_first_four_places_and_is_gone_below() {
+        let stake = vec![LootTile::new("Amplifier", 1); ANTE];
+        for place in 1..=PAID_PLACE {
+            let w = winnings(&stake, place, 1, 9);
+            assert_eq!(w[..ANTE], stake[..], "place {place}: the stake comes back");
+            assert_eq!(w.len(), 2 * ANTE);
+            assert!(w[ANTE..].iter().all(|t| t.rarity == 2), "the extra ones are one rarity better");
+        }
+        assert!(winnings(&stake, PAID_PLACE + 1, 1, 9).is_empty());
+        assert!(winnings(&[], 1, 1, 9).is_empty(), "nothing up, nothing more");
+        assert!(winnings(&stake, 1, 4, u32::MAX)[ANTE..].iter().all(|t| t.rarity == 4), "Mythic is the top");
     }
 
     #[test]
@@ -129,15 +105,11 @@ mod tests {
     }
 
     #[test]
-    fn a_makers_tile_and_the_last_gun_are_never_taken() {
-        for seed in 0..40 {
-            let mut h = haul();
-            let lost = take(&mut h, 99, seed, Some("Cloak Generator"));
-            assert_eq!(lost.len(), 8, "only the amplifiers and splitters can go: {lost:?}");
-            for kept in [("Weapon Mount", 2), ("Cloak Generator", 3), ("Heartwood Beacon", 3)] {
-                assert!(h.count(&LootTile::new(kept.0, kept.1)) > 0, "{kept:?}");
-            }
-        }
-        assert!(take(&mut Haul::default(), 3, 1, None).is_empty(), "an empty haul loses nothing");
+    fn a_makers_tile_and_the_last_gun_are_never_put_up() {
+        let h = haul();
+        let open: Vec<&str> = h.tiles.iter().filter(|(t, _)| may_stake(&h, t, Some("Cloak Generator"))).map(|(t, _)| t.tile_type.as_str()).collect();
+        assert_eq!(open.len(), 2, "{open:?}");
+        assert!(open.contains(&"Amplifier") && open.contains(&"Splitter"));
+        assert_eq!(ante(&Haul::default(), 0, None), None, "an empty haul has nothing to put up");
     }
 }

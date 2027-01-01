@@ -160,11 +160,13 @@ impl App {
             tournament::Stage::Ante => self.hud.toasts.push(("CHOOSE FIRST: PUT UP TILES, OR PLAY WITHOUT".to_string(), 1, 0.0)),
             tournament::Stage::Results => {
                 let (place, award) = run.stakes_award();
-                // the stake comes back to the champion and to nobody else
+                // a stake pays in the first four places, and is gone below them
                 let stake = std::mem::take(&mut run.stake);
-                if place == 1 && !stake.is_empty() {
-                    self.hud.toasts.push(("YOUR STAKE IS BACK IN THE HAUL".to_string(), 2, 0.0));
-                    for t in stake {
+                let won = stakes::winnings(&stake, place, run.info.rarity, self.run_seed as u32 ^ run.info.number);
+                if !won.is_empty() {
+                    println!("[tournament] the stake paid: {}", stakes::list(&won));
+                    self.hud.toasts.push((format!("YOUR STAKE PAID: {} BACK, AND {}", stake.len(), stakes::list(&won[stake.len()..])), 3, 0.0));
+                    for t in won {
                         self.world.haul_mut().give(t);
                     }
                 } else if !stake.is_empty() {
@@ -620,24 +622,6 @@ impl App {
         }
     }
 
-    /// The run is lost: a few loose tiles go with it (stakes.rs), named on the screen until the restart.
-    pub(crate) fn pay_for_the_loss(&mut self, wave: u32) {
-        self.hud.lost.clear();
-        if self.cup.run.is_some() || (!self.saves_runs() && self.args.shots.shot.is_none()) {
-            return; // a tournament has its own stake, and a daily table, a lesson or a test run has none (a run for pictures does: its data is thrown away)
-        }
-        let own = load_pick().and_then(|p| newgame::MAKERS.get(p.0)).map(|m| m.tile);
-        let n = stakes::cost(self.args.rules.difficulty, wave);
-        let lost = stakes::take(self.world.haul_mut(), n, self.run_seed ^ wave as u64, own);
-        if let (false, Some(tr)) = (lost.is_empty(), self.telemetry.as_mut()) {
-            tr.log_event(self.time.run_time, "loss_cost", &format!("\"wave\":{wave},\"tiles\":{}", lost.len()));
-        }
-        self.hud.lost = lost.iter().map(|t| (stakes::name(t), t.rarity)).collect();
-        for (t, _) in &self.hud.lost {
-            println!("[loss] wave {wave}: lost {t} from the haul");
-        }
-    }
-
     /// Whether the draft's cards are up: an offer waiting between waves, on the table or over the garage, with nothing else in front.
     pub(crate) fn draft_open(&self) -> bool {
         !self.draft.offers.is_empty()
@@ -679,15 +663,15 @@ impl App {
             let need = pixbots_sim::loot::RARITY_NAMES[league as usize].to_uppercase();
             let [a, b, ..] = self.draft_keys();
             let stake = match self.ante_tiles() {
-                Some(t) => format!("WIN IT ALL AND THEY COME BACK. IF NOT, THEY ARE GONE: {}", stakes::list(&t)),
+                Some(t) => stakes::card_text(&t),
                 None => format!("YOUR HAUL HAS NO {} SPARE TILES OF {need} OR BETTER", stakes::ANTE),
             };
             let cards = vec![
-                draft::Card { key: a, rarity: 4, rarity_name: "FOR THE CHAMPION KIT".into(), kind: format!("PUT UP {} TILES", stakes::ANTE), text: stake },
+                draft::Card { key: a, rarity: 4, rarity_name: "WIN MORE".into(), kind: format!("PUT UP {} TILES", stakes::ANTE), text: stake },
                 draft::Card {
                     key: b,
                     rarity: 0,
-                    rarity_name: "NO CHAMPION KIT".into(),
+                    rarity_name: "THE USUAL PRIZES".into(),
                     kind: "RISK NOTHING".into(),
                     text: "EVERY OTHER PRIZE IS STILL YOURS TO WIN, BUT NOT THE KIT".into(),
                 },

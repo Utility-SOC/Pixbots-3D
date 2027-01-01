@@ -190,8 +190,6 @@ pub struct LootHud {
     pub draft_hover: Option<usize>,
     /// What the cards ask.
     pub draft_head: String,
-    /// What a lost run cost from the haul (name, rarity).
-    pub lost: Vec<(String, u8)>,
     /// The Training lesson in play (training.rs).
     pub lesson: Option<LessonHud>,
     /// Live-bound drive controls card shown in wave 1 until used or toggled.
@@ -554,7 +552,6 @@ pub fn paint(w: f32, h: f32, f: &HudFrame) -> Canvas {
         fight::hits_and_numbers,
         fight::boss_bar,
         fight::death_report,
-        fight::loss_cost,
         fight::wave_tally,
         fight::powers,
         fight::fire_groups,

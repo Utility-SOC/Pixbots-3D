@@ -381,3 +381,17 @@ impl Canvas {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pixbots_sim::LootTile;
+
+    #[test]
+    fn the_longest_stake_fits_its_card() {
+        let worst = ["Shield Generator", "Elemental Infuser", "Cloak Generator"].map(|k| LootTile::new(k, 3));
+        let [_, _, cw, ch] = crate::draft::card_rects(1280.0, 720.0, 2)[0];
+        let lines = wrap_line(&crate::stakes::card_text(&worst), 10.5, cw - 28.0).len();
+        assert!(lines <= ((ch - 66.0) / 16.0) as usize, "{lines} lines");
+    }
+}

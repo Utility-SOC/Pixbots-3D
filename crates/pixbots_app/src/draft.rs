@@ -175,7 +175,7 @@ pub fn card_rects(w: f32, h: f32, n: usize) -> Vec<[f32; 4]> {
     let cw = 250.0f32.min((w - 40.0 - gap * 2.0) / 3.0);
     let across = n.clamp(1, 3) as f32;
     // (the two cards before a tournament name up to three tiles: they are taller)
-    let (ch, x0, y0) = (if n == 2 { 166.0 } else { 118.0 }, (w - (cw * across + gap * (across - 1.0))) * 0.5, h * 0.46);
+    let (ch, x0, y0) = (if n == 2 { 198.0 } else { 118.0 }, (w - (cw * across + gap * (across - 1.0))) * 0.5, h * 0.46);
     let place = |i: usize| if i < 3 { [x0 + i as f32 * (cw + gap), y0, cw, ch] } else { [(w - cw) * 0.5, y0 + ch + 12.0, cw, 30.0] };
     (0..n.min(4)).map(place).collect()
 }
