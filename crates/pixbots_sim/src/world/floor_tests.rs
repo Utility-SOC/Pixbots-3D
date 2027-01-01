@@ -183,7 +183,7 @@ fn wary_bot_routes_around_hazard_while_unwary_walks_through() {
     w.set_ai_smart(true);
     w.set_terrain(vec![crate::terrain::Piece {
         centre: [0.0, 0.0, 0.0],
-        half: [24.0, 2.0, 24.0],
+        half: [24.0, 1.0, 24.0], // flat: what stands up stops everyone
         class: crate::terrain::Class::Hazard,
         art: 0,
         hp: 0.0,

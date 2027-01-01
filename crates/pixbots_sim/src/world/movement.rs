@@ -2,6 +2,9 @@
 
 use super::*;
 
+/// A bot standing still or only settling crushes nothing (metres a second, scaled with the bot).
+const CRUSH_MIN_SPEED: f32 = 1.0;
+
 /// The safety net for a pinned player.
 #[derive(Default)]
 pub(super) struct Unstick {
@@ -382,7 +385,23 @@ impl World {
         self.mechs[j].pos[2] = p[1];
     }
 
+    /// Destructible pieces do not stop a bot: the one it walks into is crushed to rubble, whole (the owner, 2026-12-31: what stands above the ground
+    /// "should stop me or be crushed"). Everything else that stands stops it. Swarm bots are too small to crush anything.
+    fn crush_ahead(&mut self, i: usize) {
+        let m = self.mechs[i];
+        if !self.table.active || m.dead || m.kind == SWARM_KIND || m.vel[0].dhypot(m.vel[1]) < CRUSH_MIN_SPEED * m.s() || (i == 0 && self.tiles.phase) {
+            return;
+        }
+        let next = [m.pos[0] + m.vel[0] * DT, m.pos[1], m.pos[2] + m.vel[1] * DT];
+        if let Some(at) = self.table.terrain.crush_at(next, m.radius()) {
+            self.events.impacts.push([at[0], (at[1] * 0.5).min(6.0), at[2]]);
+            self.events.impacts.push([next[0], 3.0 * m.s(), next[2]]);
+            self.rebuild_terrain_boxes();
+        }
+    }
+
     pub(super) fn step_mech(&mut self, i: usize, c: PlayerCommand) {
+        self.crush_ahead(i);
         // A destroyed bot ignores all input: it coasts to a stop and stays as a wreck.
         let c = if self.mechs[i].dead { PlayerCommand { player: c.player, seq: c.seq, ..Default::default() } } else { c };
         let mut mob = self.mobility[i];

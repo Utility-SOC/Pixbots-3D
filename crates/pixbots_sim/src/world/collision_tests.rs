@@ -232,3 +232,37 @@ fn a_world_with_the_games_systems_on_runs_and_replays_exactly() {
     }
     assert_ne!(plain.state_hash(), run(), "the game's systems are on");
 }
+
+#[test]
+fn on_every_table_enemies_from_all_sides_get_round_what_stands_and_reach_you() {
+    use crate::recipes::{build, Family};
+    let spec = BodySpec { cubes: vec![crate::body::CubeSpec { cell: [0, 0, 0], group: GROUP_TORSO, hp: 1e6, core: true, head: false }], rig: None, arms: None };
+    let mut late = Vec::new();
+    for f in Family::ALL.into_iter().filter(|f| *f != Family::Mat) {
+        for seed in 1..=3 {
+            let mut w = World::new(seed, 1);
+            w.set_ai_smart(true);
+            w.set_bot_scale(crate::STANDARD_BOT_SCALE);
+            w.set_terrain(build(f, &w.table.layout.clone(), seed, 0));
+            let mut bots = Vec::new();
+            for k in 0..6 {
+                let a = k as f32 * std::f32::consts::TAU / 6.0 + 0.3;
+                let p = w.table.nav.nearest_open(a.dsin() * 330.0, a.dcos() * 200.0, 60).unwrap();
+                bots.push((w.add_bot(1, [p[0], 0.0, p[1]], 0.0, &spec, vec![], Mobility::default(), Some(AiParams::default()), 1), f32::MAX));
+            }
+            for s in 1..=60 * 60 {
+                w.tick(&[PlayerCommand { player: 0, seq: s, ..Default::default() }]);
+                for (e, near) in &mut bots {
+                    let (me, you) = (w.mechs()[*e].pos, w.mechs()[0].pos);
+                    *near = near.min((me[0] - you[0]).dhypot(me[2] - you[2]));
+                }
+            }
+            late.extend(
+                bots.iter()
+                    .filter(|b| b.1 > 140.0) /* (they stop at their fighting range, about 130 m) */
+                    .map(|b| format!("{f:?} {seed}: bot {} got only to {:.0} m", b.0, b.1)),
+            );
+        }
+    }
+    assert!(late.is_empty(), "{late:#?}");
+}

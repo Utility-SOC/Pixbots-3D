@@ -78,6 +78,11 @@ impl Budget {
 }
 /// Seconds between spawns from one spawner.
 pub const SPAWN_PERIOD: f32 = 7.0;
+/// A Rough or Hazard piece with a box taller than this stands up off the table, and nothing that stands is walked through (the owner, 2026-12-31).
+/// The boxes of the flat ones are nominal, up to 2 m; what is drawn of them stays lower than a step (a test in the app's `terrain_art`).
+pub const LIES_FLAT: f32 = 2.5;
+/// How near the edge of a standing hazard (a burning wreck) its heat is felt: nobody can stand in it.
+const HEAT_REACH: f32 = 4.0;
 const HAZARD_SLOW: f32 = 0.75;
 const RUBBLE_SLOW: f32 = 0.7;
 
@@ -160,6 +165,11 @@ impl Piece {
         Piece { hp, ..Piece::base(Class::Destructible, art, centre, half) }
     }
 
+    /// Whether it stops a bot: the solid classes, and any rough ground or hazard that stands up off the table.
+    pub fn stands(&self) -> bool {
+        self.class.solid() || self.half[1] * 2.0 > LIES_FLAT
+    }
+
     fn as_box(&self) -> Pillar {
         Pillar { center: self.centre, half: self.half }
     }
@@ -204,7 +214,7 @@ impl Terrain {
     }
 
     pub fn solid_boxes(&self) -> Vec<Pillar> {
-        self.pieces.iter().filter(|p| p.class.solid()).map(Piece::as_box).collect()
+        self.pieces.iter().filter(|p| p.stands()).map(Piece::as_box).collect()
     }
 
     /// The boxes whose tops bots can stand on (`recipes::walkable`: the arena's buildings and steps).
@@ -246,7 +256,8 @@ impl Terrain {
     }
 
     pub fn hazard_dps_at(&self, x: f32, z: f32) -> f32 {
-        self.pieces.iter().filter(|p| p.class == Class::Hazard && p.covers(x, z, 0.0)).map(|p| p.param).sum()
+        let reach = |p: &Piece| if p.stands() { HEAT_REACH } else { 0.0 };
+        self.pieces.iter().filter(|p| p.class == Class::Hazard && p.covers(x, z, reach(p))).map(|p| p.param).sum()
     }
 
     /// A direct hit at `pos` for `dmg`: the nearest damageable piece within 2 m of the point loses hit points. Returns whether the set changed.
@@ -300,6 +311,15 @@ impl Terrain {
         };
         self.generation += 1;
         true
+    }
+
+    /// A bot with its feet at `pos` and this radius walks into a destructible piece: it is crushed to rubble whole. Returns where it stood (the middle of it).
+    pub fn crush_at(&mut self, pos: [f32; 3], radius: f32) -> Option<[f32; 3]> {
+        let hit = |p: &Piece| p.class == Class::Destructible && pos[1] < p.centre[1] + p.half[1] && p.covers(pos[0], pos[2], radius);
+        let i = self.pieces.iter().position(hit)?;
+        let at = self.pieces[i].centre;
+        self.damage(i, f32::INFINITY);
+        Some(at)
     }
 
     /// Advance spawner timers by `dt`; returns where to release a swarm bot (beside the piece). `alive` is the current swarm count.
@@ -377,7 +397,7 @@ impl NavGrid {
         for gz in 0..h {
             for gx in 0..w {
                 let (x, z) = (lo[0] + (gx as f32 + 0.5) * cell, lo[1] + (gz as f32 + 0.5) * cell);
-                let blocked = !layout.contains(x, z) || terrain.pieces.iter().any(|p| p.class.solid() && p.covers(x, z, Self::CLEARANCE));
+                let blocked = !layout.contains(x, z) || terrain.pieces.iter().any(|p| p.stands() && p.covers(x, z, Self::CLEARANCE));
                 solid[(gz * w + gx) as usize] = blocked as u8;
             }
         }

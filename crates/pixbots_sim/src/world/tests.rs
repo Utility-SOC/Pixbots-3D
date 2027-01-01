@@ -476,6 +476,48 @@ fn with_continuous_waves_a_cleared_wave_starts_the_next_by_itself_after_five_sec
 }
 
 #[test]
+fn walking_into_things_crushes_what_breaks_and_stops_at_everything_else_from_every_side() {
+    use crate::recipes::{art_info, piece, ART};
+    for scale in [0.43f32, 0.65, 1.0] {
+        for a in ART {
+            let p = piece(a.id, 0.0, -100.0);
+            for side in 0..8 {
+                let mut w = World::new(1, 5);
+                w.set_bot_scale(scale);
+                w.set_terrain(vec![p]);
+                let ang = side as f32 * std::f32::consts::TAU / 8.0;
+                let far = p.half[0].max(p.half[2]) * 1.5 + 12.0;
+                let m = &mut w.mechs[0];
+                m.scale = scale;
+                m.pos = [ang.dsin() * far, 0.0, -100.0 + ang.dcos() * far];
+                m.leg_yaw = -ang; // heading for the middle of it
+                m.vel = [0.0, 0.0];
+                let name = art_info(a.id).unwrap().name;
+                let mut deepest = f32::MAX;
+                for _ in 0..600 {
+                    w.mechs[0].leg_yaw = -ang;
+                    w.step_mech(0, PlayerCommand { player: 0, throttle: 127, ..Default::default() });
+                    let m = w.mechs[0];
+                    let stands = w.table.terrain.pieces[0].stands();
+                    if stands && m.pos[1] < p.half[1] * 2.0 - 0.01 {
+                        deepest = deepest.min(p.distance_xz(m.pos[0], m.pos[2]));
+                    }
+                }
+                let after = w.table.terrain.pieces[0];
+                if a.class == TerrainClass::Destructible {
+                    assert_eq!(after.class, TerrainClass::Rough, "{name} side {side} at {scale}: crushed");
+                } else {
+                    assert_eq!(after.class, a.class, "{name} side {side} at {scale}: only what is destructible is crushed");
+                    if p.stands() {
+                        assert!(deepest > w.mechs[0].radius() * 0.5, "{name} side {side} at {scale}: got in to {deepest}");
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn an_open_choice_holds_the_next_wave_without_being_the_garage_and_then_the_whole_breather_runs() {
     let mut w = game_world();
     w.set_continuous(true);

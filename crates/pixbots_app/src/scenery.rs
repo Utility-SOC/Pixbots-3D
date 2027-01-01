@@ -559,8 +559,11 @@ fn farm_prop(m: &mut Mesh, h: f32, ix: i32, iz: i32, idx: usize) {
     let _ = idx;
 }
 
-/// Dice, tokens and pencils lying about the table: scale cues that make the miniatures read as miniatures. Not obstacles (the sim ignores
-/// them), so they sit between the pillars, away from the spawn point.
+/// The tallest thing that only lies there (a bot of the game's size steps 1.5 m up).
+const CUE_HEIGHT: f32 = 1.3;
+
+/// Counters, tokens and pencils lying about the table: scale cues that make the miniatures read as miniatures. The sim does not know them, so they all
+/// lie flat, lower than a bot's step (`CUE_HEIGHT`): nothing that stands up is walked through (the owner, 2026-12-31; there were dice 9 m high).
 fn scale_cues(m: &mut Mesh, theme: Theme, layout: &MapLayout) {
     let b = bounds(layout);
     let dice = [[0.85, 0.12, 0.12], [0.14, 0.30, 0.85], [0.95, 0.95, 0.90], [0.12, 0.60, 0.30], [0.55, 0.20, 0.75]];
@@ -579,19 +582,19 @@ fn scale_cues(m: &mut Mesh, theme: Theme, layout: &MapLayout) {
         let yaw = hash(k, 3, 77) * 6.28;
         match k % 3 {
             0 => {
+                // a square cardboard counter with a pip
                 let c = dice[(k as usize / 3) % dice.len()];
-                m.cuboid_yaw([x, 4.4, z], [8.8, 8.8, 8.8], yaw, c);
-                m.cuboid_yaw([x, 8.85, z], [2.0, 0.2, 2.0], yaw, [0.05, 0.05, 0.05]);
-                // a pip on top
+                m.cuboid_yaw([x, 0.4, z], [8.8, 0.8, 8.8], yaw, c);
+                m.cuboid_yaw([x, 0.85, z], [2.0, 0.1, 2.0], yaw, [0.05, 0.05, 0.05]);
             }
             1 => {
+                // two thin tokens, one on the other
                 let c = if theme == Theme::Scifi { [0.95, 0.75, 0.15] } else { dice[(k as usize / 3 + 2) % dice.len()] };
-                for s in 0..(2 + k % 3) {
-                    m.cuboid_yaw([x, 0.8 + s as f32 * 1.6, z], [6.0, 1.6, 6.0], yaw + s as f32 * 0.3, scale(c, 0.9 + 0.05 * s as f32));
-                    // token stack
+                for s in 0..2 {
+                    m.cuboid_yaw([x, 0.3 + s as f32 * 0.6, z], [6.0, 0.6, 6.0], yaw + s as f32 * 0.3, scale(c, 0.9 + 0.1 * s as f32));
                 }
             }
-            _ => m.cuboid_yaw([x, 1.6, z], [3.2, 3.2, 60.0], yaw, [0.95, 0.78, 0.15]), // a pencil
+            _ => m.cuboid_yaw([x, CUE_HEIGHT * 0.5, z], [1.6, CUE_HEIGHT, 60.0], yaw, [0.95, 0.78, 0.15]), // a pencil
         }
     }
 }
@@ -1727,6 +1730,23 @@ pub fn build_workbench() -> Mesh {
 mod tests {
     use super::*;
     use pixbots_sim::MapLayout;
+
+    #[test]
+    fn what_stands_on_a_table_in_any_theme_is_where_its_pillar_stops_you() {
+        let step = pixbots_sim::world::STEP_UP * pixbots_sim::STANDARD_BOT_SCALE;
+        let layout = MapLayout::single();
+        let pillars = layout.pillars();
+        assert!(CUE_HEIGHT < step);
+        for t in Theme::ALL {
+            let m = build_dressing(t, &layout, &pillars);
+            // (how far a corner between a step and a bot's height lies outside every pillar's box)
+            let out = |p: [f32; 3]| {
+                pillars.iter().map(|b| (0..3).step_by(2).map(|a| (p[a] - b.center[a]).abs() - b.half[a]).fold(f32::MIN, f32::max)).fold(f32::MAX, f32::min)
+            };
+            let worst = m.v.iter().filter(|v| v.pos[1] > step && v.pos[1] < 9.0).map(|v| out(v.pos)).fold(0.0, f32::max);
+            assert!(worst <= 2.5, "{t:?}: something a bot walks through stands {worst:.1} m outside its pillar");
+        }
+    }
 
     #[test]
     fn themes_and_rooms_parse_and_have_distinct_ids() {

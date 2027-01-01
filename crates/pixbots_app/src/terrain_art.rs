@@ -169,7 +169,7 @@ fn model(m: &mut Mesh, p: &Piece) {
                     m,
                     [x + fx * hx * 1.7, z + fz * hz * 1.7],
                     0.3,
-                    [2.0 + hash(p, k + 40) * 3.0, 1.4 + hash(p, k + 50) * 2.0, 2.0 + hash(p, k + 60) * 3.0],
+                    [2.0 + hash(p, k + 40) * 3.0, 0.5 + hash(p, k + 50) * 0.7, 2.0 + hash(p, k + 60) * 3.0], // (low enough to step over)
                     mul(stone, 0.7 + hash(p, k) * 0.4),
                 );
             }
@@ -206,9 +206,9 @@ fn model(m: &mut Mesh, p: &Piece) {
             for k in 0..8 {
                 let (fx, fz) = (hash(p, k) - 0.5, hash(p, k + 30) - 0.5);
                 let big = if p.art == art::GRAVES {
-                    [1.6, 3.0 + hash(p, k + 9) * 2.0, 0.8]
+                    [1.0, 0.7 + hash(p, k + 9) * 0.4, 0.4] // small stones, stepped over
                 } else {
-                    [2.0 + hash(p, k + 9) * 3.0, 1.0 + hash(p, k + 5) * 1.5, 2.0 + hash(p, k + 7) * 3.0]
+                    [2.0 + hash(p, k + 9) * 3.0, 0.5 + hash(p, k + 5) * 0.6, 2.0 + hash(p, k + 7) * 3.0]
                 };
                 bx(m, [x + fx * hx * 1.7, z + fz * hz * 1.7], 0.4, big, mul(col, 0.8 + hash(p, k + 3) * 0.5));
             }
@@ -222,9 +222,10 @@ fn model(m: &mut Mesh, p: &Piece) {
                 _ => ([0.26, 0.18, 0.12], [0.50, 0.15, 0.12]),
             };
             bx(m, c, 0.0, [hx * 2.0, 0.5, hz * 2.0], col);
-            for k in 0..6 {
+            for k in 0..if p.art == art::THORNS { 18 } else { 6 } {
                 let (fx, fz) = (hash(p, k) - 0.5, hash(p, k + 30) - 0.5);
-                let s = if p.art == art::THORNS { [0.8, 3.0 + hash(p, k + 3) * 3.0, 0.8] } else { [hx * 0.4, 0.2, hz * 0.3] };
+                // (thorns are many and low: a bot steps over them, and pays for it)
+                let s = if p.art == art::THORNS { [0.5, 0.6 + hash(p, k + 3) * 0.5, 0.5] } else { [hx * 0.4, 0.2, hz * 0.3] };
                 bx(m, [x + fx * hx * 1.5, z + fz * hz * 1.5], 0.4, s, glow);
             }
             if p.art == art::GEYSER {
@@ -451,7 +452,7 @@ fn model(m: &mut Mesh, p: &Piece) {
             bx(m, [x + hx * 0.5, z - hz * 0.3], h * 0.45, [hx * 0.5, h * 0.2, hz * 0.8], [0.44, 0.41, 0.38]); // a broken edge
             for k in 0..4 {
                 bx(m, [x + (hash(p, k) - 0.5) * hx * 1.4, z + (hash(p, k + 9) - 0.5) * hz], h * 0.9, [0.5, 4.0 + hash(p, k + 3) * 4.0, 0.5], [0.45, 0.28, 0.2]); // rebar
-                bx(m, [x + (hash(p, k + 5) - 0.5) * hx * 2.0, z + hz + 3.0], 0.0, [3.0 + hash(p, k + 2) * 3.0, 2.0, 3.0], [0.40, 0.38, 0.36]);
+                bx(m, [x + (hash(p, k + 5) - 0.5) * hx * 2.0, z + hz + 3.0], 0.0, [3.0 + hash(p, k + 2) * 3.0, 1.2, 3.0], [0.40, 0.38, 0.36]);
             }
             for r in 0..3 {
                 bx(m, [x - hx * 0.3, z + hz + 0.15], 5.0 + r as f32 * 7.0, [hx * 0.9, 2.5, 0.3], [0.10, 0.11, 0.14]);
@@ -651,7 +652,7 @@ fn model(m: &mut Mesh, p: &Piece) {
             bx(m, c, 0.0, [hx * 2.0, 0.4, hz * 2.0], [0.30, 0.26, 0.20]);
             for k in 0..10 {
                 let a = k as f32 * std::f32::consts::TAU / 10.0;
-                bx(m, [x + a.cos() * hx * 0.85, z + a.sin() * hz * 0.85], 0.3, [4.0, 1.6 + hash(p, k) * 1.5, 4.0], [0.38, 0.32, 0.24]);
+                bx(m, [x + a.cos() * hx * 0.85, z + a.sin() * hz * 0.85], 0.2, [4.0, 0.6 + hash(p, k) * 0.6, 4.0], [0.38, 0.32, 0.24]);
             }
             bx(m, c, 0.4, [hx * 0.9, 0.2, hz * 0.9], [0.10, 0.09, 0.08]);
         }
@@ -749,6 +750,48 @@ mod tests {
             }
             assert!(m.v.len() < 3_600, "{} is {} vertices: keep models cheap", a.name, m.v.len());
         }
+    }
+
+    #[test]
+    fn whatever_can_be_walked_over_is_drawn_lower_than_a_step_and_whatever_stands_stops_you() {
+        let step = pixbots_sim::world::STEP_UP * pixbots_sim::STANDARD_BOT_SCALE;
+        let (mut flat, mut tall) = (0, Vec::new());
+        for a in ART {
+            for at in [[300.0, 120.0], [-210.0, 44.0], [95.0, -333.0]] {
+                let mut all = vec![piece(a.id, at[0], at[1])];
+                if a.class == Class::Destructible {
+                    all.push(Piece { art: ART_RUBBLE, class: Class::Rough, half: [a.half[0], 1.0, a.half[2]], ..all[0] });
+                    // what is left of it
+                }
+                for p in all.iter().filter(|p| !p.stands() && p.art != art::GEYSER) {
+                    flat += 1;
+                    let top = build(&[*p]).v.iter().map(|v| v.pos[1]).fold(0.0, f32::max);
+                    if top > step {
+                        tall.push(format!("{} ({top:.1} m)", a.name));
+                    }
+                }
+            }
+        }
+        assert!(tall.is_empty(), "walked through, but drawn higher than a step ({step:.1} m): {tall:?}");
+        assert!(flat > 30, "{flat}"); // (a geyser's jet is water: it is walked through, and it hurts)
+    }
+
+    #[test]
+    fn no_model_sticks_out_of_the_box_that_stops_you_at_a_bots_height() {
+        let step = pixbots_sim::world::STEP_UP * pixbots_sim::STANDARD_BOT_SCALE;
+        let mut wide = Vec::new();
+        for a in ART.iter().filter(|a| a.class != Class::Water) {
+            let p = piece(a.id, 300.0, 120.0);
+            if !p.stands() {
+                continue;
+            }
+            let out = |v: [f32; 3]| ((v[0] - p.centre[0]).abs() - p.half[0]).max((v[2] - p.centre[2]).abs() - p.half[2]);
+            let worst = build(&[p]).v.iter().filter(|v| v.pos[1] > step && v.pos[1] < 9.0).map(|v| out(v.pos)).fold(0.0, f32::max);
+            if worst > 2.5 {
+                wide.push(format!("{} ({worst:.1} m)", a.name));
+            }
+        }
+        assert!(wide.is_empty(), "drawn outside the box that stops a bot: {wide:?}");
     }
 
     #[test]

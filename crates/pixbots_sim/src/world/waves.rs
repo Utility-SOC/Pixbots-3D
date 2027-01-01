@@ -634,7 +634,7 @@ impl World {
     /// player could not get out). The nav grid already counts both as closed.
     pub(super) fn marker_on_ground(&self, m: [f32; 2]) -> [f32; 2] {
         let closed = self.table.terrain.water_at(m[0], m[1])
-            || self.table.terrain.pieces.iter().any(|p| p.class.solid() && p.covers(m[0], m[1], crate::extraction::MARKER_RADIUS * 0.5));
+            || self.table.terrain.pieces.iter().any(|p| p.stands() && p.covers(m[0], m[1], crate::extraction::MARKER_RADIUS * 0.5));
         if !closed {
             return m;
         }

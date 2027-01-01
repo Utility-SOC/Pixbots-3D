@@ -325,7 +325,7 @@ pub const ART: &[Art] = &[
     a!(art::BUNKER, "bunker", Class::Blocker, [16.0, 8.0, 12.0], 0.0),
     a!(art::RADAR_DOME, "radar dome", Class::Blocker, [10.0, 20.0, 10.0], 0.0),
     a!(art::HANGAR, "hangar", Class::Blocker, [32.0, 14.0, 22.0], 0.0),
-    a!(art::EARTHWORK, "ringed earthwork", Class::Rough, [40.0, 3.0, 40.0], 0.8),
+    a!(art::EARTHWORK, "ringed earthwork", Class::Rough, [40.0, 0.7, 40.0], 0.8),
     a!(art::MESA, "mesa", Class::Blocker, [44.0, 42.0, 32.0], 0.0),
     a!(art::HOODOO, "hoodoo", Class::Blocker, [6.0, 32.0, 6.0], 0.0),
     a!(art::ROCK_ARCH, "rock arch", Class::Blocker, [22.0, 26.0, 6.0], 0.0),
@@ -749,11 +749,11 @@ fn fits(pieces: &[Piece], layout: &MapLayout, p: &Piece, gap: f32) -> bool {
     if !corners.iter().all(|(dx, dz)| layout.rects.iter().any(|r| r.contains(x + dx, z + dz, 12.0))) {
         return false;
     }
-    if (x.abs() - p.half[0]).max(0.0).dhypot((z.abs() - p.half[2]).max(0.0)) < SPAWN_CLEAR && p.class != Class::Rough && p.class != Class::Hazard {
+    if (x.abs() - p.half[0]).max(0.0).dhypot((z.abs() - p.half[2]).max(0.0)) < SPAWN_CLEAR && p.stands() {
         return false;
     }
     !pieces.iter().any(|o| {
-        let both_flat = matches!(o.class, Class::Rough | Class::Hazard) && matches!(p.class, Class::Rough | Class::Hazard);
+        let both_flat = !o.stands() && !p.stands();
         // the sea is laid in tiles that touch; the shore keeps a small strip of beach between the water and anything else
         let g = if o.class == Class::Water && p.class == Class::Water {
             -0.01
@@ -912,7 +912,7 @@ pub fn build_with(family: Family, layout: &MapLayout, seed: u64, nests: usize, b
         if nav.reachable_from(spawn) as f32 >= nav.open_cells() as f32 * 0.95 {
             break;
         }
-        match pieces.iter().rposition(|p| p.class.solid()) {
+        match pieces.iter().rposition(|p| p.stands()) {
             Some(i) => {
                 pieces.remove(i);
             }
@@ -1040,7 +1040,7 @@ mod tests {
                     // (the arena's maze is many wall segments: it is a built map, not a scatter, and has no piece budget)
                     assert!(f == Family::Arena || pieces.len() <= (PIECES_PER_TABLE + 8) * layout.rects.len(), "{f:?}: {} pieces", pieces.len());
                     for p in &pieces {
-                        if p.class.solid() {
+                        if p.stands() {
                             let d = (p.centre[0].abs() - p.half[0]).max(0.0).dhypot((p.centre[2].abs() - p.half[2]).max(0.0));
                             assert!(d >= SPAWN_CLEAR - 0.01, "{f:?} seed {seed}: a solid {} sits {d:.0} m from the spawn", art_info(p.art).unwrap().name);
                         }
