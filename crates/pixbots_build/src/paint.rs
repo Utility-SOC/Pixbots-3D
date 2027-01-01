@@ -27,33 +27,33 @@ macro_rules! pot {
 /// The paint rack, cheapest and plainest first. Names are ours (no trade names).
 pub const POTS: [Pot; 28] = [
     pot!("primer", "PRIMER GREY", 143, 153, 171, 0),
-    pot!("bone", "BONE WHITE", 226, 218, 196, 40),
-    pot!("ink", "INK BLACK", 34, 35, 42, 40),
-    pot!("cherry", "CHERRY RED", 190, 38, 44, 40),
-    pot!("blaze", "BLAZE ORANGE", 232, 112, 28, 40),
-    pot!("sun", "SUNFLOWER", 238, 196, 40, 40),
-    pot!("moss", "MOSS GREEN", 92, 128, 54, 40),
-    pot!("pond", "POND GREEN", 40, 112, 90, 40),
-    pot!("sky", "SKY BLUE", 96, 170, 226, 40),
-    pot!("navy", "NAVY", 34, 52, 118, 40),
-    pot!("grape", "GRAPE", 112, 62, 160, 40),
-    pot!("rose", "ROSE PINK", 232, 120, 164, 40),
-    pot!("olive", "OLIVE DRAB", 104, 108, 62, 70),
-    pot!("sand", "DESERT SAND", 196, 170, 118, 70),
-    pot!("slate", "SLATE", 84, 96, 110, 70),
-    pot!("rust", "RUST", 148, 72, 40, 70),
-    pot!("teal", "DEEP TEAL", 22, 96, 108, 70),
-    pot!("plum", "PLUM", 98, 38, 84, 70),
-    pot!("lime", "ACID LIME", 170, 220, 40, 90),
-    pot!("magenta", "HOT MAGENTA", 214, 30, 132, 90),
-    pot!("gunmetal", "GUNMETAL", 70, 76, 86, 160),
-    pot!("silver", "BRIGHT SILVER", 205, 210, 220, 160),
-    pot!("brass", "BRASS", 190, 154, 70, 180),
-    pot!("copper", "COPPER", 196, 112, 72, 180),
-    pot!("gold", "GOLD", 232, 186, 48, 300),
-    pot!("pearl", "PEARL", 238, 236, 244, 300),
-    pot!("midnight", "MIDNIGHT", 18, 22, 52, 300),
-    pot!("blood", "DEEP CRIMSON", 112, 14, 28, 300),
+    pot!("bone", "BONE WHITE", 226, 218, 196, 10),
+    pot!("ink", "INK BLACK", 34, 35, 42, 10),
+    pot!("cherry", "CHERRY RED", 190, 38, 44, 10),
+    pot!("blaze", "BLAZE ORANGE", 232, 112, 28, 10),
+    pot!("sun", "SUNFLOWER", 238, 196, 40, 10),
+    pot!("moss", "MOSS GREEN", 92, 128, 54, 10),
+    pot!("pond", "POND GREEN", 40, 112, 90, 10),
+    pot!("sky", "SKY BLUE", 96, 170, 226, 10),
+    pot!("navy", "NAVY", 34, 52, 118, 10),
+    pot!("grape", "GRAPE", 112, 62, 160, 10),
+    pot!("rose", "ROSE PINK", 232, 120, 164, 10),
+    pot!("olive", "OLIVE DRAB", 104, 108, 62, 20),
+    pot!("sand", "DESERT SAND", 196, 170, 118, 20),
+    pot!("slate", "SLATE", 84, 96, 110, 20),
+    pot!("rust", "RUST", 148, 72, 40, 20),
+    pot!("teal", "DEEP TEAL", 22, 96, 108, 20),
+    pot!("plum", "PLUM", 98, 38, 84, 20),
+    pot!("lime", "ACID LIME", 170, 220, 40, 25),
+    pot!("magenta", "HOT MAGENTA", 214, 30, 132, 25),
+    pot!("gunmetal", "GUNMETAL", 70, 76, 86, 40),
+    pot!("silver", "BRIGHT SILVER", 205, 210, 220, 40),
+    pot!("brass", "BRASS", 190, 154, 70, 45),
+    pot!("copper", "COPPER", 196, 112, 72, 45),
+    pot!("gold", "GOLD", 232, 186, 48, 75),
+    pot!("pearl", "PEARL", 238, 236, 244, 75),
+    pot!("midnight", "MIDNIGHT", 18, 22, 52, 75),
+    pot!("blood", "DEEP CRIMSON", 112, 14, 28, 75),
 ];
 
 /// A whole scheme in one click: three pot ids (main, limbs, trim).
@@ -83,9 +83,11 @@ pub const LIVERIES: [Livery; 12] = [
 pub const ZONES: [&str; 3] = ["MAIN", "LIMBS", "TRIM"];
 pub const ZONE_KEYS: [&str; 3] = ["main", "limbs", "trim"];
 
-/// Money for clearing a wave: a base and a little more each wave, so the rack is within reach by wave 20.
+/// Money for clearing a wave: 20 and 2 more each wave, and no more than 120 from wave 50 on (the owner, 2026-12-31: "money rate should be lower, and
+/// paint should be cheaper"). It was 20 + 5 a wave without an end: 104,500 by wave 200, and nothing in the shop costs over a thousand. Now a whole run
+/// to wave 25 pays 1,150, to 50 3,550, to 100 9,550 and to 200 21,550: a shop part is a choice, a few waves' saving, and a pot is small change.
 pub fn earn_for_wave(wave: u32) -> u32 {
-    20 + 5 * wave
+    20 + 2 * wave.min(50)
 }
 
 /// The wave at which the paint shop opens (the story's paint tutorial).
@@ -287,6 +289,20 @@ mod tests {
     }
 
     #[test]
+    fn a_shop_part_takes_a_few_waves_saving_and_paint_is_small_change() {
+        let run = |to: u32| (1..=to).map(earn_for_wave).sum::<u32>();
+        assert_eq!([25, 50, 100, 200].map(run), [1150, 3550, 9550, 21550]);
+        let items = crate::catalog::all();
+        let (least, most) = (items.iter().map(|i| i.cost()).min().unwrap(), items.iter().map(|i| i.cost()).max().unwrap());
+        for wave in [20, 50, 100] {
+            let pay = earn_for_wave(wave);
+            assert!(most >= 4 * pay && most <= 12 * pay, "wave {wave}: the dearest part ({most}) is saved up for, in {} waves", most / pay);
+        }
+        let dearest_pot = POTS.iter().map(|p| p.price).max().unwrap();
+        assert!(dearest_pot < least, "the dearest pot ({dearest_pot}) costs less than the cheapest part ({least})");
+    }
+
+    #[test]
     fn every_maker_has_a_livery() {
         for m in crate::stock::NAMES {
             assert!(LIVERIES.iter().any(|l| l.id == m), "no livery for {m}");
@@ -318,25 +334,25 @@ mod tests {
             s.on_wave_cleared(w);
         }
         assert!(!s.open);
-        assert!(s.money > 1000, "by wave 19 the rack is in reach: {}", s.money);
+        assert!(s.money > 700, "by wave 19 the rack is in reach: {}", s.money);
         s.on_wave_cleared(20);
         assert!(s.open);
     }
 
     #[test]
     fn cycling_a_zone_buys_the_next_pot_once_and_never_overspends() {
-        let mut s = open(100);
+        let mut s = open(25);
         let m = s.cycle_zone(0).unwrap();
-        assert!(m.contains("BONE WHITE") && m.contains("-40"), "{m}");
-        assert_eq!((s.money, s.scheme[0]), (60, Some(1)));
+        assert!(m.contains("BONE WHITE") && m.contains("-10"), "{m}");
+        assert_eq!((s.money, s.scheme[0]), (15, Some(1)));
         s.cycle_zone(0).unwrap();
-        assert_eq!(s.money, 20, "second pot bought");
-        // 20 left: the next pots cost 40+, so cycling skips on to what it can have (the primer, owned) and wraps
+        assert_eq!(s.money, 5, "second pot bought");
+        // 5 left: the next pots cost 10 and more, so cycling skips on to what it can have (the primer, owned) and wraps
         let m = s.cycle_zone(0).unwrap();
         assert!(m.contains("PRIMER") && s.scheme[0].is_none(), "{m}");
         // owned pots are free to come back to
         s.cycle_zone(0).unwrap();
-        assert_eq!(s.money, 20);
+        assert_eq!(s.money, 5);
         assert_eq!(s.scheme[0], Some(1));
         let mut broke = open(0);
         broke.cycle_zone(1).unwrap(); // wraps to the primer it owns
@@ -360,9 +376,9 @@ mod tests {
         let before = rich.money;
         rich.quick_paint().unwrap();
         assert_eq!(rich.money, before, "every pot is already owned");
-        let mut poor = open(50);
+        let mut poor = open(15);
         assert!(poor.quick_paint().is_err(), "nothing affordable");
-        assert_eq!(poor.money, 50);
+        assert_eq!(poor.money, 15);
     }
 
     #[test]
@@ -382,6 +398,7 @@ mod tests {
         s.quick_paint().ok();
         s.cycle_zone(2).ok();
         let back = Shop::parse(&s.encode());
+        s.owned.sort_unstable(); // (bought in any order, kept sorted)
         assert_eq!(back, s);
         let cheat = Shop::parse("money 5\nopen 1\nscheme gold,-,nonsense\nrubbish line\n");
         assert!(cheat.owns(pot_index("gold").unwrap()), "a worn pot is owned");

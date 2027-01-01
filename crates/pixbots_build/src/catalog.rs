@@ -56,7 +56,7 @@ impl Item {
     }
 
     /// What it costs in prize money: 1 money for every 5 cents of shelf price (a backpack about 600, an arm pack about 180, an arm about 120; a wave earns
-    /// 20 plus 5 a wave, so a backpack is a few waves' wages by wave 20).
+    /// 20 plus 2 a wave, 120 at most, so a backpack is some ten waves' wages at wave 20 and five from wave 50).
     pub fn cost(&self) -> u32 {
         self.price_cents().div_ceil(5)
     }
