@@ -249,6 +249,7 @@ impl Sculptor {
         let mut copy = self.pieces[i].clone();
         copy.slot = mirror_slot;
         copy.pos[0] = -copy.pos[0];
+        copy.rot = [copy.rot[0], -copy.rot[1], -copy.rot[2]];
         for v in &mut copy.verts {
             v[0] = -v[0];
         }
@@ -402,5 +403,16 @@ mod tests {
         let before_y = sc.pieces[1].scale[1];
         sc.scale_active(2.0);
         assert!((sc.pieces[1].scale[1] - before_y).abs() < 1e-5, "non-uniform X scale leaves Y unchanged");
+    }
+
+    #[test]
+    fn a_turned_piece_is_mirrored_as_in_a_mirror() {
+        let mut sc = Sculptor::new(BodySlot::LeftArm, Vec::new(), &SculptSet::default(), pixbots_build::Palette::STEEL);
+        sc.spawn(SculptShape::Wedge);
+        sc.pieces[0].rot = [0.3, 0.7, -0.4];
+        sc.mirror_active();
+        for (a, b) in sc.pieces[0].world_verts().iter().zip(sc.pieces[1].world_verts()) {
+            assert!((a[0] + b[0]).abs() < 1e-4 && (a[1] - b[1]).abs() < 1e-4 && (a[2] - b[2]).abs() < 1e-4, "{a:?} {b:?}");
+        }
     }
 }

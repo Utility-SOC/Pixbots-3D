@@ -45,6 +45,7 @@ pub fn check_file(rel: &str, text: &str) -> Option<String> {
         ["config", "tables", "stages.json"] => crate::tables::check_stages(text),
         ["config", "tables", "waves.json"] => crate::tables::check_waves(text),
         ["config", "tables", "kit_tiers.json"] => crate::tables::check_kit_tiers(text),
+        ["config", "sculpts", _] => crate::sculpt::SculptSet::parse(text).map(|_| ()),
         ["config", "puzzles", _] => crate::puzzle::Puzzle::parse(text)
             .and_then(|p| p.best_answer().map(|_| ()).ok_or_else(|| format!("{} has no solution the solver can find (try fewer constraints)", p.name))),
         ["config", "terrain", _] => crate::terrainfile::TerrainFile::parse(text, crate::terrainfile::default_extents()).map(|_| ()),

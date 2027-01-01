@@ -8,6 +8,10 @@ use serde::{Deserialize, Serialize};
 use std::f32::consts::TAU;
 use std::path::PathBuf;
 
+/// How far from the bot's feet a piece may sit, in metres. (It was 16, which refused every piece on a head, a backpack or a chest: they sit 10 to 40 m up. They
+/// were saved and then, at the next start, the whole file was refused.)
+pub const MAX_POS: f32 = 64.0;
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum SculptShape {
     Cylinder,
@@ -236,6 +240,12 @@ impl SculptPiece {
         self.verts.iter().map(|&p| self.rot_point(p)).collect()
     }
 
+    /// A movement in part-local metres as a movement of this piece's own vertices (its turn and size undone).
+    pub fn to_own(&self, d: [f32; 3]) -> [f32; 3] {
+        let l = inv_rot_dir(self.rot, d);
+        [0, 1, 2].map(|k| l[k] / self.scale[k].max(0.1))
+    }
+
     /// Raycast against the transformed triangles of this piece. Returns `(t, hit_pos, normal)`.
     pub fn raycast(&self, origin: [f32; 3], dir: [f32; 3]) -> Option<(f32, [f32; 3], [f32; 3])> {
         let wv = self.world_verts();
@@ -414,7 +424,7 @@ impl SculptPiece {
         if self.scale.iter().any(|&s| !(0.1..=8.0).contains(&s)) {
             return Err("scale out of bounds (0.1..=8.0)".into());
         }
-        if self.pos.iter().any(|&p| p.abs() > 16.0) {
+        if self.pos.iter().any(|&p| p.abs() > MAX_POS) {
             return Err("position out of part bounds".into());
         }
         if self.verts.len() > 4096 || self.tris.len() > 4096 {
@@ -661,6 +671,22 @@ mod tests {
         bad_tri.tris.push([0, 1, 9999]);
         let bad_json = serde_json::to_string(&SculptSet { pieces: vec![bad_tri] }).unwrap();
         assert!(SculptSet::parse(&bad_json).is_err(), "out-of-range tri index rejected");
+    }
+
+    #[test]
+    fn a_piece_on_any_part_of_any_stock_bot_is_read_back() {
+        for name in ["starter", "testbed", "mythic", "heartwood_testbed"] {
+            let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../config/builds").join(format!("{name}.json"));
+            let b = crate::load_build(&path.to_string_lossy()).unwrap();
+            for part in crate::build_meshes(&b, &crate::Chassis::standard(), crate::mesh::MeshMode::Fold) {
+                for v in part.verts.iter().step_by(50) {
+                    let mut p = SculptPiece::new(part.slot, SculptShape::Box, [0.5; 3]);
+                    p.pos = v.pos;
+                    let text = serde_json::to_string(&SculptSet { pieces: vec![p] }).unwrap();
+                    assert!(SculptSet::parse(&text).is_ok(), "{name} {:?} {:?}", part.slot, v.pos);
+                }
+            }
+        }
     }
 
     #[test]
