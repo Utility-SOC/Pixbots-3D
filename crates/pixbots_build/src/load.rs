@@ -176,7 +176,7 @@ fn part_of(c: RawComp, depth: u8) -> Option<Part> {
                 };
                 Tile {
                     full_faces: false,
-                    tile_type: t.tile_type,
+                    tile_type: pixbots_sim::loot::name_now(&t.tile_type).to_string(),
                     category: t.category,
                     rarity,
                     level: t.level,
@@ -267,5 +267,18 @@ mod tests {
         assert_eq!(b.parts.len(), 7);
         assert!(b.tile_count() > 30);
         assert!(b.part(BodySlot::Torso).unwrap().hexes.len() >= 10);
+    }
+
+    #[test]
+    fn a_weak_mirror_from_an_older_build_is_a_dichroic_filter_now() {
+        let b = parse_build(
+            r#"{"components":{"1":{"slot_type":1,"valid_hexes":[{"q":0,"r":0},{"q":1,"r":0}],
+            "tiles":[{"tile_type":"Weak Mirror","rarity":1,"level":3,"q":1,"r":0}]}}}"#,
+        )
+        .unwrap();
+        let t = b.parts.iter().flat_map(|p| &p.tiles).find(|t| t.tile_type == "Dichroic Filter").expect("renamed");
+        assert_eq!((t.rarity, t.level), (1, 3));
+        let (old, new) = (pixbots_sim::LootTile::new("Weak Mirror", 2), pixbots_sim::LootTile::new("Dichroic Filter", 2));
+        assert_eq!(old, new, "in the haul as well");
     }
 }

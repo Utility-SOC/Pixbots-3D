@@ -75,7 +75,7 @@ parts.
 | Tile | What it does |
 |---|---|
 | Reflector | Turns a packet (R sets the angle). |
-| Weak Mirror | One input face (R) and one output face (1-6): energy that comes in on the input leaves by the output; every other stream passes straight through, untouched. |
+| Dichroic Filter | One input face (R) and one output face (1-6): energy that comes in on the input leaves by the output; every other stream passes straight through, untouched. |
 | Directional Conduit | GATHER: energy from every side goes out its one exit face (R turns it). N switches it to PIPE, where energy passes straight through (conduits in bots built before 29 Nov load as pipes). |
 | Structural Strut | Plain conduit: energy passes straight through. |
 | Splitter | Splits a packet across its faces. Critical for strong builds, and it drops on its own. |

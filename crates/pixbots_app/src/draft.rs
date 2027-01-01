@@ -94,7 +94,7 @@ pub fn blurb(kind: &str) -> &'static str {
         "Structural Strut" => "MAKES THE PART IT SITS IN TOUGHER",
         "Stun Guard" => "GUARDS AGAINST BEING STUNNED",
         "Tractor Beam" => "PULLS THE ENEMY YOU AIM AT TOWARD YOU",
-        "Weak Mirror" => "TURNS ONE STREAM, LETS THE OTHERS STRAIGHT THROUGH",
+        "Dichroic Filter" => "TURNS ONE STREAM, LETS THE OTHERS STRAIGHT THROUGH",
         "Weapon Mount" => "A GUN. IT FIRES WHEN ENERGY REACHES IT",
         _ => "",
     }

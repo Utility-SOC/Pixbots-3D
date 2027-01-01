@@ -830,7 +830,7 @@ fn lay_grid(
                 if ticks.is_empty() && (t.tile_type == "Reflector" || (t.tile_type == "Directional Conduit" && t.mode == 1)) {
                     ticks.push(t.rotation % 6); // a gathering conduit's exit
                 }
-                if t.tile_type == "Weak Mirror" {
+                if t.tile_type == "Dichroic Filter" {
                     ticks.push(t.rotation % 6); // its input, beside its output face
                 }
                 ([0.07, 0.08, 0.11], crate::hud::rarity_rgb(t.rarity), String::new(), false, ticks)

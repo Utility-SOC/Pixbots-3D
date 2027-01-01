@@ -152,7 +152,7 @@ pub const TILE_TYPES: [&str; 50] = [
     "Splitter",
     "Structural Strut",
     "Stun Guard",
-    "Weak Mirror",
+    "Dichroic Filter",
     "Weapon Mount",
     "Core Reactor",
     "Accessory Return",
@@ -176,6 +176,14 @@ pub const TILE_TYPES: [&str; 50] = [
     "Spotter Uplink",
 ];
 
+/// A tile's name today, for one read from an older save, build or share code.
+pub fn name_now(tile_type: &str) -> &str {
+    match tile_type {
+        "Weak Mirror" => "Dichroic Filter", // (the owner, 2027-01-01)
+        t => t,
+    }
+}
+
 /// One tile an enemy carries (its loot table entry).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LootTile {
@@ -191,7 +199,7 @@ impl LootTile {
     }
 
     pub fn leveled(tile_type: &str, rarity: u8, level: u8) -> Self {
-        Self { tile_type: tile_type.to_string(), rarity, level: level.max(1) }
+        Self { tile_type: name_now(tile_type).to_string(), rarity, level: level.max(1) }
     }
 }
 

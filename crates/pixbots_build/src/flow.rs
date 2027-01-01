@@ -77,15 +77,15 @@ pub fn max_faces(tile_type: &str, rarity: u8) -> usize {
         // what the head and backpack send back leaves the torso's return on this many sides (the owner, 2026-12-31)
         "Accessory Return" => [3, 3, 4, 5, 6][r],
         "Energy Intake" => 3,
-        // a Weak Mirror's one output face (its input face is its rotation)
-        "Weak Mirror" => 1,
+        // a Dichroic Filter's one output face (its input face is its rotation)
+        "Dichroic Filter" => 1,
         _ => 0,
     }
 }
 
 /// Does the tile take a rotation (G's `rotation_steps`)?
 pub fn takes_rotation(tile_type: &str) -> bool {
-    matches!(tile_type, "Reflector" | "Directional Conduit" | "Weak Mirror" | "Passive Tap")
+    matches!(tile_type, "Reflector" | "Directional Conduit" | "Dichroic Filter" | "Passive Tap")
 }
 
 /// Does the tile have an element setting, and what is it called?
@@ -163,7 +163,7 @@ pub fn apply_defaults(t: &mut Tile) {
         "Core Reactor" | "Microcore" | "Accessory Return" | "Energy Intake" => vec![0],
         "Splitter" => vec![1, 5],
         // in on its rotation's face (1), out a 120 degree turn away (3): a mirror until it is set otherwise
-        "Weak Mirror" => vec![3],
+        "Dichroic Filter" => vec![3],
         _ => Vec::new(),
     };
     // a new Directional Conduit gathers (mode 1); conduits in builds saved before 2026-11-29 load as mode 0, the plain pipe they were
@@ -302,9 +302,9 @@ pub fn desc_for(t: &Tile) -> (TileDesc, Fidelity) {
             d.kind = 3;
             d.rotation = t.rotation as i64;
         }
-        // a Weak Mirror (the user, 2026-11-29): energy that enters on its input face (its rotation) leaves by its output face; every other
+        // a Dichroic Filter (the user, 2026-11-29): energy that enters on its input face (its rotation) leaves by its output face; every other
         // stream passes straight through it as if it were not there
-        "Weak Mirror" => {
+        "Dichroic Filter" => {
             d.kind = 25;
             d.rotation = t.rotation as i64 % 6;
             d.faces = vec![t.faces.first().copied().unwrap_or(3) as i64 % 6];

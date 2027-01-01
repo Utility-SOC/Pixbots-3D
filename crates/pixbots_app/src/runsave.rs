@@ -165,7 +165,7 @@ impl RunSave {
         for t in &mut self.upgraded {
             t.2 = t.2.min(pixbots_sim::MAX_TILE_LEVEL);
         }
-        self.offers.retain(|o| o.0 > 0 && o.1.len() == 3 && o.1.iter().all(|t| pixbots_sim::loot::TILE_TYPES.contains(&t.0.as_str())));
+        self.offers.retain(|o| o.0 > 0 && o.1.len() == 3 && o.1.iter().all(|t| pixbots_sim::loot::TILE_TYPES.contains(&pixbots_sim::loot::name_now(&t.0))));
         self.offers.truncate(20);
         for t in self.offers.iter_mut().flat_map(|o| o.1.iter_mut()) {
             t.1 = t.1.min(4);

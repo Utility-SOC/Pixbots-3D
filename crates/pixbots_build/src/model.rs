@@ -75,6 +75,7 @@ pub struct Tile {
 impl Tile {
     /// A freshly placed tile of `tile_type` with G's defaults for that type.
     pub fn fresh(tile_type: &str, rarity: u8) -> Tile {
+        let tile_type = pixbots_sim::loot::name_now(tile_type);
         let mut t = Tile {
             tile_type: tile_type.to_string(),
             category: crate::flow::category_of(tile_type),

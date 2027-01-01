@@ -654,7 +654,7 @@ pub fn process_energy(
             }
             vec![p]
         }
-        // Weak Mirror (3D): in on its input face (`rotation`), out its output face (`faces[0]`); anything else straight through, untouched
+        // Dichroic Filter (3D): in on its input face (`rotation`), out its output face (`faces[0]`); anything else straight through, untouched
         25 => {
             if tile.disabled || entry_dir.rem_euclid(6) != tile.rotation.rem_euclid(6) {
                 p.dir = (entry_dir + 3).rem_euclid(6);
@@ -1099,10 +1099,10 @@ mod tests {
     }
 
     #[test]
-    fn a_weak_mirror_turns_only_its_input_stream_and_a_gathering_conduit_sends_everything_out_its_exit() {
+    fn a_dichroic_filter_turns_only_its_input_stream_and_a_gathering_conduit_sends_everything_out_its_exit() {
         // the crossing: A comes in from the west (it enters on face 3), B from the north (it enters on face 4)
         let (a, b) = (packet_at(-2, 0, 0, 10.0), packet_at(0, -2, 1, 10.0));
-        // a Weak Mirror whose input is face 3 and output face 1: A turns to face 1 (south-east, onto B's mount); B passes straight on
+        // a Dichroic Filter whose input is face 3 and output face 1: A turns to face 1 (south-east, onto B's mount); B passes straight on
         let mirror = TileDesc { kind: 25, rotation: 3, faces: vec![1], ..TileDesc::default() };
         let mut descs = vec![mirror, mount(), mount()];
         let anchors = vec![(0, 0), (1, 0), (0, 1)];
