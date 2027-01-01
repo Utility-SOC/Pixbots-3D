@@ -57,6 +57,11 @@ pub fn is_link(tile_type: &str) -> bool {
     tile_type.ends_with("Link") || matches!(tile_type, "Accessory Return" | "Torso Return" | "Energy Intake")
 }
 
+/// A link that leads out to another part: every link but the torso's Accessory Return, where the head's and backpack's energy comes back in.
+pub fn is_way_out(tile_type: &str) -> bool {
+    is_link(tile_type) && tile_type != crate::returns::RETURN
+}
+
 pub fn is_reactor(tile_type: &str) -> bool {
     matches!(tile_type, "Core Reactor" | "Microcore")
 }
@@ -69,7 +74,9 @@ pub fn max_faces(tile_type: &str, rarity: u8) -> usize {
         "Core Reactor" => [1, 1, 2, 6, 6][r],
         "Microcore" => [2, 2, 3, 4, 6][r],
         "Splitter" => [2, 2, 3, 5, 6][r],
-        "Accessory Return" | "Energy Intake" => 3,
+        // what the head and backpack send back leaves the torso's return on this many sides (the owner, 2026-12-31)
+        "Accessory Return" => [3, 3, 4, 5, 6][r],
+        "Energy Intake" => 3,
         // a Weak Mirror's one output face (its input face is its rotation)
         "Weak Mirror" => 1,
         _ => 0,
@@ -796,6 +803,12 @@ pub fn simulate_part(part: &Part, incoming: Vec<Packet>) -> (PartFlow, Vec<Outpu
     let made = made_energy(part);
     start.extend(generated_packets(part));
     let run = run_part(part, start, made);
+    (run.flow, merge_outputs(run.outputs))
+}
+
+/// Where one plain packet ends up when it leaves `hex` by face `dir`, with the part's own reactors quiet.
+pub fn simulate_from(part: &Part, hex: pixbots_core::hex::HexCoord, dir: u8) -> (PartFlow, Vec<Output>) {
+    let run = run_part(part, vec![packet(hex.q, hex.r, (dir % 6) as i64, 1.0, 0)], 0.0);
     (run.flow, merge_outputs(run.outputs))
 }
 

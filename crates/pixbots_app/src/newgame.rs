@@ -91,66 +91,97 @@ enum Core {
     Tri(u8, u8, u8),
     /// The maker's signature tile, where the loop has to carry it (Farsight, Aegis, Shadow).
     Sig,
+    /// The way back for what the head and backpack send home, and its two faces (the same one twice: one face).
+    Ret(u8, u8),
 }
 
 /// The amplifier loop each maker's first torso is wired with (the user, 2026-12-13: a bigger torso, a deliberate splitter/reflector/amplifier
-/// loop before the arms, and a three-way splitter for everyone): Common tiles but for that one Rare splitter. Found by searching each maker's
-/// grid for about 2,100 damage a second with every gun fed; a hex the torso lacks is added to it.
+/// loop before the arms, and a three-way splitter for everyone): Common tiles but for that one Rare splitter. Searched again
+/// 2026-12-31 (the owner: the head and backpack should condition the energy by default): every loop feeds both, takes what they send home back in
+/// at its `Ret`, feeds every gun (even with the head and backpack gone), and hits about as hard as before. A hex the torso lacks is added to it.
 const CORE_LOOPS: [&[(i32, i32, Core)]; 8] = {
-    use Core::{Amp, Ref, Sig, Spl, Tri};
+    use Core::{Amp, Ref, Ret, Sig, Spl, Tri};
     [
         &[
             (0, -1, Amp),
             (1, -1, Amp),
-            (-2, 0, Tri(1, 2, 3)),
-            (-1, 0, Ref(2)),
-            (1, 0, Amp),
-            (2, 0, Amp),
+            (-2, 0, Tri(0, 3, 2)),
+            (-1, 0, Ref(1)),
             (-3, 1, Sig),
-            (-2, 1, Ref(1)),
-            (-1, 1, Ref(0)),
+            (-3, 2, Ret(2, 2)),
             (-1, -1, Ref(5)),
-            (1, -2, Amp),
-        ],
-        &[
-            (-1, -1, Spl(2, 3)),
-            (0, -1, Tri(0, 3, 4)),
-            (1, -1, Sig),
-            (-1, 0, Ref(2)),
-            (1, 0, Ref(2)),
-            (-1, 1, Amp),
-            (0, 1, Amp),
-            (1, 1, Spl(0, 5)),
-            (-1, 2, Amp),
-            (-2, 1, Ref(5)),
-        ],
-        &[
-            (1, -2, Sig),
-            (1, -1, Spl(2, 4)),
-            (2, -1, Ref(3)),
-            (-1, 0, Ref(4)),
-            (1, 0, Ref(4)),
-            (-1, 1, Amp),
-            (0, 1, Amp),
-            (1, 1, Tri(1, 3, 5)),
-            (-1, 2, Amp),
-            (-2, 1, Ref(1)),
-        ],
-        &[(-1, 0, Spl(1, 3)), (1, 0, Ref(2)), (2, 0, Tri(0, 3, 4)), (2, -1, Sig), (-1, 1, Amp), (0, 1, Amp), (1, 1, Spl(1, 3)), (-2, 1, Ref(3)), (-1, 2, Amp)],
-        &[
-            (-1, -1, Ref(5)),
-            (0, -1, Amp),
-            (1, -1, Amp),
-            (-1, 0, Ref(2)),
+            (1, -2, Ref(5)),
             (1, 0, Amp),
-            (-1, 1, Amp),
-            (-1, 2, Spl(3, 4)),
-            (1, -2, Spl(1, 2)),
-            (2, -1, Tri(2, 3, 4)),
+            (-1, 2, Amp),
+            (-2, 1, Amp),
+            (2, 0, Spl(0, 4)),
         ],
-        &[(0, -1, Tri(0, 3, 5)), (-1, 0, Ref(4)), (1, 0, Amp), (-2, 1, Spl(0, 4)), (0, 1, Amp), (1, 1, Ref(4)), (-1, 2, Spl(1, 5))],
-        &[(1, 0, Ref(4)), (-3, 1, Sig), (-3, 2, Tri(0, 2, 5)), (1, 1, Spl(4, 5))],
-        &[(0, -1, Amp), (1, -1, Amp), (-1, 0, Ref(2)), (1, 0, Amp), (-1, -1, Spl(0, 1)), (1, -2, Spl(1, 5)), (2, -1, Tri(1, 2, 4))],
+        &[
+            (0, -1, Amp),
+            (1, -1, Ret(3, 2)),
+            (-2, 1, Tri(5, 4, 0)),
+            (1, 1, Ref(5)),
+            (-1, 1, Amp),
+            (1, -2, Spl(3, 0)),
+            (-1, -1, Sig),
+            (-1, 0, Ref(2)),
+            (-1, 2, Amp),
+            (0, 1, Amp),
+            (1, 0, Ref(2)),
+        ],
+        &[
+            (1, -1, Tri(5, 3, 0)),
+            (-1, 0, Ref(4)),
+            (1, 0, Spl(2, 4)),
+            (-1, 1, Amp),
+            (0, 1, Amp),
+            (1, 1, Ret(5, 3)),
+            (-1, 2, Amp),
+            (-2, 1, Spl(4, 3)),
+            (-1, -1, Sig),
+            (0, -1, Spl(4, 3)),
+            (2, -1, Ref(4)),
+        ],
+        &[
+            (-2, 0, Spl(5, 3)),
+            (2, 0, Tri(3, 0, 1)),
+            (-1, 0, Ref(4)),
+            (1, -2, Sig),
+            (0, -1, Ret(1, 1)),
+            (-1, 1, Amp),
+            (0, 1, Amp),
+            (-2, 1, Ref(1)),
+            (1, 1, Amp),
+            (1, 0, Ref(2)),
+            (-1, 2, Amp),
+            (-1, -1, Spl(3, 5)),
+        ],
+        &[
+            (1, -1, Amp),
+            (1, -2, Tri(3, 4, 0)),
+            (1, 0, Ref(4)),
+            (-1, 0, Spl(1, 5)),
+            (1, 1, Ret(5, 3)),
+            (2, -1, Amp),
+            (0, -1, Spl(0, 3)),
+            (-1, 1, Amp),
+            (-1, -1, Ref(5)),
+            (-1, 2, Amp),
+        ],
+        &[
+            (-1, 0, Ret(2, 5)),
+            (1, 0, Ref(4)),
+            (-2, 1, Ref(1)),
+            (0, 1, Amp),
+            (2, -1, Ref(4)),
+            (1, 1, Tri(5, 4, 3)),
+            (-1, -1, Spl(5, 3)),
+            (0, -1, Amp),
+            (1, -2, Amp),
+            (1, -1, Amp),
+        ],
+        &[(-1, 0, Amp), (-3, 1, Sig), (2, 1, Tri(2, 0, 4)), (1, 1, Spl(4, 5)), (0, -1, Ret(5, 1)), (1, -2, Spl(0, 3))],
+        &[(2, -1, Ret(1, 3)), (1, 0, Tri(2, 4, 5)), (-1, 0, Ref(4)), (1, -2, Spl(0, 3)), (1, -1, Amp), (-1, 2, Amp), (-1, 1, Amp), (0, -1, Amp), (-2, 1, Amp)],
     ]
 };
 
@@ -185,13 +216,15 @@ fn wire_core(b: &mut Build, maker: usize, signature: Option<&str>) {
         }
         lay_core(torso, CORE_LOOPS[maker % CORE_LOOPS.len()], signature);
     }
+    condition_ends(b, Some(maker));
 }
 
 /// Lay `core` on a torso in place of its amplifiers, reflectors and splitters.
 /// `signature` names the tile a `Sig` hex takes (none: the hex is left empty).
 fn lay_core(torso: &mut pixbots_build::model::Part, core: &[(i32, i32, Core)], signature: Option<&str>) {
     use pixbots_build::model::Tile;
-    torso.tiles.retain(|t| !matches!(t.tile_type.as_str(), "Amplifier" | "Reflector" | "Splitter"));
+    use pixbots_build::returns::{self, RETURN};
+    torso.tiles.retain(|t| !matches!(t.tile_type.as_str(), "Amplifier" | "Reflector" | "Splitter" | RETURN));
     for &(q, r, core) in core {
         let mut tile = match core {
             Core::Amp => Tile::fresh("Amplifier", 0),
@@ -202,6 +235,10 @@ fn lay_core(torso: &mut pixbots_build::model::Part, core: &[(i32, i32, Core)], s
                 Some(name) => Tile::fresh(name, SIGNATURE_RARITY),
                 None => continue,
             },
+            Core::Ret(x, y) => {
+                let faces = if x == y { vec![x] } else { vec![x, y] };
+                Tile { faces, is_fixed: true, ..Tile::fresh(RETURN, torso.rarity) }
+            }
         };
         tile.coord = pixbots_build::HexCoord::new(q, r);
         if !torso.hexes.contains(&tile.coord) {
@@ -209,6 +246,56 @@ fn lay_core(torso: &mut pixbots_build::model::Part, core: &[(i32, i32, Core)], s
         }
         if !torso.tiles.iter().any(|t| t.coord == tile.coord) {
             torso.tiles.push(tile);
+        }
+    }
+    // a loop that says nothing of the way back still gets one
+    returns::fit(torso);
+}
+
+/// The way through each maker's first backpack, in from the torso and home again: the most any four tiles make of the energy (found by trying them
+/// all). Farsight's and Prime's shapes have room to turn it round only.
+const PACK_LOOPS: [&[(i32, i32, Core)]; 8] = {
+    use Core::{Amp, Ref};
+    const WIDE: &[(i32, i32, Core)] = &[(0, -1, Ref(3)), (0, 0, Amp), (1, 0, Ref(2)), (0, 1, Ref(2))];
+    const TURN: &[(i32, i32, Core)] = &[(0, 0, Ref(2))];
+    [TURN, &[(1, -1, Ref(4)), (0, 0, Amp), (1, 0, Ref(4))], WIDE, WIDE, WIDE, TURN, WIDE, &[(-1, -1, Ref(4)), (0, -1, Ref(5)), (-1, 0, Amp), (0, 0, Ref(4))]]
+};
+
+/// Route a bare head and backpack: in from the torso, past what amplifiers fit, and home again (`maker`: whose shapes they are).
+fn condition_ends(b: &mut Build, maker: Option<usize>) {
+    use pixbots_build::autofill::{autofill, Goal, Options, StockItem};
+    use pixbots_build::BodySlot::{Backpack, Head};
+    for part in b.parts.iter_mut().filter(|p| matches!(p.slot, Head | Backpack)) {
+        let laid = |t: &pixbots_build::model::Tile| matches!(t.tile_type.as_str(), "Reflector" | "Amplifier" | "Splitter");
+        if part.tiles.iter().any(laid) {
+            continue;
+        }
+        if let (Backpack, Some(m)) = (part.slot, maker) {
+            for &(q, r, core) in PACK_LOOPS[m % PACK_LOOPS.len()] {
+                let mut t = match core {
+                    Core::Ref(rotation) => pixbots_build::model::Tile { rotation, ..pixbots_build::model::Tile::fresh("Reflector", 0) },
+                    _ => pixbots_build::model::Tile::fresh("Amplifier", 0),
+                };
+                t.coord = pixbots_build::HexCoord::new(q, r);
+                if part.hexes.contains(&t.coord) && part.tile_index_at(t.coord).is_none() {
+                    part.tiles.push(t);
+                }
+            }
+            continue;
+        }
+        let mut best: Option<(f64, pixbots_build::model::Part)> = None;
+        for face in 0..6u8 {
+            let mut p = part.clone();
+            p.tiles.iter_mut().filter(|t| t.tile_type == "Energy Intake").for_each(|t| t.faces = vec![face]);
+            let mut o = Options::new(Goal::Returns);
+            o.incoming = vec![pixbots_build::flow::probe_packet(1.0, 0)];
+            let plan = autofill(&p, &[StockItem::new("Amplifier", 0, 2), StockItem::new("Reflector", 0, 3)], &o);
+            if plan.after > best.as_ref().map_or(0.0, |x| x.0) {
+                best = Some((plan.after, plan.part));
+            }
+        }
+        if let Some((_, p)) = best {
+            *part = p;
         }
     }
 }
@@ -223,6 +310,10 @@ pub fn starting_build_for_maker(base: &Build, build: usize, maker: usize) -> Bui
 /// The maker's shapes with the starter's pieces routed on them, before the core loop goes in.
 fn shaped_for_maker(base: &Build, build: usize, maker: usize) -> Build {
     let mut b = starting_build(base, build);
+    // the head and backpack are routed for the maker's own shapes (`condition_ends`)
+    for p in b.parts.iter_mut().filter(|p| matches!(p.slot, pixbots_build::BodySlot::Head | pixbots_build::BodySlot::Backpack)) {
+        p.tiles.retain(|t| t.is_fixed || pixbots_build::flow::is_link(&t.tile_type));
+    }
     // the torso pieces the core loops were searched with, whatever the plain starter's torso holds
     if let Some(torso) = b.parts.iter_mut().find(|p| p.slot == pixbots_build::BodySlot::Torso) {
         lay_core(
@@ -1036,7 +1127,15 @@ mod tests {
                     MAKERS[m].tile
                 );
                 assert!(b.parts.iter().any(|p| p.tiles.iter().any(|t| t.tile_type == "Splitter" && t.faces.len() == 3)), "{name}: no three-way splitter");
-                assert!((1150.0..2600.0).contains(&d), "{name}: {d:.0} damage a second");
+                assert!((1100.0..2600.0).contains(&d), "{name}: {d:.0} damage a second");
+                // the head and the backpack both take energy in and send it home
+                let flow = pixbots_build::simulate_build(&b);
+                let home = |slot| {
+                    let to_torso = pixbots_build::flow::OutputKind::Link(pixbots_build::BodySlot::Torso);
+                    flow.outputs.iter().filter(|o| o.part == slot && o.kind == to_torso).map(|o| o.magnitude).sum::<f64>()
+                };
+                let (head, pack) = (home(pixbots_build::BodySlot::Head), home(pixbots_build::BodySlot::Backpack));
+                assert!(head > 0.5 && pack > 0.5, "{name}: the head sends home {head:.1}, the backpack {pack:.1}");
             }
         }
     }

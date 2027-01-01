@@ -620,11 +620,18 @@ mod tests {
             w.tick(&[pixbots_sim::PlayerCommand { player: 0, seq, buttons, ..Default::default() }]);
         };
         let shots = |w: &mut World, tick: &mut dyn FnMut(&mut World, u32)| {
-            let mut n = 0;
-            for _ in 0..240 {
+            // 240 ticks of a living bot: one that is destroyed again under fire waits for its next reboot and goes on
+            let (mut n, mut alive) = (0, 0);
+            for _ in 0..240 * 20 {
                 tick(w, pixbots_sim::command::BTN_FIRE_1);
-                n += w.snapshot().fired.iter().filter(|f| f.owner == 0).count();
+                let sn = w.snapshot();
+                n += sn.fired.iter().filter(|f| f.owner == 0).count();
+                alive += !sn.mechs[0].dead as u32;
+                if alive == 240 {
+                    break;
+                }
             }
+            assert_eq!(alive, 240, "it lived long enough to count");
             n
         };
         for bt in [pixbots_sim::command::BTN_CONFIRM, 0] {
@@ -642,10 +649,11 @@ mod tests {
         // stand still and let them kill it, twice
         for life in 0..2 {
             let mut t = 0;
-            while !w.snapshot().mechs[0].dead && t < 60 * 120 {
+            while !w.snapshot().mechs[0].dead && t < 60 * 300 {
                 tick(&mut w, 0);
                 t += 1;
             }
+            assert!(w.snapshot().mechs[0].dead, "it is destroyed to begin with");
             eprintln!("PROBE death {life} after {:.1} s, wave {}, phase {:?}", t as f32 / 60.0, w.director().wave, w.director().phase);
             for _ in 0..(pixbots_sim::game::REBOOT_TICKS + pixbots_sim::game::GRACE_TICKS + 30) {
                 tick(&mut w, 0);

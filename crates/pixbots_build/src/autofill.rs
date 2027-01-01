@@ -745,6 +745,7 @@ pub fn fill_build(build: &Build, stock: &[StockItem], want_elem: Option<u8>) -> 
     }
     if let Some(p) = best.as_mut() {
         split_pass(p);
+        aim_way_back(p);
     }
     match best {
         Some(p) if p.after >= before => p,
@@ -807,6 +808,19 @@ fn split_pass(plan: &mut BuildPlan) {
                     left: plan.left.clone(),
                 },
             )),
+        }
+    }
+}
+
+/// Turn the torso's way back to where the laid routes make the most of what the head and backpack send home.
+fn aim_way_back(plan: &mut BuildPlan) {
+    if !crate::returns::aim(&mut plan.build) {
+        return;
+    }
+    plan.after = build_score(&plan.build);
+    if let Some(torso) = plan.build.part(BodySlot::Torso) {
+        for (_, p) in plan.parts.iter_mut().filter(|(s, _)| *s == BodySlot::Torso) {
+            p.part = torso.clone();
         }
     }
 }

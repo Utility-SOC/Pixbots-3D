@@ -165,7 +165,7 @@ fn torso() -> Part {
     for t in p.tiles.iter_mut().filter(|t| t.tile_type == "Core Reactor") {
         t.syn = Some(0);
     }
-    let links: Vec<(String, HexCoord)> = p.tiles.iter().filter(|t| crate::flow::is_link(&t.tile_type)).map(|t| (t.tile_type.clone(), t.coord)).collect();
+    let links: Vec<(String, HexCoord)> = p.tiles.iter().filter(|t| crate::flow::is_way_out(&t.tile_type)).map(|t| (t.tile_type.clone(), t.coord)).collect();
     for (name, at) in links {
         let dist = at.q.abs().max(at.r.abs()).max((at.q + at.r).abs());
         let dir = (0..6).find(|d| {

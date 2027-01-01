@@ -122,6 +122,7 @@ pub fn make(slot: BodySlot, blocks: &[[i32; 3]], cap: u8) -> Result<Part, String
     for t in p.tiles.iter_mut().filter(|t| t.tile_type == "Core Reactor") {
         t.rarity = p.rarity;
     }
+    crate::returns::fit(&mut p);
     Ok(p)
 }
 

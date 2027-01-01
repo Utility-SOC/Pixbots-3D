@@ -1340,6 +1340,7 @@ pub fn accessory_lines(tile_type: &str, build: &pixbots_build::Build, flow: &pix
         "Reflector" => "BENDS ENERGY TOWARD A NEW SIDE SO IT CAN TURN A CORNER (R SETS THE ANGLE)".to_string(),
         "Splitter" => "SPLITS ENERGY ACROSS ITS FACES SO MORE THAN ONE GUN CAN SHARE A REACTOR".to_string(),
         "Elemental Infuser" => "TURNS PART OF PASSING ENERGY INTO ITS ELEMENT (T PICKS WHICH) AND ADDS MORE".to_string(),
+        "Accessory Return" => "ENERGY YOUR HEAD AND BACKPACK SEND BACK COMES IN HERE AND LEAVES BY THE FACES YOU SWITCH ON\nLINE THEIR ROUTES WITH AMPLIFIERS OR INFUSERS, THEN AIM THIS AT YOUR ARMS. LIFT IT AND PUT IT DOWN LIKE A LINK\nFACES BY RARITY: 3, 3, 4, 5, 6".to_string(),
         "Weapon Mount" => "A GUN. IT FIRES ONLY WHEN ENERGY REACHES IT, ON YOUR FIRE GROUPS".to_string(),
         "Cloak Generator" => {
             let c = pixbots_build::cloak::cloak(build, flow)?;

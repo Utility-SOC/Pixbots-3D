@@ -636,7 +636,9 @@ pub(crate) fn fold_layout(build: &Build, style: &crate::chassis::Style) -> (Vec<
         // Free armour in the torso's centre so the body reads thick (never burying a module's last exposed face).
         // A maker's torso is armoured in the maker's solid instead of a core block and a rectangular chest.
         let torso_gen = crate::partgen::is_generated(&build.parts[ti]);
-        let tile_cells: HashSet<Cell> = frames[ti].cells.iter().filter(|(h, _)| build.parts[ti].tiles.iter().any(|t| t.coord == *h)).map(|(_, c)| *c).collect();
+        // (the way back is plumbing and may lie under armour: a torso has the same cubes with it as without)
+        let shows = |h: &HexCoord| build.parts[ti].tiles.iter().any(|t| t.coord == *h && t.tile_type != crate::returns::RETURN);
+        let tile_cells: HashSet<Cell> = frames[ti].cells.iter().filter(|(h, _)| shows(h)).map(|(_, c)| *c).collect();
         let k = if build.parts[ti].blocks.is_some() || torso_gen { -1 } else { style.torso_core };
         for x in -k..=k {
             for y in -k..=k {

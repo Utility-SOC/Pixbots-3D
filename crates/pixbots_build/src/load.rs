@@ -144,7 +144,10 @@ pub fn parse_build(json: &str) -> Result<Build, String> {
     }
     let build = Build { name: raw.display_name, parts };
     let old = raw.version.as_i64().unwrap_or(0) < LAYOUT;
-    Ok(if old { crate::partgen::refit_build(&build) } else { build })
+    let mut build = if old { crate::partgen::refit_build(&build) } else { build };
+    // every torso has its way back for the head's and backpack's energy, whenever the bot was saved
+    build.parts.iter_mut().for_each(crate::returns::fit);
+    Ok(build)
 }
 
 /// One component into a part. A Drone Bay's `drone_loadout` is read one level deep (a bay inside a drone is plain), and a bay without one gets the starter.

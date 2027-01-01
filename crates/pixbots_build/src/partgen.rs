@@ -67,7 +67,14 @@ pub fn stock(slot: BodySlot) -> Option<Part> {
 }
 
 fn template(slot: BodySlot) -> Option<Part> {
-    crate::load::parse_build(TEMPLATE).ok()?.parts.into_iter().find(|p| p.slot == slot)
+    let mut p = crate::load::parse_build(TEMPLATE).ok()?.parts.into_iter().find(|p| p.slot == slot)?;
+    // the way back is fitted to each finished torso (`returns::fit`), not copied from this one's hex
+    p.tiles.retain(|t| t.tile_type != crate::returns::RETURN);
+    // and the starter's own head turns its intake to suit its own route
+    if slot == BodySlot::Head {
+        p.tiles.iter_mut().filter(|t| t.tile_type == "Energy Intake").for_each(|t| t.faces.clear());
+    }
+    Some(p)
 }
 
 /// A small deterministic number in 0..1 for (seed, hex).
@@ -131,11 +138,11 @@ pub fn enlarge(part: &Part, extra: usize, maker: usize, seed: u32) -> Part {
 }
 
 /// The hexes further out than a torso's links on their lines: the limbs hang there, so nothing is laid beyond one.
-fn beyond_links(p: &Part) -> HashSet<HexCoord> {
+pub(crate) fn beyond_links(p: &Part) -> HashSet<HexCoord> {
     if p.slot != BodySlot::Torso {
         return HashSet::new();
     }
-    let links = p.tiles.iter().filter(|t| crate::flow::is_link(&t.tile_type));
+    let links = p.tiles.iter().filter(|t| crate::flow::is_way_out(&t.tile_type));
     links
         .flat_map(|t| {
             let k0 = t.coord.q.abs().max(t.coord.r.abs()).max((t.coord.q + t.coord.r).abs());
@@ -290,7 +297,10 @@ pub fn generate(slot: BodySlot, rarity: u8, maker: usize, seed: u32) -> Option<P
     if let Some(hit) = MEMO.lock().ok().and_then(|m| m.as_ref().and_then(|m| m.get(&key).cloned())) {
         return hit;
     }
-    let made = grown(slot, rarity.min(4), maker % MAKERS, seed);
+    let mut made = grown(slot, rarity.min(4), maker % MAKERS, seed);
+    if let Some(p) = made.as_mut() {
+        crate::returns::fit(p);
+    }
     if let Ok(mut m) = MEMO.lock() {
         m.get_or_insert_with(HashMap::new).insert(key, made.clone());
     }
@@ -319,7 +329,8 @@ fn grown(slot: BodySlot, rarity: u8, maker: usize, seed: u32) -> Option<Part> {
     if rarity == 0 {
         return Some(p);
     }
-    let Some(below) = generate(slot, rarity - 1, maker, seed) else { return Some(p) };
+    // (without its way back: that is fitted to the finished torso, and must not decide how far the next rarity grows)
+    let Some(below) = grown(slot, rarity - 1, maker, seed) else { return Some(p) };
     // a torso's links stay on the far end of their lines (the limbs hang there): nothing is kept or added beyond one
     let beyond = beyond_links(&p);
     for h in &below.hexes {
@@ -480,7 +491,7 @@ mod tests {
                     if slot == BodySlot::Torso {
                         // the chassis sets its own link hexes on its own shape: the same links, each on the field, each with a legal way from the reactor
                         let field: HashSet<HexCoord> = p.hexes.iter().copied().collect();
-                        let links: Vec<&crate::model::Tile> = p.tiles.iter().filter(|t| crate::flow::is_link(&t.tile_type)).collect();
+                        let links: Vec<&crate::model::Tile> = p.tiles.iter().filter(|t| crate::flow::is_way_out(&t.tile_type)).collect();
                         let blocked: HashSet<HexCoord> = links.iter().map(|t| t.coord).collect();
                         assert_eq!(links.len(), 6);
                         assert!(
@@ -495,7 +506,7 @@ mod tests {
                             "each link is on a straight line out from the reactor"
                         );
                         assert!(p.hexes.len() <= MAX_HEXES + 12, "no runaway fields: {}", p.hexes.len());
-                        let mut want: Vec<&str> = stock.tiles.iter().filter(|t| crate::flow::is_link(&t.tile_type)).map(|t| t.tile_type.as_str()).collect();
+                        let mut want: Vec<&str> = stock.tiles.iter().filter(|t| crate::flow::is_way_out(&t.tile_type)).map(|t| t.tile_type.as_str()).collect();
                         let mut got: Vec<&str> = links.iter().map(|t| t.tile_type.as_str()).collect();
                         want.sort();
                         got.sort();
