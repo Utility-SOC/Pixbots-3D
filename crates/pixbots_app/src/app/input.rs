@@ -44,6 +44,12 @@ impl App {
             }
             return true; // photo mode owns the keyboard
         }
+        if self.net.range.is_some() && self.menu.is_none() {
+            if event.state == ElementState::Pressed && !event.repeat {
+                self.range_key(code);
+            }
+            return true;
+        }
         if self.menu.is_some() {
             if event.state == ElementState::Pressed {
                 let outcome = self.menu.as_mut().map(|m| m.key(code, &mut self.input.bindings, &mut self.input.sens)).unwrap_or(menu::Outcome::Nothing);
@@ -587,6 +593,9 @@ impl App {
                 sc.pitch = (sc.pitch + (self.input.mouse_px[1] - prev_px[1]) * 0.008).clamp(-0.6, 1.35);
             }
         }
+        if let Some(v) = self.net.range.as_mut().filter(|v| v.live.turning) {
+            v.live.look([at[0] - prev_px[0], at[1] - prev_px[1]]);
+        }
         if !self.input.captured {
             if let Some((w, h)) = self.gl.as_ref().map(|g| (g.size.0 as f32, g.size.1 as f32)) {
                 self.flat.cursor = [self.input.mouse_px[0] - w * 0.5, self.input.mouse_px[1] - h * 0.5];
@@ -671,6 +680,10 @@ impl App {
 
     /// The right button: an order, a tile taken off, or the zoom lens.
     pub(crate) fn right_button(&mut self, state: ElementState) {
+        if let Some(v) = self.net.range.as_mut() {
+            v.live.turning = state == ElementState::Pressed;
+            return;
+        }
         if state == ElementState::Pressed && self.bay.setup_open && self.bay.editing_slot.is_none() {
             self.carrier_setup_click(self.input.mouse_px[0], self.input.mouse_px[1]);
         } else if state == ElementState::Pressed && self.carrier_command_cursor() {
@@ -688,6 +701,12 @@ impl App {
 
     /// The left button: a pick, a drag, or the trigger.
     pub(crate) fn left_button(&mut self, state: ElementState) {
+        if self.net.range.is_some() {
+            if state == ElementState::Pressed {
+                self.range_click();
+            }
+            return;
+        }
         if state == ElementState::Pressed && self.bay.setup_open && self.bay.editing_slot.is_none() {
             self.carrier_setup_click(self.input.mouse_px[0], self.input.mouse_px[1]);
         } else if state == ElementState::Pressed && self.carrier_command_cursor() {
@@ -729,6 +748,10 @@ impl App {
             winit::event::MouseScrollDelta::LineDelta(_, y) => y,
             winit::event::MouseScrollDelta::PixelDelta(p) => p.y as f32 / 40.0,
         };
+        if self.net.range.is_some() {
+            self.range_wheel(lines);
+            return;
+        }
         if let Some(b) = self.studio.builder.as_mut() {
             b.dist = (b.dist * (1.0 - lines * 0.1)).clamp(30.0, 600.0);
             return;

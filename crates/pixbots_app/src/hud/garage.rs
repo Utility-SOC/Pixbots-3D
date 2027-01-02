@@ -4,7 +4,7 @@ use super::*;
 use crate::flat::Flat;
 
 /// A button of the flat garage: lit when it is on or under the cursor, its label shrunk to fit.
-fn button(out: &mut Canvas, acc: [f32; 3], b: &crate::flat::FlatBtn, size: f32) {
+pub(super) fn button(out: &mut Canvas, acc: [f32; 3], b: &crate::flat::FlatBtn, size: f32) {
     let [x, y, bw, bh] = b.rect;
     let mut back = out.batch();
     back.rect(x, y, bw, bh);

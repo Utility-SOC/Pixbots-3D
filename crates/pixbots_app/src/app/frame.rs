@@ -26,7 +26,7 @@ impl App {
     /// The sounds of one sim tick: shots leaving muzzles (each element its own sound; enemies a little quieter and placed by distance), hits on
     /// bots (a cube breaking clangs), shots striking the table or terrain, blasts, deaths, pickups, and the charge meter filling. The mixer
     /// rate-limits and drops what would pile up (G's rules), so this can send everything.
-    fn sounds_for(&mut self, snap: &pixbots_sim::Snapshot) {
+    pub(crate) fn sounds_for(&mut self, snap: &pixbots_sim::Snapshot) {
         use pixbots_audio::sfx::Sfx;
         if !self.audio.available() {
             return;
@@ -1039,12 +1039,16 @@ impl App {
         self.camera.zoom += (target - self.camera.zoom) * (dt.as_secs_f32() * 14.0).min(1.0);
         self.time.stats.maybe_canary();
 
-        self.run_sim(dt);
-        self.telemetry_frame();
-        self.arch_enemy_frame();
-        self.tournament_frame();
-        self.puzzle_frame();
-        self.training_frame();
+        if self.net.range.is_some() {
+            self.run_range(dt); // the run stands still, and nothing that follows it runs
+        } else {
+            self.run_sim(dt);
+            self.telemetry_frame();
+            self.arch_enemy_frame();
+            self.tournament_frame();
+            self.puzzle_frame();
+            self.training_frame();
+        }
         self.studio_frame();
         self.guns_silent_frame(dt.as_secs_f32());
         self.music_frame();
@@ -1084,6 +1088,7 @@ impl App {
             self.dial_apply(Some(true)); // the heading follows the cursor while the button is held
         }
         self.inspect_garage(snap.as_ref(), dt);
+        self.show_range();
         let at = self.draw_scene(snap.as_ref());
         if self.take_shot(el) {
             return;

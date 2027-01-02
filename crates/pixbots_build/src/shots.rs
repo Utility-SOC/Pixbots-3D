@@ -405,11 +405,16 @@ pub fn previews(build: &Build, flow: &BuildFlow) -> Vec<ShotPreview> {
 /// The packet-driven weapons of a bot: one `MountSpec` per weapon mount that receives energy, with its barrel tip. A mount with no energy, and a
 /// Lance Mount (whose rules are not ported), does not fire.
 pub fn mount_specs(build: &Build, chassis: &Chassis, flow: &BuildFlow) -> Vec<MountSpec> {
-    mount_specs_with_slots(build, chassis, flow).into_iter().map(|(m, _)| m).collect()
+    mount_specs_at(build, chassis, flow).into_iter().map(|(m, _, _)| m).collect()
 }
 
 /// `mount_specs`, each with the body part its mount sits on (so heat can be kept per part).
 pub fn mount_specs_with_slots(build: &Build, chassis: &Chassis, flow: &BuildFlow) -> Vec<(MountSpec, BodySlot)> {
+    mount_specs_at(build, chassis, flow).into_iter().map(|(m, s, _)| (m, s)).collect()
+}
+
+/// `mount_specs`, each with the body part and the hex its mount sits on.
+pub fn mount_specs_at(build: &Build, chassis: &Chassis, flow: &BuildFlow) -> Vec<(MountSpec, BodySlot, (i32, i32))> {
     let mut out = Vec::new();
     let kept = 1.0 - flow.loop_loss() as f32;
     for mm in weapon_muzzles(build, chassis) {
@@ -436,6 +441,7 @@ pub fn mount_specs_with_slots(build: &Build, chassis: &Chassis, flow: &BuildFlow
                 loop_loss: 1.0 - kept,
             },
             mm.slot,
+            mm.coord,
         ));
     }
     out

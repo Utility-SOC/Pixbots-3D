@@ -611,6 +611,7 @@ impl App {
     pub(crate) fn draft_open(&self) -> bool {
         !self.draft.offers.is_empty()
             && self.cup.run.is_none()
+            && self.net.range.is_none()
             && self.story.cutscene.is_none()
             && self.photo.is_none()
             && self.studio.builder.is_none()
@@ -632,7 +633,7 @@ impl App {
 
     /// Whether the two cards of a bot too heavy for its league are up.
     pub(crate) fn weigh_open(&self) -> bool {
-        self.cup.weigh == WeighIn::Ask && self.story.cutscene.is_none() && self.photo.is_none() && !self.in_ui_menu()
+        self.cup.weigh == WeighIn::Ask && self.net.range.is_none() && self.story.cutscene.is_none() && self.photo.is_none() && !self.in_ui_menu()
     }
 
     /// Answer them: 0 goes to the garage for lighter parts, 1 takes the loaned bot.

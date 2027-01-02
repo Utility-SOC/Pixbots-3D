@@ -9,7 +9,8 @@
 //! - `kill`: destroy every enemy on the table (the wave is won)
 //! - `confirm`: press Enter (start a wave, take a prize, move a tournament on)
 //! - `hold ACTION`, `release ACTION`: hold or let go of any action by its name (`forward`, `fire1`, `jumpjet`, `strafeleft` ...)
-//! - `garage`: open or close the garage; `view3d`: its 3D VIEW button
+//! - `garage`: open or close the garage; `view3d`: its 3D VIEW button; `range`: its TEST RANGE button, or back from
+//!   there; `solo N`: only weapon N on the range
 //! - `skip`: end the cutscene on screen
 //! - `shot LABEL`: a screenshot now
 //! - `burst N EVERY LABEL`: N screenshots EVERY game seconds apart
@@ -41,6 +42,10 @@ pub enum Step {
     Garage,
     /// The garage's 3D VIEW button: the workbench or the plates in the world.
     View3d,
+    /// The garage's TEST RANGE button, or back from the range.
+    Range,
+    /// On the range: only weapon N (from 1), or all again.
+    Solo(usize),
     Skip,
     /// Keep card N (1 to 3) of the draft on offer; 4 takes none.
     Draft(u8),
@@ -118,6 +123,8 @@ pub fn parse(text: &str) -> Result<Vec<Step>, String> {
             }
             "garage" => Step::Garage,
             "view3d" => Step::View3d,
+            "range" => Step::Range,
+            "solo" => Step::Solo((num(1)? as usize).max(1)),
             "draft" => Step::Draft((num(1)? as u8).clamp(1, 4)),
             "solve" => Step::Solve,
             "warroom" => Step::WarRoom,
@@ -349,6 +356,18 @@ impl crate::App {
                 }
                 Step::View3d => {
                     self.garage_do(crate::garage::GarageAction::ToggleFlat);
+                    true
+                }
+                Step::Range => {
+                    if self.net.range.is_some() {
+                        self.range_act(crate::range::Act::Back);
+                    } else {
+                        self.garage_do(crate::garage::GarageAction::TestRange);
+                    }
+                    true
+                }
+                Step::Solo(n) => {
+                    self.range_act(crate::range::Act::Solo(n - 1));
                     true
                 }
                 Step::Garage => {

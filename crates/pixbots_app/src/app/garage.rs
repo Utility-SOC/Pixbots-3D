@@ -538,6 +538,7 @@ impl App {
                 | garage::GarageAction::TabNext
                 | garage::GarageAction::TabPrev
                 | garage::GarageAction::ToggleFlat
+                | garage::GarageAction::TestRange
         ) && self.rebuild_locked()
         {
             return;
@@ -611,13 +612,7 @@ impl App {
             return;
         }
         if a == garage::GarageAction::TestRange {
-            if let Some(b) = self.session.as_ref().map(|s| s.editor.build.clone()) {
-                let chassis = pixbots_build::Chassis::shaped(&self.args.bot.shape, self.args.bot.look);
-                let r = range::run(&b, &chassis, self.args.rules.packets, 10.0);
-                if let Some(s) = self.session.as_mut() {
-                    s.message = Some((r.say(), 0.0));
-                }
-            }
+            self.open_range();
             return;
         }
         if a == garage::GarageAction::ToggleFlat {
@@ -711,6 +706,7 @@ impl App {
                     }
                     garage::Step::Act(garage::GarageAction::Kit, _) => self.next_kit(true),
                     garage::Step::Act(garage::GarageAction::KitAll, _) => self.next_kit(true),
+                    garage::Step::Act(a @ garage::GarageAction::TestRange, _) => self.garage_do(a),
                     garage::Step::Act(a @ (garage::GarageAction::Paint(_) | garage::GarageAction::QuickPaint), _) => self.paint_do(a),
                     garage::Step::Act(a, t) => {
                         if let Some(s) = self.session.as_mut() {
@@ -1249,7 +1245,7 @@ impl App {
     /// The garage view is shown in the pauses between waves (and by Tab).
     pub(crate) fn in_garage(&self) -> bool {
         // a LAN match has no waves and no garage: the world is shared, nobody rebuilds mid-match
-        if self.net.game_mode.is_some() || self.net.lan.as_ref().is_some_and(|l| l.playing()) {
+        if self.net.range.is_some() || self.net.game_mode.is_some() || self.net.lan.as_ref().is_some_and(|l| l.playing()) {
             return false;
         }
         if self.args.rules.carrier_mode {

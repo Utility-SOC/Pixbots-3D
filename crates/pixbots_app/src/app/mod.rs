@@ -6,6 +6,7 @@ mod garage;
 mod gl;
 mod input;
 pub(crate) mod parts_list;
+pub(crate) mod range;
 mod run;
 mod screens;
 mod start;

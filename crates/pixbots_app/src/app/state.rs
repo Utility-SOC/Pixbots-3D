@@ -275,6 +275,8 @@ pub(crate) struct Matches {
     pub(crate) lan: Option<lan::Lan>,
     /// A game-mode match against CPU bots (modes.rs), in a world of its own like a LAN match.
     pub(crate) game_mode: Option<modes::ModePlay>,
+    /// The Test Range (app/range.rs), in a world of its own too.
+    pub(crate) range: Option<app::range::Visit>,
     pub(crate) kinds: Vec<u16>,
     /// Each other LAN player's look, by their view kind: (kit, paint).
     pub(crate) looks: HashMap<u16, (pixbots_build::kit::KitSet, Option<pixbots_build::Palette>)>,

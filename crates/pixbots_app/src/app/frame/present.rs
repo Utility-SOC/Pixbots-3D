@@ -144,6 +144,8 @@ impl App {
             let side = 6.0;
             g.scene.set_night([m0.pos[0], m0.pos[2]], 45.0, 1.0);
             View::Free { yaw, pitch: 0.06, dist, focus: Some([m0.pos[0] - right[0] * side, m0.pos[1], m0.pos[2] - right[1] * side]) }
+        } else if let Some(v) = &self.net.range {
+            v.live.view()
         } else if self.in_garage() || self.flat.unroll > 0.001 {
             View::Garage {
                 orbit: self.camera.orbit,
@@ -216,7 +218,8 @@ impl App {
                         gait: (m.gait_phase, m.gait_amp),
                         toppled: m.toppled,
                         scale: m.s(),
-                        flash: self.juice.flash_of(i),
+                        // (on the range the fire never stops: a full flash would keep the dummy white)
+                        flash: self.juice.flash_of(i) * if self.net.range.is_some() { 0.15 } else { 1.0 },
                         ghost: if i != 0 && hidden_by_cloak(m, sn.mechs.first()) {
                             1.0
                         } else if m.stealth > 0.0 && !m.dead {

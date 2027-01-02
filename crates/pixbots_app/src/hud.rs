@@ -8,6 +8,7 @@ mod carrier;
 mod fight;
 mod garage;
 mod messages;
+mod range;
 mod shapes;
 mod title;
 
@@ -432,6 +433,8 @@ pub struct HudFrame {
     /// 5-slot Carrier Setup Garage overlay.
     pub carrier_setup: Option<CarrierSetupView>,
     pub carrier_bar: Option<CarrierBarView>,
+    /// The Test Range's panel, while the bot stands on it.
+    pub range: Option<crate::range::Panel>,
 }
 
 impl Hud {
@@ -562,6 +565,7 @@ pub fn paint(w: f32, h: f32, f: &HudFrame) -> Canvas {
         fight::fire_groups,
         fight::weapon_list,
         fight::reticle,
+        range::test_range,
         title::menu,
         carrier::carrier_bar,
         carrier::carrier_setup,

@@ -496,6 +496,7 @@ pub struct Renderer {
     night: Cell<[f32; 4]>,
     /// Photo mode is on: nothing of the HUD is drawn.
     photo: Cell<bool>,
+    range: RefCell<Option<crate::range::Panel>>,
     /// The client's feel (`feel.rs`): the camera shake, scorch marks, damage numbers and where the player was hurt, set each frame.
     feel: RefCell<FeelView>,
     /// The post-processing chain (post.rs), made on first use and remade when the window size changes; whether it is on, its strengths
@@ -654,6 +655,7 @@ impl Renderer {
             u_night: gl.get_uniform_location(prog, "uNight"),
             night: Cell::new([0.0; 4]),
             photo: Cell::new(false),
+            range: RefCell::new(None),
             feel: RefCell::new(FeelView::default()),
             post: RefCell::new(None),
             post_on: Cell::new(true),
@@ -764,6 +766,11 @@ impl Renderer {
     /// Night in the shop (the title screen): a desk lamp's pool at (x, z) with this radius, `amount` 0 (day) to 1.
     pub fn set_night(&self, lamp: [f32; 2], radius: f32, amount: f32) {
         self.night.set([lamp[0], lamp[1], radius, amount.clamp(0.0, 1.0)]);
+    }
+
+    /// The Test Range's panel: while it is up it is the whole HUD, with the damage numbers.
+    pub fn set_range(&self, p: Option<crate::range::Panel>) {
+        *self.range.borrow_mut() = p;
     }
 
     pub fn set_photo(&self, on: bool) {
@@ -1844,6 +1851,7 @@ impl Renderer {
             }
         }
         let frame = HudFrame {
+            range: None,
             loot: {
                 // a clean picture: photo mode hides the haul counter too (it is drawn whatever the HUD switch says)
                 let mut l = self.loot_ui.borrow().clone();
@@ -1945,6 +1953,9 @@ impl Renderer {
         // the HUD is laid out for a 720-pixel-tall screen and scaled up (ui_scale): positions given in real pixels come down with it
         let (lw, lh, s) = crate::hud::logical_size(w, h);
         let mut frame = frame;
+        if let Some(p) = self.range.borrow().as_ref() {
+            frame = HudFrame { range: Some(p.clone()), numbers: frame.numbers, menu: frame.menu, show_reticle: true, theme, ..Default::default() };
+        }
         let down = |p: [f32; 2]| [p[0] / s, p[1] / s];
         frame.aim_px = frame.aim_px.map(down);
         frame.torso_px = frame.torso_px.map(down);

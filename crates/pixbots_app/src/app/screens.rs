@@ -62,6 +62,7 @@ impl App {
     pub(crate) fn needs_free_cursor(&self) -> bool {
         self.in_ui_menu()
             || (self.in_garage() && self.flat.on)
+            || self.net.range.is_some()
             || self.cards_open()
             || self.story.cutscene.is_some()
             || self.studio.builder.is_some()

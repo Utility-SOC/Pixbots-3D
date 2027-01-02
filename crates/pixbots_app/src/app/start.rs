@@ -602,6 +602,20 @@ fn wind_on(scene: pixbots_build::cutscene::Scene, seconds: f32) -> pixbots_build
     p
 }
 
+/// The Test Range's world: a bare table with the bot fitted as a run fits it, no waves and nothing else on.
+pub(crate) fn range_world(args: &Args, b: &pixbots_build::Build) -> World {
+    let mut w = World::new(7, 1);
+    w.set_bot_scale(pixbots_sim::STANDARD_BOT_SCALE);
+    w.set_status_enabled(true);
+    w.set_homing_lead(true);
+    w.set_weapon(0, pixbots_sim::WeaponSpec::DEMO);
+    fit_player(&mut w, args, b);
+    if args.bot.drones.is_none() {
+        w.set_drone_bays(&pixbots_build::bay::drone_specs(b, &pixbots_build::simulate_build(b)));
+    }
+    w
+}
+
 /// The world the run starts in: the table, its rules, the player's bot and the enemy designs.
 fn new_world(
     args: &Args,
