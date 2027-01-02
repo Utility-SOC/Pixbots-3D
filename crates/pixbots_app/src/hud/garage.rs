@@ -517,6 +517,9 @@ pub(super) fn flat(out: &mut Canvas, f: &HudFrame) {
     drawer(out, f, fl);
 }
 
+/// The letter height of the garage's messages.
+const NOTE: f32 = 12.0;
+
 /// The garage editor's panel: the haul, the energy summary and the keys.
 pub(super) fn editor_panel(out: &mut Canvas, f: &HudFrame) {
     let (w, h) = (out.w, out.h);
@@ -529,13 +532,30 @@ pub(super) fn editor_panel(out: &mut Canvas, f: &HudFrame) {
     let first = sel.saturating_sub(shown - 1).min(p.rows.len().saturating_sub(shown));
     let rows: Vec<&(String, u8, bool, Option<u8>)> = p.rows.iter().skip(first).take(shown).collect();
     let last = first + rows.len();
-    let bottom = h - 14.0; // nothing is drawn below this: the lines that do not fit are dropped, the key hints first
     let wrap_w = pw - 28.0;
+    // what the garage just said comes before everything else here: its lines are wrapped and their room is kept free at the foot of the column
+    let note = match (&p.message, p.unsaved) {
+        (Some(m), _) => wrap_line(m, NOTE, wrap_w),
+        (None, true) => vec!["UNSAVED CHANGES - S SAVES".to_string()],
+        _ => Vec::new(),
+    };
+    let note_h = if note.is_empty() { 0.0 } else { 10.0 + note.len() as f32 * (NOTE + 5.0) };
+    let floor = h - 14.0;
+    let bottom = floor - note_h; // the rest stops here: the lines that do not fit are dropped, the key hints first
     let summary: Vec<String> = p.summary.iter().flat_map(|l| wrap_line(l, 11.0, wrap_w)).collect();
     let shot_lines: Vec<String> = p.shots.iter().flat_map(|l| wrap_line(l, 11.0, wrap_w)).collect();
     let shots_h = if shot_lines.is_empty() { 0.0 } else { 8.0 + shot_lines.len() as f32 * 17.0 };
-    let ph = (18.0 + 22.0 + rows.len().max(1) as f32 * 19.0 + 12.0 + summary.len() as f32 * 17.0 + shots_h + 12.0 + p.hints.len() as f32 * 15.0 + 12.0 + 22.0)
-        .min(bottom - py + 8.0);
+    let ph = (18.0
+        + 22.0
+        + rows.len().max(1) as f32 * 19.0
+        + 12.0
+        + summary.len() as f32 * 17.0
+        + shots_h
+        + 12.0
+        + p.hints.len() as f32 * 15.0
+        + 12.0
+        + note_h.max(22.0))
+    .min(floor - py + 8.0);
     let mut panel = out.batch();
     panel.rect(px, py, pw, ph);
     out.fill(panel, [0.05, 0.07, 0.14, 0.88]);
@@ -600,16 +620,12 @@ pub(super) fn editor_panel(out: &mut Canvas, f: &HudFrame) {
         out.fill(b, with(sec, 0.6));
         y += 15.0;
     }
-    y += 10.0;
-    let note = match (&p.message, p.unsaved) {
-        (Some(m), _) => Some(m.clone()),
-        (None, true) => Some("UNSAVED CHANGES - S SAVES".to_string()),
-        _ => None,
-    };
-    if let Some(m) = note {
+    y = (y + 10.0).min(bottom + 10.0);
+    for line in &note {
         let mut b = out.batch();
-        b.text(px + 14.0, y, 12.0, &m, 1.0);
+        b.text(px + 14.0, y, NOTE, line, 1.0);
         out.fill(b, with(acc, 0.98));
+        y += NOTE + 5.0;
     }
 }
 

@@ -644,6 +644,33 @@ mod tests {
     }
 
     #[test]
+    fn a_garage_message_is_always_in_view_whatever_the_haul_holds() {
+        let long = "picked up the Drone Bay and the drone inside it: ".repeat(4);
+        for (w, h) in [(1280.0, 720.0), (960.0, 720.0), (1700.0, 720.0), (800.0, 600.0)] {
+            for rows in [0, 5, 200] {
+                let panel = |message: Option<String>| crate::garage::Panel {
+                    rows: (0..rows).map(|i| (format!("WEAPON MOUNT x{i}"), 2, i == 0, None)).collect(),
+                    summary: vec!["FIREPOWER: 1234 DPS   1234 VOLLEY (12 MOUNTS)".into(); 9],
+                    shots: vec!["L ARM 123 DMG 1.5 PER S LIGHTNING".into(); 12],
+                    hints: vec!["Z UNDO   Y REDO".into(); 20],
+                    message,
+                    unsaved: false,
+                };
+                let shown = |message: Option<String>| paint(w, h, &HudFrame { garage_panel: Some(panel(message)), ..Default::default() });
+                let mut c = shown(Some(long.clone()));
+                let [x0, y0, x1, y1] = bounds(&c);
+                assert!(x0 >= 0.0 && y0 >= 0.0 && x1 <= w && y1 <= h, "{w}x{h}, {rows} rows: {x0} {y0} {x1} {y1}");
+                // the message's lines are painted last, every one of them
+                let lines = wrap_line(&long, 12.0, 340.0 - 28.0);
+                assert!(lines.len() > 3, "a long one wraps");
+                let only = Canvas { layers: c.layers.split_off(c.layers.len() - lines.len()), ..c };
+                let [_, top, right, foot] = bounds(&only);
+                assert!(foot - top > (lines.len() - 1) as f32 * 17.0 && right <= w - 24.0 - 14.0 + 1.0, "{w}x{h}, {rows} rows: {top} {foot} {right}");
+            }
+        }
+    }
+
+    #[test]
     fn the_fight_panels_hide_with_the_reticle() {
         let hidden = HudFrame { show_reticle: false, subtitle: None, ..fighting() };
         assert!(paint(1280.0, 720.0, &hidden).layers.is_empty());
