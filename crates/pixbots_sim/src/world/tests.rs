@@ -2627,6 +2627,45 @@ fn utility_tiles_answer_close_hits_hold_against_a_vortex_and_phase_through_piece
     assert!((w.power_left() - 1.0).abs() < 1e-4, "clear of it, the power comes back");
 }
 
+/// The fastest a bot can be (a Mythic Velocity Actuator at full power): it still stops at a thin piece and the table's edge, brakes and steers.
+#[test]
+fn the_fastest_bot_there_is_stops_steers_and_goes_through_nothing() {
+    let (mut w, e) = duel_world();
+    w.mechs[e].dead = true;
+    w.table.solid.clear();
+    w.set_utility((1.0, 1.0, 2.75), 0.0, None, false);
+    let go = || PlayerCommand { player: 0, throttle: 127, ..Default::default() };
+    let speed = |w: &World| (w.mechs()[0].vel[0].powi(2) + w.mechs()[0].vel[1].powi(2)).sqrt();
+    let mut seq = 0;
+    run_ticks(&mut w, 60 * 4, &mut seq, go);
+    let top = speed(&w);
+    assert!(top > MAX_SPEED * 1.5, "it is fast: {top}");
+    // a thin wall across its way
+    let me = w.mechs()[0].pos;
+    w.mechs[0].pos = [0.0, me[1], 60.0];
+    w.table.solid.push(Pillar { center: [0.0, 10.0, 0.0], half: [200.0, 10.0, 0.5] });
+    for _ in 0..60 * 5 {
+        run_ticks(&mut w, 1, &mut seq, go);
+        assert!(w.mechs()[0].pos[2] > 0.0, "through a thin wall at {top} m/s");
+    }
+    w.table.solid.clear();
+    let (edge, mut out) = (w.table.layout.half_extents(), 0.0f32);
+    for _ in 0..60 * 30 {
+        run_ticks(&mut w, 1, &mut seq, go);
+        let p = w.mechs()[0].pos;
+        out = out.max(p[0].abs() - edge[0]).max(p[2].abs() - edge[1]);
+    }
+    assert!(out <= 0.0, "off the table by {out} m");
+    // it brakes and it turns
+    w.mechs[0].pos = [0.0, me[1], 0.0];
+    run_ticks(&mut w, 60, &mut seq, go);
+    let yaw = w.mechs()[0].leg_yaw;
+    run_ticks(&mut w, 60 * 4, &mut seq, || PlayerCommand { player: 0, ..Default::default() });
+    assert!(speed(&w) < 0.5, "it stops: {}", speed(&w));
+    run_ticks(&mut w, 60, &mut seq, || PlayerCommand { player: 0, leg_turn: 127, ..Default::default() });
+    assert!((w.mechs()[0].leg_yaw - yaw).abs() > 0.3, "it steers");
+}
+
 #[test]
 fn the_new_tiles_ram_bank_decoy_shoot_down_pull_and_spot() {
     use crate::weapons::Gadgets;

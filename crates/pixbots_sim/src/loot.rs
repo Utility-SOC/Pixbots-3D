@@ -197,7 +197,7 @@ pub struct LootTile {
 
 /// The tile types that a maker builds a better one of (the owner, 2026-12-31): the type, and what the maker's own is called. A maker's own tile keeps its
 /// type and carries a mark beside it, so that everything that asks for the type still finds it.
-pub const MAKERS_OWN: [(&str, &str); 1] = [("Cloak Generator", "Shadow Cloak")];
+pub const MAKERS_OWN: [(&str, &str); 2] = [("Cloak Generator", "Shadow Cloak"), ("Actuator", "Velocity Actuator")];
 
 /// What the maker's own tile of this type is called; None: no maker has one.
 pub fn makers_name(tile_type: &str) -> Option<&'static str> {

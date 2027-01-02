@@ -63,7 +63,7 @@ pub const PAGES: [Page; 5] = [
             "FARSIGHT, Weapon Mount: a third barrel. It is fed by the plumbing beside it, so keep that hex's neighbours full.",
             "AEGIS, Shield Generator: a shield that works from the energy flowing into it. It takes a share, so your guns hit a little softer.",
             "SHADOW, Cloak Generator: hides the bot. Yours is a Shadow Cloak: fire while hidden and it only drains faster. It ends a branch.",
-            "VELOCITY, Actuator: turns the energy that reaches it into a hit: kinetic shots count 1.5 times and lightning twice, the rest half. It ends a branch.",
+            "VELOCITY, Actuator: a higher top speed, and yours is a Velocity Actuator: 2.5 times the bonus. It ends a branch; any energy will do.",
             "KEENEYE, Drone Bay: launches drones. It ends a branch and drinks the energy that reaches it.",
             "PRIME, Accumulator: passes the packet straight on, so it sits in a line for free. GRIDWORK, Microcore: a second, smaller reactor of its own. HEARTWOOD, Beacon: heals nearby bots.",
         ],

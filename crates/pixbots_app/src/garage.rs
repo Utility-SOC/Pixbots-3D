@@ -1452,7 +1452,9 @@ pub fn accessory_lines(tile_type: &str, build: &pixbots_build::Build, flow: &pix
         }
         "Maneuvering Thruster" | "Actuator" => {
             let (a, t, s) = pixbots_build::utility::agility(build, flow);
-            format!("PICK-UP {:.0}%  TURNING {:.0}%  TOP SPEED {:.0}%\nALWAYS ON. THRUSTERS: QUICKER TO START, STOP AND TURN; ACTUATORS: FASTER. MORE ENERGY IN: MORE", a * 100.0, t * 100.0, s * 100.0)
+            let own = build.parts.iter().flat_map(|p| &p.tiles).any(|t| t.tile_type == "Actuator" && t.makers);
+            let own = if own { format!("\nVELOCITY'S OWN ACTUATOR: {:.1}X AN ORDINARY ONE'S SPEED BONUS", pixbots_build::utility::VELOCITY_OWN) } else { String::new() };
+            format!("PICK-UP {:.0}%  TURNING {:.0}%  TOP SPEED {:.0}%\nALWAYS ON. THRUSTERS: QUICKER TO START, STOP AND TURN; ACTUATORS: FASTER. MORE ENERGY IN: MORE{own}", a * 100.0, t * 100.0, s * 100.0)
         }
         "Anchor" => format!("HOLDS {:.0}% AGAINST AN ENEMY VORTEX'S PULL, {:.0}% OFF ITS WRINGING\nALWAYS ON. MORE ENERGY IN: A FIRMER HOLD", pixbots_build::utility::anchor(build, flow) * 100.0, pixbots_build::utility::anchor(build, flow) * 50.0),
         "Reactive Plating" => format!("A HIT FROM CLOSE BY ({:.0} M) IS ANSWERED WITH {:.0}% OF IT\nNEEDS NO ENERGY. THE BEST PLATE COUNTS", pixbots_sim::world::REACTIVE_RANGE * pixbots_sim::STANDARD_BOT_SCALE, pixbots_build::utility::reactive(build).unwrap_or(0.0) * 100.0),

@@ -76,7 +76,7 @@ mod tests {
         haul.tiles.retain(|t| t.0.rarity < 3);
         assert_eq!(mark_one(&mut none, &mut haul, SHADOW), None);
         assert_eq!(haul.tile_total(), 1);
-        assert!(has_own(SHADOW) && !has_own(0), "the other makers' come later");
+        assert!(has_own(SHADOW) && !has_own(1), "the other makers' come later");
     }
 
     /// It is lifted, laid, raised, filled in, saved and read back, and stays the one it is; it is not sold.
