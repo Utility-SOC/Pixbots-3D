@@ -1,5 +1,6 @@
 //! A run: tournaments, bosses, arch-enemies, drafts, saves, the story gate and LAN play.
 
+use super::weigh;
 use crate::*;
 
 impl App {
@@ -16,7 +17,7 @@ impl App {
     }
 
     /// Start was pressed (Enter, or the garage's button); the press is used up, so it does nothing else.
-    fn take_confirm(&mut self) -> bool {
+    pub(super) fn take_confirm(&mut self) -> bool {
         let pressed = self.input.held.held(Action::Confirm) || self.input.confirm_pulse.get() > 0;
         self.input.held.set(Action::Confirm, false);
         self.input.confirm_pulse.set(0);
@@ -54,31 +55,9 @@ impl App {
                     }
                     self.close_garage();
                 }
-                // the league's displacement budget (the user, 2026-11-29): a bot over it is asked about (`WeighIn`), never swapped unasked
-                if let (Some(info), Some(b)) = (pixbots_tournament::tournament_after_wave(wave), self.build.clone()) {
-                    let (have, cap) = (pixbots_build::displacement::of(&b), pixbots_build::displacement::budget(info.rarity));
-                    self.cup.weight = (have, cap);
-                    if have > cap && (self.autopilot || self.args.run.championship_auto) {
-                        self.saddle_with_spares(info.rarity, wave); // nobody is there to choose
-                        self.garage = false;
-                    } else if have > cap {
-                        if self.cup.weigh == WeighIn::No {
-                            let league = pixbots_tournament::schedule::league_name(&info);
-                            println!("[tournament] wave {wave}: displacement {have} over the {league}'s {cap}: asking");
-                            self.cup.weigh = WeighIn::Ask;
-                            self.draft.shown = 0.0;
-                        }
-                        self.world.set_wave_hold(true);
-                        if self.cup.weigh == WeighIn::Fitting && std::mem::take(&mut self.cup.start) {
-                            self.cup.weigh = WeighIn::Ask; // still too heavy: the cards again
-                            self.draft.shown = 0.0;
-                        }
-                        return;
-                    } else if self.cup.weigh != WeighIn::No && !std::mem::take(&mut self.cup.start) {
-                        return; // it fits now: the player says when
-                    }
+                if !self.weigh_in(wave) {
+                    return;
                 }
-                self.cup.weigh = WeighIn::No;
                 self.cup.wave_done = wave;
                 if let Some(mut run) = tournament::Run::start(wave, self.run_seed ^ wave as u64, &self.cup.last_result, 0.5) {
                     println!(
@@ -194,28 +173,7 @@ impl App {
                     let _ = std::fs::write(dir.join("tournament_last.txt"), self.cup.last_result.join("\n"));
                 }
                 self.cup.run = None;
-                if let Some(own) = self.cup.spares_backup.take() {
-                    if let Some(s) = self.session.as_mut() {
-                        s.on_loan = false;
-                    }
-                    // the spares go back on the shelf: the tiles on them return to the haul, the copies made for them come back out (a copy
-                    // sold meanwhile is paid back from the scrap), and the player's own bot is theirs again
-                    let on_spares = self.tiles_on_bot();
-                    for t in on_spares {
-                        self.world.haul_mut().give(t);
-                    }
-                    for t in std::mem::take(&mut self.cup.spares_copies) {
-                        let h = self.world.haul_mut();
-                        if !h.take(&t) {
-                            h.scrap = h.scrap.saturating_sub(pixbots_sim::scrap_value(t.rarity));
-                        }
-                    }
-                    if let Some(s) = self.session.as_mut() {
-                        s.editor = pixbots_build::editor::Editor::new(own);
-                    }
-                    self.refresh_player_build();
-                    self.hud.toasts.push(("THE SPARES GO BACK ON THE SHELF: YOUR OWN BOT AGAIN".to_string(), 2, 0.0));
-                }
+                self.spares_back();
                 self.world.set_table_override(None); // back to the run's own table
                 self.plan_armed = false;
                 self.world.set_wave_hold(false); // the breather runs and the next wave (the one after the 25th) follows
@@ -270,6 +228,32 @@ impl App {
                 }
                 tournament::Step::Played | tournament::Step::Over => {}
             },
+        }
+    }
+
+    /// The loaned spares go back, if the player is on them, and their own bot is theirs again.
+    pub(super) fn spares_back(&mut self) {
+        if let Some(own) = self.cup.spares_backup.take() {
+            if let Some(s) = self.session.as_mut() {
+                s.on_loan = false;
+            }
+            // the spares go back on the shelf: the tiles on them return to the haul, the copies made for them come back out (a copy
+            // sold meanwhile is paid back from the scrap), and the player's own bot is theirs again
+            let on_spares = self.tiles_on_bot();
+            for t in on_spares {
+                self.world.haul_mut().give(t);
+            }
+            for t in std::mem::take(&mut self.cup.spares_copies) {
+                let h = self.world.haul_mut();
+                if !h.take(&t) {
+                    h.scrap = h.scrap.saturating_sub(pixbots_sim::scrap_value(t.rarity));
+                }
+            }
+            if let Some(s) = self.session.as_mut() {
+                s.editor = pixbots_build::editor::Editor::new(own);
+            }
+            self.refresh_player_build();
+            self.hud.toasts.push(("THE SPARES GO BACK ON THE SHELF: YOUR OWN BOT AGAIN".to_string(), 2, 0.0));
         }
     }
 
@@ -428,7 +412,7 @@ impl App {
         let dir = warroom::data_dir().ok_or("no data folder")?;
         let build = self.session.as_ref().map(|s| s.editor.build.clone()).or_else(|| self.build.clone()).ok_or("no bot to save")?;
         let g = self.link.last_snap.as_ref().map(|sn| sn.game).ok_or("the game has not started")?;
-        let wave = runsave::resume_wave(g.wave, cleared);
+        let wave = if cleared && self.cup.wave_done == g.wave && self.cup.run.is_none() { g.wave + 1 } else { runsave::resume_wave(g.wave, cleared) };
         let (tiles, parts, scrap) = runsave::from_haul(self.world.haul());
         let difficulty = pixbots_sim::Difficulty::ALL.iter().position(|d| *d == self.args.rules.difficulty).unwrap_or(1);
         let upgraded = runsave::upgraded_of(self.world.haul());
@@ -459,13 +443,13 @@ impl App {
         let tiles = self.build.iter().flat_map(|b| b.parts.iter()).flat_map(|p| p.tiles.iter());
         tiles
             .filter(|t| !t.is_fixed && !pixbots_sim::loot::is_plumbing(&t.tile_type) && t.tile_type != "Core Reactor")
-            .map(|t| pixbots_sim::LootTile::new(&t.tile_type, t.rarity))
+            .map(|t| pixbots_sim::LootTile::leveled(&t.tile_type, t.rarity, t.level))
             .collect()
     }
 
     /// "Saddled with the spares" (the user, 2026-11-29): for this tournament the player's bot is a random set of components from different
     /// makers that fits the league; their own bot is kept aside and comes back when the tournament ends.
-    fn saddle_with_spares(&mut self, league_rarity: u8, wave: u32) {
+    pub(super) fn saddle_with_spares(&mut self, league_rarity: u8, wave: u32) {
         let spares = pixbots_build::displacement::spares(league_rarity, (self.run_seed as u32) ^ wave);
         if self.cup.spares_backup.is_none() {
             self.cup.spares_backup = self.build.clone();
@@ -631,36 +615,6 @@ impl App {
             && !self.in_ui_menu()
     }
 
-    /// Whether the two cards of a bot too heavy for its league are up.
-    pub(crate) fn weigh_open(&self) -> bool {
-        self.cup.weigh == WeighIn::Ask && self.net.range.is_none() && self.story.cutscene.is_none() && self.photo.is_none() && !self.in_ui_menu()
-    }
-
-    /// Answer them: 0 goes to the garage for lighter parts, 1 takes the loaned bot.
-    fn weigh_pick(&mut self, k: Option<usize>) {
-        if self.draft.shown < draft::FRESH_SECONDS {
-            return;
-        }
-        self.take_confirm();
-        let wave = self.world.director().wave;
-        match k {
-            Some(0) => {
-                self.cup.weigh = WeighIn::Fitting;
-                self.cup.start = false;
-                self.garage = true;
-                self.world.note_garage_visit();
-                self.hud.toasts.push(("SWAP IN SMALLER PARTS (PARTS), THEN PRESS START".to_string(), 1, 0.0));
-            }
-            Some(1) => {
-                if let Some(info) = pixbots_tournament::tournament_after_wave(wave) {
-                    self.cup.weigh = WeighIn::No;
-                    self.saddle_with_spares(info.rarity, wave);
-                }
-            }
-            _ => {}
-        }
-    }
-
     /// Any cards at all: the draft's, the ante's or the weigh-in's.
     pub(crate) fn cards_open(&self) -> bool {
         self.draft_open() || self.ante_open() || self.weigh_open()
@@ -675,25 +629,9 @@ impl App {
     /// What the cards ask, and the cards.
     pub(crate) fn cards_up(&self) -> (String, Vec<draft::Card>) {
         if self.weigh_open() {
-            let (have, cap) = self.cup.weight;
-            let [a, b, ..] = self.draft_keys();
-            let cards = vec![
-                draft::Card {
-                    key: a,
-                    rarity: 3,
-                    rarity_name: "YOUR OWN BOT".into(),
-                    kind: "FIT SMALLER PARTS".into(),
-                    text: "TO THE GARAGE: SWAP A PART OR TWO FOR SMALLER ONES, THEN START".into(),
-                },
-                draft::Card {
-                    key: b,
-                    rarity: 0,
-                    rarity_name: "A LOANED BOT".into(),
-                    kind: "PLAY ON SPARES".into(),
-                    text: "YOUR BOT IS PUT ASIDE, UNTOUCHED, AND COMES BACK AFTER".into(),
-                },
-            ];
-            return (format!("TOO BIG FOR THIS TOURNAMENT: {have}, AND THE MOST IS {cap}"), cards);
+            let wave = self.world.director().wave;
+            let league = pixbots_tournament::tournament_after_wave(wave).map_or(String::new(), |i| pixbots_tournament::schedule::league_name(&i));
+            return weigh::cards(self.cup.weigh, self.cup.weight, wave, &league, self.draft_keys());
         }
         if self.ante_open() {
             let league = self.cup.run.as_ref().map_or(0, |r| r.info.rarity.min(4));
@@ -762,7 +700,7 @@ impl App {
         self.draft.shown = if self.cards_open() { self.draft.shown + dt.as_secs_f32().min(0.1) } else { 0.0 };
         // (and while the bot is weighed in, or loaned parts are built out: Start goes on to the tournament there, not to the next wave)
         let weighing = self.cup.weigh != WeighIn::No || (self.cup.spares_backup.is_some() && self.cup.run.is_none());
-        if weighing && self.cup.weigh != WeighIn::Ask && self.take_confirm() {
+        if weighing && !matches!(self.cup.weigh, WeighIn::Ask | WeighIn::Offer) && self.take_confirm() {
             self.cup.start = true; // read before the sim runs: its ticks use the press up
         }
         let weighing = weighing || self.cup.run.as_ref().is_some_and(|r| r.stage != tournament::Stage::InMatch); // (nor past a tournament)
@@ -805,7 +743,7 @@ impl App {
     pub(crate) fn draft_hover(&self) -> Option<usize> {
         let (w, h) = self.gl.as_ref().map(|g| (g.size.0 as f32, g.size.1 as f32))?;
         let s = hud::ui_scale(h);
-        draft::card_at(w / s, h / s, if self.ante_open() { 2 } else { 4 }, self.garage_point())
+        draft::card_at(w / s, h / s, self.cards_up().1.len(), self.garage_point())
     }
 
     /// Keep card `k` of the draft (the tile goes in the haul), or none of them.

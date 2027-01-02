@@ -203,14 +203,18 @@ pub(crate) struct StoryProgress {
     pub(crate) cutscene_click: bool,
 }
 
-/// A bot too heavy for the tournament's league: what the player is doing about it. Only a card lends them a bot (the owner, 2027-01-01: a stray
+/// On the way to a tournament: what the player has been asked, and is doing about it. Only a card lends them a bot (the owner, 2027-01-01: a stray
 /// Enter had swapped the bot for the spares a fifth of a second after the garage opened, and it looked wiped).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) enum WeighIn {
     #[default]
     No,
-    /// The two cards are up: fit lighter parts, or play on a loaned bot.
+    /// The bot is too big and the cards are up: fit smaller parts, play on a loaned bot, or skip.
     Ask,
+    /// The bot fits and the cards are up: enter, or skip.
+    Offer,
+    /// They chose to enter.
+    Entered,
     /// In the garage, fitting lighter parts: Start goes on when the bot fits, and asks again while it does not.
     Fitting,
 }

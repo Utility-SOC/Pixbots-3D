@@ -232,7 +232,7 @@ mod tests {
 
     #[test]
     fn a_click_finds_the_card_under_it_at_every_window_size() {
-        for (w, h, n) in [(1280.0, 720.0, 4), (1920.0, 1080.0, 4), (800.0, 600.0, 4), (1280.0, 720.0, 2)] {
+        for (w, h, n) in [(1280.0, 720.0, 4), (1920.0, 1080.0, 4), (800.0, 600.0, 4), (1280.0, 720.0, 2), (1280.0, 720.0, 3)] {
             assert_eq!(card_rects(w, h, n).len(), n);
             for (i, r) in card_rects(w, h, n).iter().enumerate() {
                 assert!(r[0] >= 0.0 && r[0] + r[2] <= w && r[1] + r[3] <= h, "{w}x{h}: {r:?}");

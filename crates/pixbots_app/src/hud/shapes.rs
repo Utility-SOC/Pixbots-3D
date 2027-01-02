@@ -394,4 +394,18 @@ mod tests {
         let lines = wrap_line(&crate::stakes::card_text(&worst), 10.5, cw - 28.0).len();
         assert!(lines <= ((ch - 66.0) / 16.0) as usize, "{lines} lines");
     }
+
+    #[test]
+    fn the_words_on_the_cards_before_a_tournament_fit() {
+        for (now, n) in [(crate::WeighIn::Offer, 2), (crate::WeighIn::Ask, 3)] {
+            let keys = ["1", "2", "3", "4"].map(String::from);
+            let (head, cards) = crate::app::weigh::cards(now, (1234, 1000), 9975, "Mythic Grand Championship", keys);
+            let [_, _, cw, ch] = crate::draft::card_rects(1280.0, 720.0, n)[0];
+            for c in &cards {
+                let lines = wrap_line(&c.text, 10.5, cw - 28.0).len();
+                assert!(lines <= ((ch - 66.0) / 16.0) as usize, "{}: {lines} lines", c.kind);
+            }
+            assert!(Batch::text_width(&head, 16.0) < 1240.0, "{head}");
+        }
+    }
 }

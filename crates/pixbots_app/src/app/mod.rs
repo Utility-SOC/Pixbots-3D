@@ -11,3 +11,4 @@ mod run;
 mod screens;
 mod start;
 pub(crate) mod state;
+pub(crate) mod weigh;
