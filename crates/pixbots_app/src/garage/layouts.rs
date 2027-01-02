@@ -1,11 +1,9 @@
 //! Every part keeps its layout (the owner, 2027-01-01): a part taken off gives its loose tiles to the haul and is remembered as it was built; put on
 //! again, it is laid out from the haul as before. A tile that is gone leaves its hex empty, and no tile is ever made or lost.
 
-use super::HexCoord;
-use super::Session;
-use pixbots_build::flow::is_link;
+use super::{bays, HexCoord, Session};
 use pixbots_build::model::Part;
-use pixbots_sim::{Haul, LootTile};
+use pixbots_sim::Haul;
 
 /// How many parts are remembered; the one untouched longest goes first.
 const KEPT: usize = 200;
@@ -16,15 +14,6 @@ pub struct Layout {
     pub part: Part,
     /// Hexes whose tile was not in the haul at the last fitting: still remembered, as long as nothing else is put there.
     pub short: Vec<(i32, i32)>,
-}
-
-/// Take `t` out of the haul, at its own level or else the best there is. Returns the level taken.
-fn take_like(haul: &mut Haul, t: &LootTile) -> Option<u8> {
-    if haul.take(t) {
-        return Some(t.level);
-    }
-    let best = haul.tiles.iter().map(|(x, _)| x).filter(|x| x.tile_type == t.tile_type && x.rarity == t.rarity).max_by_key(|x| x.level).cloned()?;
-    haul.take(&best).then_some(best.level)
 }
 
 impl Session {
@@ -64,28 +53,19 @@ impl Session {
             return;
         };
         // the worn part's tiles go in first: the two may share them
-        let mut stock = haul.clone();
-        for t in worn.tiles.iter().filter(|t| !t.is_fixed && !is_link(&t.tile_type)) {
-            stock.give(LootTile::leveled(&t.tile_type, t.rarity, t.level));
+        let (mut stock, mut opened) = (haul.clone(), self.opened);
+        for t in worn.tiles.iter().filter(|t| bays::is_loose(t)) {
+            opened.off(&bays::as_loot(t));
+            bays::with_field(t).into_iter().for_each(|t| stock.give(t));
         }
         let mut laid = self.layouts[i].part.clone();
-        let mut short: Vec<HexCoord> = Vec::new();
-        laid.tiles.retain_mut(|t| {
-            if t.is_fixed || is_link(&t.tile_type) {
-                return true;
-            }
-            match take_like(&mut stock, &LootTile::leveled(&t.tile_type, t.rarity, t.level)) {
-                Some(level) => t.level = level,
-                None => short.push(t.coord),
-            }
-            short.last() != Some(&t.coord)
-        });
-        let back = laid.tiles.iter().filter(|t| !t.is_fixed && !is_link(&t.tile_type)).count();
+        let short = bays::lay(&mut laid.tiles, &mut stock, &mut opened);
+        let back = laid.tiles.iter().filter(|t| bays::is_loose(t)).count();
         if let Err(e) = self.editor.replace_part(laid) {
             return self.say(e.say());
         }
-        *haul = stock;
-        self.layouts[i].short = short.iter().map(|h| (h.q, h.r)).collect();
+        (*haul, self.opened) = (stock, opened);
+        self.layouts[i].short = short.iter().map(|t| (t.coord.q, t.coord.r)).collect();
         self.remember(worn);
         self.edited();
         let tiles = |n: usize| format!("{n} tile{}", if n == 1 { "" } else { "s" });
@@ -177,7 +157,8 @@ impl Session {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use pixbots_build::BodySlot;
+    use pixbots_build::{flow::is_link, BodySlot};
+    use pixbots_sim::LootTile;
 
     fn bot(name: &str) -> pixbots_build::Build {
         pixbots_build::load_build(&format!("{}/../../config/builds/{name}.json", env!("CARGO_MANIFEST_DIR"))).unwrap()

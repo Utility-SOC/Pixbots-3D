@@ -209,6 +209,8 @@ pub struct Session {
     lifted: Vec<Tile>,
     /// Every part taken off in this run, as it was built (`layouts.rs`).
     layouts: Vec<layouts::Layout>,
+    /// What the run's Drone Bays have given up of what they came with (`bays.rs`); saved with the run.
+    pub opened: bays::Opened,
     /// The bot on the bench is a loaned one (a tournament's spares): its parts are not remembered or raised.
     pub on_loan: bool,
     /// RAISE was pressed once, on this part at this rarity: the next press pays.
@@ -217,6 +219,8 @@ pub struct Session {
     moving: Option<Tile>,
 }
 
+mod bays;
+pub use bays::Opened;
 mod layouts;
 
 /// How many lifted tiles the garage remembers.
@@ -310,6 +314,7 @@ impl Session {
             held_link: None,
             lifted: Vec::new(),
             layouts: Vec::new(),
+            opened: Default::default(),
             on_loan: false,
             raise_asked: None,
             moving: None,
@@ -355,9 +360,10 @@ impl Session {
                 continue;
             }
             let before = loose_of(&self.editor.build, &[s]);
-            relevel(haul, &before, &mut [&mut tiles]);
+            relevel(haul, &on_grid(&self.editor.build, &[s]), &mut [&mut tiles]);
             if self.editor.set_tiles(s, tiles).is_ok() {
-                conserve(haul, &before, &loose_of(&self.editor.build, &[s]));
+                let after = loose_of(&self.editor.build, &[s]);
+                self.settle(haul, &before, &after);
                 n += placed.len();
             }
         }
@@ -447,17 +453,19 @@ impl Session {
         }
         let before = loose_of(&self.editor.build, &r.changed);
         let mut plans: Vec<(BodySlot, Vec<Tile>)> = r.changed.iter().filter_map(|s| r.build.part(*s).map(|p| (*s, p.tiles.clone()))).collect();
-        relevel(haul, &before, &mut plans.iter_mut().map(|p| &mut p.1).collect::<Vec<_>>());
+        relevel(haul, &on_grid(&self.editor.build, &r.changed), &mut plans.iter_mut().map(|p| &mut p.1).collect::<Vec<_>>());
         let mut laid = 0;
         for (s, tiles) in plans {
             if self.editor.set_tiles(s, tiles).is_err() {
-                conserve(haul, &before, &loose_of(&self.editor.build, &r.changed));
+                let after = loose_of(&self.editor.build, &r.changed);
+                self.settle(haul, &before, &after);
                 self.say("could not rebuild that part");
                 return laid;
             }
             laid += 1;
         }
-        conserve(haul, &before, &loose_of(&self.editor.build, &r.changed));
+        let after = loose_of(&self.editor.build, &r.changed);
+        self.settle(haul, &before, &after);
         self.inv_sel = self.inv_sel.min(self.view(haul).len().saturating_sub(1));
         self.edited();
         self.say(format!("rebuilt {} part{}: {:.0} to {:.0}", r.changed.len(), if r.changed.len() == 1 { "" } else { "s" }, r.before, r.after));
@@ -540,9 +548,7 @@ impl Session {
             part.keep_growth(raised);
         }
         let tiles = self.editor.replace_part(part)?;
-        for t in &tiles {
-            haul.give(LootTile::leveled(&t.tile_type, t.rarity, t.level));
-        }
+        self.bring_back(&tiles, haul);
         if let Some(worn) = worn {
             self.remember(worn);
         }
@@ -881,9 +887,7 @@ impl Session {
                 match self.editor.set_tiles(slot, kept) {
                     Ok(()) => {
                         let n = lifted.len();
-                        for t in lifted {
-                            haul.give(LootTile::leveled(&t.tile_type, t.rarity, t.level));
-                        }
+                        self.bring_back(&lifted, haul);
                         self.edited();
                         self.say(format!("{n} tile{} back in the haul", if n == 1 { "" } else { "s" }));
                     }
@@ -1011,12 +1015,16 @@ impl Session {
                     fresh.level = item.level;
                     fresh
                 });
-                match self.editor.place(slot, h, tile) {
+                let bay = (item.tile_type == bays::BAY).then(|| self.bay_from(tile.clone(), haul)).flatten();
+                match self.editor.place(slot, h, bay.as_ref().map_or(tile, |b| b.0.clone())) {
                     Ok(()) => {
                         if let Some(i) = known {
                             self.lifted.remove(i);
                         }
-                        haul.take(&item);
+                        match bay {
+                            Some((_, stock, opened)) => (*haul, self.opened) = (stock, opened),
+                            None => _ = haul.take(&item),
+                        }
                         let n = self.view(haul).len();
                         self.inv_sel = self.inv_sel.min(n.saturating_sub(1));
                         self.edited();
@@ -1042,15 +1050,13 @@ impl Session {
                 }
                 match self.editor.remove(slot, h) {
                     Ok(tile) => {
-                        haul.give(LootTile::leveled(&tile.tile_type, tile.rarity, tile.level));
+                        self.bring_back([&tile], haul);
                         self.edited();
                         self.say(format!("{} back in the haul", tile.tile_type.to_lowercase()));
                         if self.lifted.len() >= LIFTED_KEPT {
                             self.lifted.remove(0);
                         }
-                        // a lifted Drone Bay is remembered with a new bay's field: its own would let undo copy the drone, and none could not be opened
-                        let loadout = Tile::fresh(&tile.tile_type, tile.rarity).loadout;
-                        self.lifted.push(Tile { loadout, ..tile });
+                        self.lifted.push(tile); // (a Drone Bay's field is laid again from the haul: `bay_from`)
                     }
                     Err(e) => self.say(e.say()),
                 }
@@ -1081,7 +1087,8 @@ impl Session {
         if !self.editor.undo() {
             return false;
         }
-        conserve(haul, &before, &loose_of(&self.editor.build, &ALL_SLOTS));
+        let after = loose_of(&self.editor.build, &ALL_SLOTS);
+        self.settle(haul, &before, &after);
         true
     }
 
@@ -1090,7 +1097,8 @@ impl Session {
         if !self.editor.redo() {
             return false;
         }
-        conserve(haul, &before, &loose_of(&self.editor.build, &ALL_SLOTS));
+        let after = loose_of(&self.editor.build, &ALL_SLOTS);
+        self.settle(haul, &before, &after);
         true
     }
 
@@ -1503,14 +1511,15 @@ pub(crate) fn element_rgb(syn: Option<u8>) -> [f32; 3] {
 const ALL_SLOTS: [BodySlot; 7] =
     [BodySlot::Torso, BodySlot::LeftArm, BodySlot::RightArm, BodySlot::LeftLeg, BodySlot::RightLeg, BodySlot::Head, BodySlot::Backpack];
 
-/// The loose tiles of those parts, each as the haul would hold it.
+/// The loose tiles of those parts and of the Drone Bays on them, each as the haul would hold it.
 fn loose_of(b: &Build, slots: &[BodySlot]) -> Vec<LootTile> {
-    b.parts
-        .iter()
-        .filter(|p| slots.contains(&p.slot))
-        .flat_map(|p| p.tiles.iter().filter(|t| !t.is_fixed))
-        .map(|t| LootTile::leveled(&t.tile_type, t.rarity, t.level))
-        .collect()
+    b.parts.iter().filter(|p| slots.contains(&p.slot)).flat_map(|p| p.tiles.iter().filter(|t| !t.is_fixed)).flat_map(bays::with_field).collect()
+}
+
+/// The same without what is inside a Drone Bay: what a new layout of those parts may use.
+fn on_grid(b: &Build, slots: &[BodySlot]) -> Vec<LootTile> {
+    let parts = b.parts.iter().filter(|p| slots.contains(&p.slot));
+    parts.flat_map(|p| p.tiles.iter().filter(|t| !t.is_fixed)).map(bays::as_loot).collect()
 }
 
 /// A new layout lays level-1 tiles: give it the best levels there are of each (type, rarity), from what it lifts and what the haul holds.

@@ -1131,6 +1131,7 @@ fn main() {
         app.draft.offers = runsave::to_offers(&r);
         if let Some(s) = app.session.as_mut() {
             s.load_layouts(&r.layouts);
+            s.opened = garage::Opened(r.opened_bays);
         }
         if let (Some((_, st)), Some(saved)) = (app.story.book.as_mut(), r.story) {
             *st = saved;

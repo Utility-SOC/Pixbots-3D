@@ -138,6 +138,8 @@ pub struct RunSave {
     pub parts: Vec<SavedPart>,
     /// The layouts of parts taken off: a part code and the hexes whose tile was missing (`garage/layouts.rs`).
     pub layouts: Vec<(String, Vec<(i32, i32)>)>,
+    /// Drone Bays of each rarity that have given up the mount they came with (`garage/bays.rs`).
+    pub opened_bays: [u32; 5],
     pub scrap: u32,
     pub story_wave: u32,
     pub story: Option<pixbots_build::story::StoryState>,

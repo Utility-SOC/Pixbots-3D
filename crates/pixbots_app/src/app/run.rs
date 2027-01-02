@@ -426,6 +426,7 @@ impl App {
             upgraded,
             parts,
             layouts: self.session.as_ref().map(|s| s.layouts_saved()).unwrap_or_default(),
+            opened_bays: self.session.as_ref().map(|s| s.opened.0).unwrap_or_default(),
             scrap,
             story_wave: self.story.wave,
             story: self.story.book.as_ref().map(|(_, st)| st.clone()),
