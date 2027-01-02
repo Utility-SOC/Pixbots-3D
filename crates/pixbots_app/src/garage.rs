@@ -1419,7 +1419,11 @@ pub fn accessory_lines(tile_type: &str, build: &pixbots_build::Build, flow: &pix
         "Splitter" => "SPLITS ENERGY ACROSS ITS FACES SO MORE THAN ONE GUN CAN SHARE A REACTOR".to_string(),
         "Elemental Infuser" => "TURNS PART OF PASSING ENERGY INTO ITS ELEMENT (T PICKS WHICH) AND ADDS MORE".to_string(),
         "Accessory Return" => "ENERGY YOUR HEAD AND BACKPACK SEND BACK COMES IN HERE AND LEAVES BY THE FACES YOU SWITCH ON\nLINE THEIR ROUTES WITH AMPLIFIERS OR INFUSERS, THEN AIM THIS AT YOUR ARMS. LIFT IT AND PUT IT DOWN LIKE A LINK\nFACES BY RARITY: 3, 3, 4, 5, 6".to_string(),
-        "Weapon Mount" => "A GUN. IT FIRES ONLY WHEN ENERGY REACHES IT, ON YOUR FIRE GROUPS".to_string(),
+        "Weapon Mount" => {
+            let own = build.parts.iter().flat_map(|p| &p.tiles).any(|t| t.tile_type == "Weapon Mount" && t.makers);
+            let own = if own { format!("\nA FARSIGHT MOUNT HITS {:.1}X AS HARD AS AN ORDINARY ONE", pixbots_build::shots::FARSIGHT_OWN) } else { String::new() };
+            format!("A GUN. IT FIRES ONLY WHEN ENERGY REACHES IT, ON YOUR FIRE GROUPS{own}")
+        }
         "Cloak Generator" => {
             let c = pixbots_build::cloak::cloak(build, flow)?;
             let firing = match c.firing {

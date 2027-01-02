@@ -60,7 +60,7 @@ pub const PAGES: [Page; 5] = [
         title: "YOUR MAKER'S TILE",
         intro: "Each maker's signature tile is already on your bot. What it does:",
         lines: &[
-            "FARSIGHT, Weapon Mount: a third barrel. It is fed by the plumbing beside it, so keep that hex's neighbours full.",
+            "FARSIGHT, Weapon Mount: a third barrel, and yours is a Farsight Mount: 2.5 times the damage. Keep the hexes beside it full.",
             "AEGIS, Shield Generator: a shield that works from the energy flowing into it. It takes a share, so your guns hit a little softer.",
             "SHADOW, Cloak Generator: hides the bot. Yours is a Shadow Cloak: fire while hidden and it only drains faster. It ends a branch.",
             "VELOCITY, Actuator: a higher top speed, and yours is a Velocity Actuator: 2.5 times the bonus. It ends a branch; any energy will do.",

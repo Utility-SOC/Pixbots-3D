@@ -322,6 +322,10 @@ pub fn tile_angle(tile: &crate::model::Tile, entry: f32) -> f32 {
     }
 }
 
+/// Farsight's own Weapon Mount hits this many times as hard as an ordinary one, at the same rate and with the same projectile (the owner, 2026-12-31:
+/// "Farsight's weapon mount should do 2.5x damage").
+pub const FARSIGHT_OWN: f64 = 2.5;
+
 fn preview_for(build: &Build, o: &Output) -> Option<(ShotPreview, f32)> {
     if o.kind != OutputKind::Weapon || o.magnitude <= 0.0 {
         return None;
@@ -360,6 +364,7 @@ fn preview_for(build: &Build, o: &Output) -> Option<(ShotPreview, f32)> {
         kind = WeaponKind::Explosive;
     }
     let angle = tile_angle(tile, entry_angle(o.part, o.entry_dir));
+    let damage = if tile.makers { damage * FARSIGHT_OWN } else { damage }; // (last, so that it counts once and changes nothing else)
     Some((
         ShotPreview {
             slot: o.part,
@@ -494,6 +499,19 @@ mod tests {
         syn[7] = 90.0;
         assert!(!is_nuclear(&syn), "a trace of nuclear in a kinetic packet is not a warhead");
         assert_eq!(kind_for(10, 1.0), WeaponKind::Nuclear);
+    }
+
+    #[test]
+    fn farsights_own_mount_hits_two_and_a_half_times_as_hard_and_is_otherwise_the_same() {
+        for (reactor, amp, mount, charge) in [(0, 0, 0, 1), (1, 2, 3, 1), (4, 4, 4, 1), (2, 1, 3, 2)] {
+            let mut b = torso(vec![at("Core Reactor", reactor, 0), at("Amplifier", amp, 1), at("Weapon Mount", mount, 2), at("Accumulator", 3, 3)], 4);
+            b.parts[0].tiles[2].charge = charge;
+            let mut own = b.clone();
+            own.parts[0].tiles[2].makers = true;
+            let (p, o) = (specs(&b)[0], specs(&own)[0]);
+            assert!((o.damage / p.damage - 2.5).abs() < 1e-4, "{} against {}", o.damage, p.damage);
+            assert_eq!(pixbots_sim::MountSpec { damage: p.damage, ..o }, p, "the rate, the projectile and all the rest");
+        }
     }
 
     #[test]
