@@ -15,7 +15,9 @@ impl App {
             || (self.args.rules.auto_waves
                 && self.link.last_snap.as_ref().map(|s| s.game.phase != pixbots_sim::Phase::Fighting).unwrap_or(true)
                 && self.time.run_time > 1.0);
-        if self.input.held.held(Action::Confirm) || auto || self.input.confirm_pulse.get() > 0 {
+        let pulse = self.input.confirm_pulse.get();
+        self.input.confirm_pulse.set(pulse.saturating_sub(1)); // (the garage's button: a press a few ticks long)
+        if self.input.held.held(Action::Confirm) || auto || pulse > 0 {
             pixbots_sim::command::BTN_CONFIRM
         } else {
             0
@@ -840,9 +842,6 @@ impl App {
         });
         if self.in_garage() {
             // Garage view: the bot stands still and the mouse orbits the camera.
-            if self.input.confirm_pulse.get() > 0 {
-                self.input.confirm_pulse.set(self.input.confirm_pulse.get() - 1);
-            }
             // (the mouse in the garage is read every frame, in `garage_input`: the game is paused there and does not tick)
             return PlayerCommand { player: 0, seq: self.link.seq, buttons: self.confirm_bits(), ..Default::default() };
         }

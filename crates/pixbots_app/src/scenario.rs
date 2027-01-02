@@ -327,7 +327,7 @@ impl crate::App {
                     } else if self.cup.run.is_some() {
                         self.tournament_confirm(); // Enter on the tournament's board
                     } else {
-                        self.input.confirm_pulse.set(4);
+                        self.start_pressed();
                     }
                     true
                 }

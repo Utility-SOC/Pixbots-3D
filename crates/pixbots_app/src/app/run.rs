@@ -24,6 +24,21 @@ impl App {
         pressed
     }
 
+    /// Start was pressed in the garage: the next wave.
+    pub(crate) fn start_pressed(&mut self) {
+        self.leave_garage_to_start();
+        self.input.confirm_pulse.set(4);
+    }
+
+    /// A garage opened by hand (Tab) in the breather stops the game, and with it the press of Start (the owner, 2027-01-02: "why can't I launch
+    /// mission?"): it shuts first. Not on the way to a tournament, which shuts the garage itself once the bot fits.
+    pub(crate) fn leave_garage_to_start(&mut self) {
+        let for_a_wave = self.cup.weigh == WeighIn::No && self.cup.loan.is_none() && self.cup.run.is_none();
+        if self.garage && for_a_wave && self.bay.editing_slot.is_none() && !self.args.rules.carrier_mode {
+            self.close_garage();
+        }
+    }
+
     /// Championships: start one after every 25th wave, notice when the player's match ends, and show the board.
     pub(crate) fn tournament_frame(&mut self) {
         if self.args.run.championship.is_some()

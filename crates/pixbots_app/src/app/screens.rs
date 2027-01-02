@@ -27,6 +27,9 @@ impl App {
                 self.hud.toasts.push(("CHOOSE FIRST: D-PAD LEFT, UP OR RIGHT, DOWN TAKES NONE".to_string(), 1, 0.0));
             }
         }
+        if f.held.contains(&Action::Confirm) && !self.input.pad_held.contains(&Action::Confirm) && !self.cards_open() && self.story.cutscene.is_none() {
+            self.leave_garage_to_start();
+        }
         self.input.pad_held = f.held;
         if f.look != (0.0, 0.0) {
             self.input.mouse_dx += f.look.0;

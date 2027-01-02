@@ -367,6 +367,7 @@ impl App {
             Action::Confirm if self.story.cutscene.is_none() && self.story_gate() => {
                 self.input.held.set(action, false); // the press started a cinematic instead of the wave
             }
+            Action::Confirm if self.garage && self.story.cutscene.is_none() => self.leave_garage_to_start(), // (the key stays held: the sim reads it)
             Action::Confirm | Action::Fire1 if self.story.cutscene.is_some() => {
                 self.story.cutscene_click = true;
                 self.input.held.set(action, false); // the click belongs to the scene, not the game

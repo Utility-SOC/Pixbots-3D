@@ -295,7 +295,7 @@ impl App {
                 } else if self.draft_action(Action::Confirm) {
                     // the cards are up: they are answered first
                 } else if self.story.cutscene.is_none() && !self.story_gate() {
-                    self.input.confirm_pulse.set(4);
+                    self.start_pressed();
                 }
             }
             Some(flat::Hit::Hex(t)) => {
