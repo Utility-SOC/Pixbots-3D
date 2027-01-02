@@ -518,16 +518,10 @@ impl Hud {
             }
             None
         } else {
-            let (pw, row_h) = (560.0f32.min(w - 40.0), 30.0);
-            let px = (w - pw) * 0.5;
-            let y_start = (h - (m.rows.len() as f32 * row_h + 130.0)).max(20.0) * 0.5 + 52.0;
-            if mx >= px && mx <= px + pw && my >= y_start {
-                let idx = ((my - y_start) / row_h) as usize;
-                if idx < m.rows.len() {
-                    return Some((idx, ((mx - px) / pw).clamp(0.0, 1.0)));
-                }
-            }
-            None
+            title::menu_rows(w, h, m)
+                .iter()
+                .position(|r| mx >= r.rect[0] && mx <= r.rect[0] + r.rect[2] && my >= r.rect[1] && my < r.rect[1] + r.rect[3])
+                .map(|i| (i, ((mx - (w - 560.0f32.min(w - 40.0)) * 0.5) / 560.0f32.min(w - 40.0)).clamp(0.0, 1.0)))
         }
     }
 }
@@ -683,6 +677,72 @@ mod tests {
     fn the_fight_panels_hide_with_the_reticle() {
         let hidden = HudFrame { show_reticle: false, subtitle: None, ..fighting() };
         assert!(paint(1280.0, 720.0, &hidden).layers.is_empty());
+    }
+
+    #[test]
+    fn every_key_shows_beside_its_label_and_a_click_lands_on_the_row_drawn() {
+        // the owner, 2027-01-02: "some of the labels are longer than the button/too long to see the key mapped"
+        let b = crate::actions::Bindings::default();
+        let mut m = crate::menu::Menu::new();
+        m.page = crate::menu::Page::Keys;
+        let mut two = 0;
+        for sel in 0..crate::menu::rebindable().len() + 2 {
+            m.sel = sel;
+            let v = m.view(&b, 5.0);
+            let rows = title::menu_rows(1280.0, 720.0, &v);
+            for (i, (r, (label, value, _))) in rows.iter().zip(&v.rows).enumerate() {
+                let [x, y, w, h] = r.rect;
+                for l in &r.lines {
+                    assert!(x + 14.0 + Batch::text_width(l, 13.0) + 10.0 < x + w - 14.0 - Batch::text_width(value, 13.0), "{label}: {value}");
+                }
+                two += usize::from(r.lines.len() == 2);
+                assert!(r.lines.len() <= 2, "{label}");
+                for at in [y + 1.0, y + h - 1.0] {
+                    assert_eq!(Hud::menu_hit(1280.0, 720.0, &v, [x + w * 0.5, at]).map(|h| h.0), Some(i), "{label}");
+                }
+            }
+            let last = rows.last().unwrap().rect;
+            assert!(rows[0].rect[1] >= 52.0 && last[1] + last[3] < 690.0, "row {sel}: the page stays on the screen");
+        }
+        assert!(two > 0);
+    }
+
+    #[test]
+    fn every_line_of_every_scene_stays_inside_its_box() {
+        // the owner, 2027-01-02: "some of the cinematic dialogue still goes out of the box"
+        fn texts(v: &serde_json::Value, out: &mut Vec<String>) {
+            match v {
+                serde_json::Value::Object(o) => o.iter().for_each(|(k, v)| match v.as_str() {
+                    Some(t) if k == "text" => out.push(t.to_string()),
+                    _ => texts(v, out),
+                }),
+                serde_json::Value::Array(a) => a.iter().for_each(|v| texts(v, out)),
+                _ => {}
+            }
+        }
+        let mut all = vec!["a much longer line than any scene has today ".repeat(12)];
+        for dir in ["cutscenes", "story", "g/cutscenes"] {
+            for f in std::fs::read_dir(format!("{}/../../config/{dir}", env!("CARGO_MANIFEST_DIR"))).unwrap() {
+                let t = std::fs::read_to_string(f.unwrap().path()).unwrap();
+                texts(&serde_json::from_str(&t).unwrap(), &mut all);
+            }
+        }
+        assert!(all.len() > 100, "{}", all.len());
+        for (w, h) in [(1280.0, 720.0), (960.0, 720.0), (1000.0, 600.0)] {
+            for t in &all {
+                let mut c = Canvas::new(w, h);
+                title::cutscene(&mut c, Some(("Frank", t, t.chars().count(), true)), 0.6);
+                let layer = |n: usize| {
+                    let mut b = Batch::new(w, h);
+                    b.verts.clone_from(&c.layers[n].0.verts);
+                    bounds(&Canvas { layers: vec![(b, [1.0; 4])], ..Canvas::new(w, h) })
+                };
+                // bars, hint, panel, edge, name, words
+                let (panel, words) = (layer(2), layer(5));
+                assert!(words[0] >= panel[0] && words[2] <= panel[2] && words[1] >= panel[1] && words[3] <= panel[3], "{w}x{h} {words:?} in {panel:?}: {t}");
+                assert!(panel[1] > h * 0.115, "{t}");
+            }
+        }
     }
 
     #[test]

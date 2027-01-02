@@ -2,6 +2,37 @@
 
 use super::*;
 
+/// The height of a menu row, and what each further line of a long label adds to it.
+const ROW_H: f32 = 30.0;
+const ROW_LINE: f32 = 17.0;
+
+/// A row of a menu page: where it is, and its label in as many lines as it takes to stay clear of the value on the right.
+pub(super) struct MenuRow {
+    pub rect: [f32; 4],
+    pub lines: Vec<String>,
+}
+
+/// The rows of a menu page, in the middle of the screen with the title over them. Drawing and clicking both go by this.
+pub(super) fn menu_rows(w: f32, h: f32, m: &crate::menu::MenuView) -> Vec<MenuRow> {
+    let pw = 560.0f32.min(w - 40.0);
+    let mut rows: Vec<MenuRow> = m
+        .rows
+        .iter()
+        .map(|(label, value, _)| {
+            let taken = if value.is_empty() { 0.0 } else { Batch::text_width(value, 13.0) + 20.0 };
+            let lines = wrap_line(&pixbots_build::lang::tr(label), 13.0, (pw - 28.0 - taken).max(pw * 0.4));
+            MenuRow { rect: [(w - pw) * 0.5, 0.0, pw, ROW_H + ROW_LINE * lines.len().saturating_sub(1) as f32], lines }
+        })
+        .collect();
+    let tall: f32 = rows.iter().map(|r| r.rect[3]).sum();
+    let mut y = (h - (tall + 130.0)).max(20.0) * 0.5 + 52.0;
+    for r in &mut rows {
+        r.rect[1] = y;
+        y += r.rect[3];
+    }
+    rows
+}
+
 /// The title screen, or a menu page over the game.
 pub(super) fn menu(out: &mut Canvas, f: &HudFrame) {
     let (w, h) = (out.w, out.h);
@@ -27,23 +58,27 @@ pub(super) fn menu(out: &mut Canvas, f: &HudFrame) {
             }
             out.fill(wipe, [1.0, 0.85, 0.45, 0.10 * (1.0 - p)]);
         }
-        let (pw, row_h) = (560.0f32.min(w - 40.0), 30.0);
-        let (px, mut y) = ((w - pw) * 0.5, (h - (m.rows.len() as f32 * row_h + 130.0)).max(20.0) * 0.5 + (1.0 - k) * 24.0);
+        let pw = 560.0f32.min(w - 40.0);
+        let (rows, rise) = (menu_rows(w, h, m), (1.0 - k) * 24.0);
+        let mut y = rows.first().map_or((h - 130.0).max(20.0) * 0.5, |r| r.rect[1] - 52.0) + rise;
         let mut t = out.batch();
         t.text(w * 0.5 - Batch::text_width(&m.title, 22.0) * 0.5, y, 22.0, &m.title, 2.0);
         out.fill(t, with(acc, 0.98 * k));
         y += 52.0;
-        for (label, value, sel) in &m.rows {
+        for ((_, value, sel), row) in m.rows.iter().zip(&rows) {
+            let [px, _, pw, row_h] = row.rect;
             let pop = if *sel && m.sel_age < 0.06 { 0.95 + 0.05 * m.sel_age / 0.06 } else { 1.0 };
             let mut back = out.batch();
             back.rect(px + pw * (1.0 - pop) * 0.5, y + (row_h - 4.0) * (1.0 - pop) * 0.5, pw * pop, (row_h - 4.0) * pop);
             out.fill(back, if *sel { [0.85, 0.62, 0.10, 0.95 * k] } else { [0.08, 0.10, 0.18, 0.9 * k] });
             let mut l = out.batch();
-            l.text(px + 14.0, y + 7.0, 13.0, label, 1.0);
+            for (i, line) in row.lines.iter().enumerate() {
+                l.text(px + 14.0, y + 7.0 + i as f32 * ROW_LINE, 13.0, line, 1.0);
+            }
             out.fill(l, if *sel { [0.05, 0.05, 0.08, 1.0] } else { [0.9, 0.93, 1.0, 0.95] });
             if !value.is_empty() {
                 let mut v = out.batch();
-                v.text(px + pw - 14.0 - Batch::text_width(value, 13.0), y + 7.0, 13.0, value, 1.0);
+                v.text(px + pw - 14.0 - Batch::text_width(value, 13.0), y + (row_h - 4.0 - 13.0) * 0.5 + 0.5, 13.0, value, 1.0);
                 out.fill(v, if *sel { [0.05, 0.05, 0.08, 1.0] } else { with(acc, 0.98) });
             }
             y += row_h;
@@ -156,7 +191,13 @@ pub(super) fn cutscene(out: &mut Canvas, line: Option<(&str, &str, usize, bool)>
     hint.text(w - 24.0 - Batch::text_width("esc  skip", 11.0), 12.0, 11.0, "esc  skip", 1.0);
     out.fill(hint, [0.7, 0.75, 0.85, 0.55]);
     if let Some((name, text, shown, complete)) = line {
-        let (px, py, pw, ph) = (w * 0.10, h * 0.70, w * 0.80, h * 0.155);
+        // the whole line is laid out before the first letter shows, so no word jumps to the next row as it is typed; a long one makes the box taller
+        let (px, pw, foot) = (w * 0.10, w * 0.80, h * 0.855);
+        let th = (h * 0.026).clamp(15.0, 21.0);
+        let whole = pixbots_build::lang::tr(text);
+        let rows = wrap_line(&whole, th, pw - 36.0);
+        let ph = (h * 0.155).max(40.0 + rows.len() as f32 * th * 1.35 + 10.0);
+        let py = foot - ph;
         let mut panel = out.batch();
         panel.rect(px, py, pw, ph);
         out.fill(panel, [0.05, 0.07, 0.14, 0.90]);
@@ -169,22 +210,21 @@ pub(super) fn cutscene(out: &mut Canvas, line: Option<(&str, &str, usize, bool)>
         let mut nm = out.batch();
         nm.text(px + 18.0, py + 12.0, 15.0, name, 1.0);
         out.fill(nm, [0.70, 0.95, 1.0, 1.0]);
-        // typewriter text, word-wrapped to the box
+        // the letters typed so far (spaces are not counted: wrapping drops some); a translation types at the pace of the original
+        let letters = |s: &str| s.chars().filter(|c| !c.is_whitespace()).count();
         let typed: String = text.chars().take(shown).collect();
-        let th = (h * 0.032).clamp(16.0, 26.0);
-        let mut lines: Vec<String> = vec![String::new()];
-        for word in typed.split(' ') {
-            let cur = lines.last().cloned().unwrap_or_default();
-            let candidate = if cur.is_empty() { word.to_string() } else { format!("{cur} {word}") };
-            if Batch::text_width(&candidate, th) > pw - 36.0 && !cur.is_empty() {
-                lines.push(word.to_string());
-            } else if let Some(l) = lines.last_mut() {
-                *l = candidate;
-            }
-        }
+        let mut left = if complete { usize::MAX } else { letters(&typed) * letters(&whole) / letters(text).max(1) };
         let mut tb = out.batch();
-        for (i, l) in lines.iter().enumerate() {
-            tb.text(px + 18.0, py + 40.0 + i as f32 * (th * 1.35), th, l, 1.0);
+        for (i, row) in rows.iter().enumerate() {
+            let part: String = row
+                .chars()
+                .take_while(|c| {
+                    let on = c.is_whitespace() || left > 0;
+                    left = left.saturating_sub(usize::from(!c.is_whitespace()));
+                    on
+                })
+                .collect();
+            tb.text(px + 18.0, py + 40.0 + i as f32 * (th * 1.35), th, &part, 1.0);
         }
         out.fill(tb, [0.93, 0.95, 0.99, 1.0]);
         if complete && (t * 2.0) as i32 % 2 == 0 {

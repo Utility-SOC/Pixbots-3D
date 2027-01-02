@@ -185,7 +185,7 @@ pub(crate) struct ScreenArgs {
     pub(crate) weapons: bool,
     /// `--dial N`: with --weapons, open the aim dial on weapon N (screenshots).
     pub(crate) dial: Option<usize>,
-    /// `--menu pause|settings|keys`: open the pause menu on that page at start (screenshots).
+    /// `--menu pause|settings|keys`: open the pause menu on that page at start; `keys:20` on its row 20 (screenshots).
     pub(crate) menu: Option<String>,
     pub(crate) search: Option<String>,
     /// The garage editor: place, lift, turn and configure tiles from the haul, with the energy view (garage.rs). On by default (approved 2026-11-21); `--no-editor` turns it off.

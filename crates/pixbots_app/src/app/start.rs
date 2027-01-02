@@ -238,7 +238,9 @@ impl App {
             },
             menu: args_menu.map(|p| {
                 let mut m = menu::Menu::new();
-                m.page = match p.as_str() {
+                let (page, row) = p.split_once(':').unwrap_or((&p, "0"));
+                m.sel = row.parse().unwrap_or(0);
+                m.page = match page {
                     "settings" => menu::Page::Settings,
                     "keys" => menu::Page::Keys,
                     _ => menu::Page::Pause,
