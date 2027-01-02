@@ -29,6 +29,9 @@ fn component(p: &Part) -> Value {
                 o.insert("r".into(), json!(t.coord.r));
                 o.insert("is_fixed".into(), json!(t.is_fixed));
                 o.insert("body_slot".into(), json!(p.slot as u8));
+                if t.makers {
+                    o.insert("makers_own".into(), json!(true));
+                }
                 if let Some(s) = t.target_slot {
                     o.insert("target_slot".into(), json!(s));
                 }

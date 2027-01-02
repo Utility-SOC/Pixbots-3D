@@ -9,7 +9,7 @@ const NEEDED: [&str; 3] = ["Weapon Mount", "Missile Rack", "Microcore"];
 /// Whether one of these may be put up. `own` is the tile the player's maker gives at the start of a run.
 pub fn may_stake(haul: &Haul, t: &LootTile, own: Option<&str>) -> bool {
     let kind = t.tile_type.as_str();
-    let makers = kind == "Heartwood Beacon" || (own == Some(kind) && t.rarity == pixbots_sim::loot::LEGENDARY);
+    let makers = t.makers || kind == "Heartwood Beacon" || (own == Some(kind) && t.rarity == pixbots_sim::loot::LEGENDARY);
     let count = || haul.tiles.iter().filter(|(x, _)| x.tile_type == kind).map(|(_, n)| *n).sum::<u32>();
     !makers && !pixbots_sim::loot::is_structural(kind) && !(NEEDED.contains(&kind) && count() <= 1)
 }
@@ -45,7 +45,7 @@ pub fn ante(haul: &Haul, league: u8, own: Option<&str>) -> Option<Vec<LootTile>>
 
 /// A tile as the screens name it.
 pub fn name(t: &LootTile) -> String {
-    format!("{} {}", pixbots_sim::loot::RARITY_NAMES[t.rarity.min(4) as usize], t.tile_type).to_uppercase()
+    format!("{} {}", pixbots_sim::loot::RARITY_NAMES[t.rarity.min(4) as usize], t.name()).to_uppercase()
 }
 
 /// Several tiles in one line, the same ones counted: "2 RARE AMPLIFIER, 1 COMMON SPLITTER".

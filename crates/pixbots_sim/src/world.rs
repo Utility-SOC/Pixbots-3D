@@ -685,11 +685,11 @@ impl Haul {
         Some(v)
     }
 
-    /// Sell every tile of rarity up to `max_rarity` for scrap (G's "Sell Common / <= Uncommon / <= Rare"); returns (tiles sold, scrap gained).
+    /// Sell every tile of rarity up to `max_rarity` for scrap, never a maker's own (G's "Sell Common / <= Uncommon / <= Rare"); returns (tiles sold, scrap gained).
     pub fn sell_up_to(&mut self, max_rarity: u8) -> (u32, u32) {
         let (mut n, mut gained) = (0, 0);
         self.tiles.retain(|(t, c)| {
-            if t.rarity <= max_rarity {
+            if t.rarity <= max_rarity && !t.makers {
                 n += *c;
                 gained += scrap_value(t.rarity) * *c;
                 false

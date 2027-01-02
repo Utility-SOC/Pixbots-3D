@@ -17,6 +17,9 @@ struct RawHex {
 
 #[derive(Deserialize, Default)]
 struct RawTile {
+    /// A maker's own tile; only this game writes it.
+    #[serde(default)]
+    makers_own: bool,
     #[serde(default)]
     tile_type: String,
     #[serde(default)]
@@ -179,6 +182,7 @@ fn part_of(c: RawComp, depth: u8) -> Option<Part> {
                 };
                 Tile {
                     full_faces: false,
+                    makers: t.makers_own && pixbots_sim::loot::makers_name(&t.tile_type).is_some(),
                     tile_type: pixbots_sim::loot::name_now(&t.tile_type).to_string(),
                     category: t.category,
                     rarity,

@@ -135,6 +135,9 @@ pub struct RunSave {
     pub tiles: Vec<(String, u8, u32)>,
     /// Upgraded tiles of the stash: (tile type, rarity, level, count).
     pub upgraded: Vec<(String, u8, u8, u32)>,
+    /// Makers' own tiles in the stash: (tile type, rarity, level, count). And whether the run has had the one it starts with.
+    pub makers_own: Vec<(String, u8, u8, u32)>,
+    pub makers_given: bool,
     pub parts: Vec<SavedPart>,
     /// The layouts of parts taken off: a part code and the hexes whose tile was missing (`garage/layouts.rs`).
     pub layouts: Vec<(String, Vec<(i32, i32)>)>,
@@ -163,12 +166,16 @@ impl RunSave {
         // a line of no tiles would turn into four billion when one is taken from it
         self.tiles.retain(|t| t.2 > 0);
         self.upgraded.retain(|t| t.3 > 0);
+        self.makers_own.retain(|t| t.3 > 0);
+        self.makers_own.truncate(100);
         self.tiles.truncate(1000);
         self.upgraded.truncate(1000);
-        for (rarity, n) in self.tiles.iter_mut().map(|t| (&mut t.1, &mut t.2)).chain(self.upgraded.iter_mut().map(|t| (&mut t.1, &mut t.3))) {
+        for (rarity, n) in
+            self.tiles.iter_mut().map(|t| (&mut t.1, &mut t.2)).chain(self.upgraded.iter_mut().chain(&mut self.makers_own).map(|t| (&mut t.1, &mut t.3)))
+        {
             (*rarity, *n) = ((*rarity).min(4), (*n).min(MANY));
         }
-        for t in &mut self.upgraded {
+        for t in self.upgraded.iter_mut().chain(&mut self.makers_own) {
             t.2 = t.2.min(pixbots_sim::MAX_TILE_LEVEL);
         }
         self.offers.retain(|o| o.0 > 0 && o.1.len() == 3 && o.1.iter().all(|t| pixbots_sim::loot::TILE_TYPES.contains(&pixbots_sim::loot::name_now(&t.0))));
@@ -208,14 +215,19 @@ pub fn resume_wave(wave: u32, cleared: bool) -> u32 {
 
 /// The stash as it is saved.
 pub fn from_haul(h: &pixbots_sim::world::Haul) -> (Vec<(String, u8, u32)>, Vec<SavedPart>, u32) {
-    let tiles = h.tiles.iter().filter(|(t, _)| t.level <= 1).map(|(t, n)| (t.tile_type.clone(), t.rarity, *n)).collect();
+    let tiles = h.tiles.iter().filter(|(t, _)| t.level <= 1 && !t.makers).map(|(t, n)| (t.tile_type.clone(), t.rarity, *n)).collect();
     let parts = h.parts.iter().map(|p| SavedPart { slot: p.slot, rarity: p.rarity, seed: p.seed, prefix: p.prefix.to_string(), kit: p.kit }).collect();
     (tiles, parts, h.scrap)
 }
 
 /// The stash's upgraded tiles as they are saved (`from_haul` holds the rest).
 pub fn upgraded_of(h: &pixbots_sim::world::Haul) -> Vec<(String, u8, u8, u32)> {
-    h.tiles.iter().filter(|(t, _)| t.level > 1).map(|(t, n)| (t.tile_type.clone(), t.rarity, t.level, *n)).collect()
+    h.tiles.iter().filter(|(t, _)| t.level > 1 && !t.makers).map(|(t, n)| (t.tile_type.clone(), t.rarity, t.level, *n)).collect()
+}
+
+/// The makers' own tiles in the stash as they are saved.
+pub fn makers_own_of(h: &pixbots_sim::world::Haul) -> Vec<(String, u8, u8, u32)> {
+    h.tiles.iter().filter(|(t, _)| t.makers).map(|(t, n)| (t.tile_type.clone(), t.rarity, t.level, *n)).collect()
 }
 
 /// A saved part's name back as the game's own words (the only prefixes there are).
@@ -236,6 +248,7 @@ pub fn to_haul(r: &RunSave) -> pixbots_sim::world::Haul {
             .iter()
             .map(|(t, rar, n)| (pixbots_sim::LootTile::new(t, *rar), *n))
             .chain(r.upgraded.iter().map(|(t, rar, lv, n)| (pixbots_sim::LootTile::leveled(t, *rar, *lv), *n)))
+            .chain(r.makers_own.iter().map(|(t, rar, lv, n)| (pixbots_sim::LootTile::leveled(t, *rar, *lv).makers(true), *n)))
             .collect(),
         parts: r
             .parts

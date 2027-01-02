@@ -191,15 +191,37 @@ pub struct LootTile {
     pub rarity: u8,
     /// Paid upgrades travel with the tile (1: none).
     pub level: u8,
+    /// A maker's own tile (`MAKERS_OWN`): better than the ordinary one of its type, and never in with them.
+    pub makers: bool,
+}
+
+/// The tile types that a maker builds a better one of (the owner, 2026-12-31): the type, and what the maker's own is called. A maker's own tile keeps its
+/// type and carries a mark beside it, so that everything that asks for the type still finds it.
+pub const MAKERS_OWN: [(&str, &str); 1] = [("Cloak Generator", "Shadow Cloak")];
+
+/// What the maker's own tile of this type is called; None: no maker has one.
+pub fn makers_name(tile_type: &str) -> Option<&'static str> {
+    MAKERS_OWN.iter().find(|m| m.0 == tile_type).map(|m| m.1)
 }
 
 impl LootTile {
+    /// The same tile as its maker's own one (nothing changes for a type without one), or as an ordinary one.
+    pub fn makers(mut self, on: bool) -> Self {
+        self.makers = on && makers_name(&self.tile_type).is_some();
+        self
+    }
+
+    /// The name on the screens.
+    pub fn name(&self) -> &str {
+        makers_name(&self.tile_type).filter(|_| self.makers).unwrap_or(&self.tile_type)
+    }
+
     pub fn new(tile_type: &str, rarity: u8) -> Self {
         Self::leveled(tile_type, rarity, 1)
     }
 
     pub fn leveled(tile_type: &str, rarity: u8, level: u8) -> Self {
-        Self { tile_type: name_now(tile_type).to_string(), rarity, level: level.max(1) }
+        Self { tile_type: name_now(tile_type).to_string(), rarity, level: level.max(1), makers: false }
     }
 }
 

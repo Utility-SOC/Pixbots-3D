@@ -875,7 +875,7 @@ fn lay_grid(
             hover,
             empty,
             ticks,
-            glyph: tile.map(|t| t.tile_type.clone()),
+            glyph: tile.map(|t| t.name().to_string()),
             picked,
             broken: s.breaks().contains(&target),
         });
@@ -1023,7 +1023,7 @@ fn popup(
     }
     let pick_w = picker.iter().map(|(b, _)| b.rect[0] + b.rect[2]).fold(0.0f32, f32::max);
     let pick_h = picker.iter().map(|(b, _)| b.rect[1] + b.rect[3]).fold(0.0f32, f32::max);
-    let title = tile.map_or("EMPTY HEX".to_string(), |x| x.tile_type.to_uppercase());
+    let title = tile.map_or("EMPTY HEX".to_string(), |x| x.name().to_uppercase());
     let inner = rows.iter().map(|r| r.1).fold(pick_w.max(crate::hud::Batch::text_width(&title, POPUP_TITLE)), f32::max);
     let panel_h = POPUP_HEAD + rows.len() as f32 * 36.0 + if picker.is_empty() { 0.0 } else { pick_h + 6.0 } + 6.0;
     let low = fh.c[1] > tall * 0.5; // a tile low on the screen puts the panel up top, and the other way round

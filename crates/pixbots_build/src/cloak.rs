@@ -7,6 +7,11 @@
 //! six amplifiers about 180, k 0.75.) While cloaked, enemies only notice the bot close up; firing or taking a hit breaks it, and the first
 //! 0.25 s after it breaks every shot does 2.5x damage (G's ambush). The charge refills after a pause. Several generators add their durations.
 
+//!
+//! Shadow's own (the owner, 2026-12-31: "the shadow specialized cloak should allow shooting while cloaked, general cloaks should not"): firing does not
+//! break it, the charge drains `FIRING_DRAIN` times as fast while the trigger is held. A hit breaks it like any other, and there is no ambush once
+//! the bot has fired from under it.
+
 use crate::flow::BuildFlow;
 use crate::model::Build;
 
@@ -18,6 +23,8 @@ pub const HALF_ENERGY: f64 = 60.0;
 pub const DURATION_BONUS: f32 = 1.5;
 pub const RECHARGE_BONUS: f32 = 2.0;
 pub const DETECT_CUT: f32 = 0.6;
+/// How many times as fast Shadow's own cloak drains while the bot fires from under it.
+pub const FIRING_DRAIN: f32 = 3.0;
 /// The standard range a foe sees a cloaked bot from (`pixbots_sim::ai::CLOAK_DETECT`).
 pub const DETECT: f32 = 30.0;
 
@@ -29,12 +36,15 @@ pub struct Cloak {
     /// How fast it refills (1 the standard), and how close a foe must come to notice the cloaked bot (metres).
     pub recharge: f32,
     pub detect: f32,
+    /// Shadow's own is among them: how many times as fast the charge drains while firing. None: firing breaks it.
+    pub firing: Option<f32>,
 }
 
 pub fn cloak(build: &Build, flow: &BuildFlow) -> Option<Cloak> {
     let mut seconds = 0.0f32;
     let mut power = 0.0f64;
     let mut any = false;
+    let mut own = false;
     for part in &build.parts {
         for t in part.tiles.iter().filter(|t| t.tile_type == "Cloak Generator") {
             let arrived = flow
@@ -46,10 +56,16 @@ pub fn cloak(build: &Build, flow: &BuildFlow) -> Option<Cloak> {
             seconds += DURATION[t.rarity.min(4) as usize];
             power += arrived;
             any = true;
+            own |= t.makers;
         }
     }
     let k = (power / (power + HALF_ENERGY)) as f32;
-    any.then_some(Cloak { seconds: seconds * (1.0 + DURATION_BONUS * k), recharge: 1.0 + RECHARGE_BONUS * k, detect: DETECT * (1.0 - DETECT_CUT * k) })
+    any.then_some(Cloak {
+        seconds: seconds * (1.0 + DURATION_BONUS * k),
+        recharge: 1.0 + RECHARGE_BONUS * k,
+        detect: DETECT * (1.0 - DETECT_CUT * k),
+        firing: own.then_some(FIRING_DRAIN),
+    })
 }
 
 #[cfg(test)]
@@ -86,6 +102,14 @@ mod tests {
         let max = 1.0 + DURATION_BONUS;
         assert!(lo >= DURATION[0] && lo <= DURATION[0] * max && hi >= DURATION[4] && hi <= DURATION[4] * max && hi > lo);
         let k = c(Some(1)).unwrap();
+        assert!(k.firing.is_none(), "firing breaks an ordinary one");
+        let mut b = build_with(Some(1));
+        b.parts[0].tiles[1].makers = true;
+        let own = cloak(&b, &crate::flow::simulate_build(&b)).unwrap();
+        assert_eq!(own, Cloak { firing: Some(FIRING_DRAIN), ..k }, "Shadow's own is the same cloak, and may fire");
+        let back = crate::load::parse_build(&crate::save::to_json(&b)).unwrap();
+        assert!(back.parts[0].tiles.iter().any(|t| t.makers && t.name() == "Shadow Cloak"), "saved and read back");
+        assert!(back.parts[0].clone().without_makers_own().tiles.iter().all(|t| !t.makers));
         assert!(k.recharge > 1.0 && k.detect < DETECT, "power also speeds the refill and hides it closer in: {k:?}");
     }
 }

@@ -71,6 +71,7 @@ impl Vitals {
         w.set_gadgets(self.gadgets);
         w.set_utility(self.agility, self.anchor, self.reactive, self.phase);
         w.set_cloak(self.cloak.map(|c| c.seconds));
+        w.set_cloak_firing(self.cloak.and_then(|c| c.firing));
         if let Some(c) = self.cloak {
             w.set_cloak_power(c.recharge, c.detect);
         }
@@ -107,6 +108,9 @@ impl Vitals {
         }
         if let Some(c) = self.cloak {
             add("CLOAK LASTS", c.seconds, " S");
+            if let Some(d) = c.firing {
+                add("CLOAK, FIRING", c.seconds / d, " S");
+            }
             add("CLOAK FILLS IN", 10.0 / c.recharge, " S");
             add("CLOAK SEEN FROM", c.detect, " M");
         }

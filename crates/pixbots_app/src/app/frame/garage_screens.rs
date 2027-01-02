@@ -91,8 +91,8 @@ impl App {
             let start = if self.bay.editing_slot.is_some() { "SAVE & BACK".to_string() } else { self.start_label(snap) };
             let weapon_list: Vec<(String, u8)> = Self::weapon_rows(s);
             let drag = match self.flat.drag {
-                Some(FlatDrag::Row(_)) => s.selected(self.world.haul()).map(|t| t.tile_type.to_uppercase()),
-                Some(FlatDrag::Hex(t)) => s.tile_at(t).map(|t| t.tile_type.to_uppercase()),
+                Some(FlatDrag::Row(_)) => s.selected(self.world.haul()).map(|t| t.name().to_uppercase()),
+                Some(FlatDrag::Hex(t)) => s.tile_at(t).map(|t| t.name().to_uppercase()),
                 Some(FlatDrag::Weapon(i)) => weapon_list.get(i).map(|w| w.0.clone()),
                 Some(FlatDrag::Dial) => None,
                 None => s.held_link.as_ref().map(|(_, _, t)| t.tile_type.to_uppercase()),

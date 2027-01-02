@@ -70,6 +70,8 @@ pub struct Tile {
     pub mode: u8,
     /// Decoy Projector sync target: `None` = even spread across independent decoy events, `Some((slot, q, r))` = fire in sync with that generator.
     pub decoy_sync: Option<(BodySlot, i32, i32)>,
+    /// A maker's own tile (`pixbots_sim::loot::MAKERS_OWN`).
+    pub makers: bool,
 }
 
 impl Tile {
@@ -96,9 +98,15 @@ impl Tile {
             groups: 1,
             mode: 0,
             decoy_sync: None,
+            makers: false,
         };
         crate::flow::apply_defaults(&mut t);
         t
+    }
+
+    /// The name on the screens.
+    pub fn name(&self) -> &str {
+        pixbots_sim::loot::makers_name(&self.tile_type).filter(|_| self.makers).unwrap_or(&self.tile_type)
     }
 }
 
@@ -143,6 +151,12 @@ impl Tile {
 }
 
 impl Part {
+    /// Makers' own tiles in a part that came from outside the run (a code, a saved bot) are ordinary ones: they are not handed out that way.
+    pub fn without_makers_own(mut self) -> Part {
+        self.tiles.iter_mut().for_each(|t| t.makers = false);
+        self
+    }
+
     /// The tile covering `hex`: the one anchored there, or a multi-hex tile reaching over it.
     pub fn tile_index_at(&self, hex: HexCoord) -> Option<usize> {
         self.tiles.iter().position(|t| t.coord == hex).or_else(|| self.tiles.iter().position(|t| is_multi_hex(&t.tile_type) && t.cells().contains(&hex)))

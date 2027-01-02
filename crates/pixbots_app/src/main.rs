@@ -33,6 +33,7 @@ mod gfx;
 mod hud;
 mod kpi;
 mod lan;
+mod makers_own;
 #[cfg(test)]
 #[path = "../../pixbots_build/src/mangle.rs"]
 mod mangle;
@@ -705,7 +706,8 @@ fn resolve_build(arg: Option<&str>) -> Option<pixbots_build::Build> {
     };
     if let Some(text) = code_text {
         return match pixbots_build::share::decode(&text) {
-            Ok(s) => {
+            Ok(mut s) => {
+                s.build.parts = s.build.parts.into_iter().map(|p| p.without_makers_own()).collect();
                 println!("[share] code read: {} part(s), {:.0} energy to weapons (worked out here)", s.build.parts.len(), s.weapon_energy());
                 Some(s.build)
             }
@@ -1135,6 +1137,9 @@ fn main() {
             s.load_layouts(&r.layouts);
             s.load_bots(&r.bots);
             s.opened = garage::Opened(r.opened_bays);
+        }
+        if !r.makers_given {
+            app.give_makers_own(r.maker);
         }
         if let (Some((_, st)), Some(saved)) = (app.story.book.as_mut(), r.story) {
             *st = saved;

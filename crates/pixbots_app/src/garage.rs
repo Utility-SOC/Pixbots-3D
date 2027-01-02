@@ -283,7 +283,7 @@ pub fn kind_label(k: Option<u8>) -> &'static str {
 /// The inventory as a sorted list: by tile type, then rarity.
 pub fn inventory(haul: &Haul) -> Vec<(LootTile, u32)> {
     let mut v = haul.tiles.clone();
-    v.sort_by(|a, b| a.0.tile_type.cmp(&b.0.tile_type).then(a.0.rarity.cmp(&b.0.rarity)).then(b.0.level.cmp(&a.0.level)));
+    v.sort_by(|a, b| a.0.tile_type.cmp(&b.0.tile_type).then(a.0.rarity.cmp(&b.0.rarity)).then(b.0.makers.cmp(&a.0.makers)).then(b.0.level.cmp(&a.0.level)));
     v
 }
 
@@ -702,7 +702,7 @@ impl Session {
         }
         let keep = self.inv_sel;
         self.apply(GarageAction::Remove, Some(src), haul);
-        let lifted = LootTile::leveled(&tile.tile_type, tile.rarity, tile.level);
+        let lifted = bays::as_loot(&tile);
         let found = self.view(haul).iter().position(|(t, _)| *t == lifted);
         if let Some(i) = found {
             self.inv_sel = i;
@@ -734,7 +734,7 @@ impl Session {
 
     pub fn selected(&self, haul: &Haul) -> Option<LootTile> {
         if let Some((_, _, ref t)) = self.held_link {
-            return Some(LootTile::leveled(&t.tile_type, t.rarity, t.level));
+            return Some(bays::as_loot(t));
         }
         self.view(haul).get(self.inv_sel).map(|(t, _)| t.clone())
     }
@@ -896,10 +896,13 @@ impl Session {
                 if haul.count(&t) == 0 {
                     return self.say("none of that left to sell");
                 }
+                if t.makers {
+                    return self.say(format!("the {} is its maker's own: it is not for sale", t.name().to_lowercase()));
+                }
                 self.give_up(vec![(t, 1)], haul);
             }
             GarageAction::SellUpTo(max) => {
-                let give: Vec<(LootTile, u32)> = haul.tiles.iter().filter(|(t, _)| t.rarity <= max).cloned().collect();
+                let give: Vec<(LootTile, u32)> = haul.tiles.iter().filter(|(t, _)| t.rarity <= max && !t.makers).cloned().collect();
                 if give.is_empty() {
                     return self.say("nothing of that rarity to sell");
                 }
@@ -1043,11 +1046,12 @@ impl Session {
                 if self.in_drone() && item.tile_type == "Drone Bay" {
                     return self.say("no drone bay inside a drone");
                 }
-                let same = |t: &Tile| (t.tile_type.as_str(), t.rarity, t.level) == (item.tile_type.as_str(), item.rarity, item.level);
+                let same = |t: &Tile| bays::as_loot(t) == item;
                 let known = self.lifted.iter().rposition(same);
                 let tile = self.moving.take().or_else(|| known.map(|i| self.lifted[i].clone())).unwrap_or_else(|| {
                     let mut fresh = Tile::fresh(&item.tile_type, item.rarity);
                     fresh.level = item.level;
+                    fresh.makers = item.makers;
                     fresh
                 });
                 let bay = (item.tile_type == bays::BAY).then(|| self.bay_from(tile.clone(), haul)).flatten();
@@ -1190,7 +1194,7 @@ impl Session {
                 let name = syn.map_or(String::new(), |s| format!("  {}", SYN_NAMES[s as usize % SYN_NAMES.len()].to_uppercase()));
                 let used = if elsewhere.contains(t) { "  IN USE" } else { "" }; // (by another bot)
                 (
-                    format!("{}{} x{}{}{used}", t.tile_type.to_uppercase(), if t.level > 1 { format!(" L{}", t.level) } else { String::new() }, n, name),
+                    format!("{}{} x{}{}{used}", t.name().to_uppercase(), if t.level > 1 { format!(" L{}", t.level) } else { String::new() }, n, name),
                     t.rarity,
                     i == self.inv_sel,
                     syn,
@@ -1418,8 +1422,12 @@ pub fn accessory_lines(tile_type: &str, build: &pixbots_build::Build, flow: &pix
         "Weapon Mount" => "A GUN. IT FIRES ONLY WHEN ENERGY REACHES IT, ON YOUR FIRE GROUPS".to_string(),
         "Cloak Generator" => {
             let c = pixbots_build::cloak::cloak(build, flow)?;
+            let firing = match c.firing {
+                Some(d) => format!("SHADOW'S OWN: FIRE WHILE HIDDEN, IT DRAINS {d:.0}X AS FAST. A HIT BREAKS IT; 2.5X ONLY IF YOU HAD NOT FIRED"),
+                None => "FIRING OR A HIT BREAKS IT; YOUR FIRST SHOTS OUT HIT 2.5X".to_string(),
+            };
             format!(
-                "CLOAK {:.1} S  REFILLS {:.1}X  SEEN FROM {:.0} M (NORMALLY {:.0})\nB CLOAKS ONCE CHARGED, B AGAIN DROPS IT. FIRING OR A HIT BREAKS IT; YOUR FIRST SHOTS OUT HIT 2.5X\nIT REFILLS 2 S AFTER IT DROPS. MORE ENERGY IN: LONGER, FASTER REFILL, HARDER TO SPOT",
+                "CLOAK {:.1} S  REFILLS {:.1}X  SEEN FROM {:.0} M (NORMALLY {:.0})\nB CLOAKS ONCE CHARGED, B AGAIN DROPS IT. {firing}\nIT REFILLS 2 S AFTER IT DROPS. MORE ENERGY IN: LONGER, FASTER REFILL, HARDER TO SPOT",
                 c.seconds, c.recharge, c.detect, pixbots_build::cloak::DETECT
             )
         }
@@ -1571,10 +1579,11 @@ fn on_grid(b: &Build, slots: &[BodySlot]) -> Vec<LootTile> {
 fn relevel(haul: &Haul, before: &[LootTile], layouts: &mut [&mut Vec<Tile>]) {
     let mut pool: Vec<LootTile> = before.to_vec();
     pool.extend(haul.tiles.iter().flat_map(|(t, n)| std::iter::repeat_n(t.clone(), *n as usize)));
-    pool.sort_by_key(|t| std::cmp::Reverse(t.level));
+    pool.sort_by_key(|t| std::cmp::Reverse((t.makers, t.level))); // (a maker's own tile before any other)
     for t in layouts.iter_mut().flat_map(|l| l.iter_mut()).filter(|t| !t.is_fixed) {
         if let Some(i) = pool.iter().position(|x| x.tile_type == t.tile_type && x.rarity == t.rarity) {
-            t.level = pool.remove(i).level;
+            let from = pool.remove(i);
+            (t.level, t.makers) = (from.level, from.makers);
         }
     }
 }
@@ -1597,7 +1606,13 @@ fn conserve(haul: &mut Haul, before: &[LootTile], after: &[LootTile]) {
     }
     for t in new {
         if !haul.take(&t) {
-            let lowest = haul.tiles.iter().map(|(x, _)| x).filter(|x| x.tile_type == t.tile_type && x.rarity == t.rarity).min_by_key(|x| x.level).cloned();
+            let lowest = haul
+                .tiles
+                .iter()
+                .map(|(x, _)| x)
+                .filter(|x| (&x.tile_type, x.rarity, x.makers) == (&t.tile_type, t.rarity, t.makers))
+                .min_by_key(|x| x.level)
+                .cloned();
             if let Some(x) = lowest {
                 haul.take(&x);
             }

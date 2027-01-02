@@ -15,11 +15,15 @@ pub(super) struct PlayerCloak {
     pub(super) idle: u32,
     pub(super) ambush: u32,
     pub(super) prev: bool,
+    /// Shadow's own cloak: firing does not break it, it drains this many times as fast instead (None: an ordinary one, which firing breaks). And
+    /// whether the bot has fired from under it since it went on.
+    pub(super) firing: Option<f32>,
+    pub(super) fired: bool,
 }
 
 impl Default for PlayerCloak {
     fn default() -> Self {
-        Self { seconds: None, charge: 0.0, recharge: 1.0, detect: 0.0, on: false, idle: 0, ambush: 0, prev: false }
+        Self { seconds: None, charge: 0.0, recharge: 1.0, detect: 0.0, on: false, idle: 0, ambush: 0, prev: false, firing: None, fired: false }
     }
 }
 
@@ -393,16 +397,24 @@ impl World {
         self.mechs[0].stealth = 0.0;
     }
 
+    /// Whether the bot may fire from under its cloak, and how many times as fast the charge then drains (None: firing breaks it).
+    pub fn set_cloak_firing(&mut self, drain: Option<f32>) {
+        self.cloak.firing = drain.map(|d| if d.is_finite() { d.clamp(1.0, 20.0) } else { 1.0 });
+        self.cloak.fired = false;
+    }
+
     pub(super) fn break_cloak(&mut self) {
         if self.cloak.on {
             self.cloak.on = false;
-            self.cloak.ambush = AMBUSH_TICKS;
+            if !self.cloak.fired {
+                self.cloak.ambush = AMBUSH_TICKS; // (shots from under Shadow's cloak have given the bot away: no surprise is left)
+            }
             self.cloak.idle = 0;
             self.mechs[0].stealth = 0.0;
         }
     }
 
-    /// The cloak: a press toggles it, it drains while on and recharges after a pause, firing breaks it, and the moment it breaks opens a short
+    /// The cloak: a press toggles it, it drains while on and recharges after a pause, firing breaks it (Shadow's own only drains faster), and the moment it breaks opens a short
     /// window of heavy damage.
     pub(super) fn step_cloak(&mut self, toggled: bool) {
         self.cloak.ambush = self.cloak.ambush.saturating_sub(1);
@@ -416,13 +428,17 @@ impl World {
                 self.break_cloak();
             } else if self.cloak.charge >= 1.0 {
                 self.cloak.on = true;
+                self.cloak.fired = false;
                 self.mechs[0].stealth = 1.0;
                 self.mechs[0].detect = self.cloak.detect;
             }
         }
         if self.cloak.on {
-            self.cloak.charge = (self.cloak.charge - DT).max(0.0);
-            if self.cloak.charge <= 0.0 || self.fire[0].trigger || self.fire[0].alpha {
+            let shooting = self.fire[0].trigger || self.fire[0].alpha;
+            let drain = self.cloak.firing.filter(|_| shooting);
+            self.cloak.fired |= drain.is_some();
+            self.cloak.charge = (self.cloak.charge - DT * drain.unwrap_or(1.0)).max(0.0);
+            if self.cloak.charge <= 0.0 || (shooting && drain.is_none()) {
                 self.break_cloak();
             }
         } else {

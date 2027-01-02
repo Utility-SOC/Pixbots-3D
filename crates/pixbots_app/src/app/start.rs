@@ -514,7 +514,7 @@ fn starting_build(args: &Args) -> Option<pixbots_build::Build> {
         match (pixbots_build::share::decode_part(code), build.as_ref()) {
             (Ok(part), Some(b)) => {
                 println!("[share] grafted {:?} \"{}\" ({} hexes, {} tiles)", part.slot, part.name, part.hexes.len(), part.tiles.len());
-                build = Some(pixbots_build::share::graft(b, &part));
+                build = Some(pixbots_build::share::graft(b, &part.without_makers_own()));
             }
             (Err(e), _) => eprintln!("[share] {e}"),
             (_, None) => eprintln!("[share] nothing to graft onto"),

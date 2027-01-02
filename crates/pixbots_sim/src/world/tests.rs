@@ -1930,6 +1930,48 @@ fn a_cloak_hides_the_bot_until_it_is_hit_then_opens_an_ambush_window_and_recharg
 }
 
 #[test]
+fn firing_breaks_an_ordinary_cloak_and_only_drains_shadows_own() {
+    let run = |own: Option<f32>, fire: bool| {
+        let mut w = game_world();
+        let mut seq = 0;
+        press_confirm(&mut w, &mut seq);
+        w.mechs.iter_mut().skip(1).for_each(|m| m.dead = true);
+        w.set_cloak(Some(4.0));
+        w.set_cloak_firing(own);
+        let plain = w.rule_mult(0);
+        let mut tick = |w: &mut World, buttons: u32| {
+            seq += 1;
+            w.tick(&[PlayerCommand { player: 0, seq, buttons, ..Default::default() }]);
+        };
+        tick(&mut w, BTN_CLOAK);
+        assert!(w.cloak.on);
+        let full = w.cloak.charge;
+        for _ in 0..30 {
+            tick(&mut w, if fire { crate::command::BTN_FIRE_1 } else { 0 });
+        }
+        let (on, drained, bonus) = (w.cloak.on, full - w.cloak.charge, w.rule_mult(0) / plain);
+        // the key again: the cloak comes off
+        tick(&mut w, 0);
+        let hash = w.state_hash();
+        if on {
+            tick(&mut w, BTN_CLOAK);
+            assert!(!w.cloak.on);
+        }
+        (on, drained, bonus, w.rule_mult(0) / plain, hash)
+    };
+    let (on, .., hash) = run(None, true);
+    assert!(!on, "an ordinary cloak breaks when the bot fires");
+    let (on, quiet, _, after, _) = run(Some(3.0), false);
+    assert!(on && (quiet - 0.5).abs() < 0.02, "{quiet}");
+    assert!((after - AMBUSH_MULT).abs() < 1e-4, "a quiet one still ends in an ambush: {after}");
+    let (on, drained, during, after, own_hash) = run(Some(3.0), true);
+    assert!(on && (drained - 1.5).abs() < 0.06, "Shadow's own stays up and drains three times as fast: {drained}");
+    assert!((during - 1.0).abs() < 1e-4 && (after - 1.0).abs() < 1e-4, "hidden shots get no ambush bonus, nor does the end of the cloak: {during} {after}");
+    assert_ne!(hash, own_hash);
+    assert_eq!(own_hash, run(Some(3.0), true).4, "two machines agree");
+}
+
+#[test]
 fn enemies_inside_a_jammer_field_aim_worse_and_outside_it_nothing_changes() {
     let mut w = game_world();
     let mut seq = 0;

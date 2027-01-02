@@ -9,7 +9,7 @@ pub(super) const BAY: &str = "Drone Bay";
 
 /// A tile as the haul holds it.
 pub(super) fn as_loot(t: &Tile) -> LootTile {
-    LootTile::leveled(&t.tile_type, t.rarity, t.level)
+    LootTile::leveled(&t.tile_type, t.rarity, t.level).makers(t.makers)
 }
 
 /// Whether the player may take it off: not the chassis' own, and not a link.
@@ -51,7 +51,13 @@ pub(super) fn take_like(haul: &mut Haul, t: &LootTile) -> Option<u8> {
     if haul.take(t) {
         return Some(t.level);
     }
-    let best = haul.tiles.iter().map(|(x, _)| x).filter(|x| x.tile_type == t.tile_type && x.rarity == t.rarity).max_by_key(|x| x.level).cloned()?;
+    let best = haul
+        .tiles
+        .iter()
+        .map(|(x, _)| x)
+        .filter(|x| (&x.tile_type, x.rarity, x.makers) == (&t.tile_type, t.rarity, t.makers))
+        .max_by_key(|x| x.level)
+        .cloned()?;
     haul.take(&best).then_some(best.level)
 }
 

@@ -411,6 +411,8 @@ impl App {
             maker: load_pick().map(|p| p.0),
             tiles,
             upgraded,
+            makers_own: runsave::makers_own_of(self.world.haul()),
+            makers_given: load_pick().is_some_and(|p| makers_own::has_own(p.0)),
             parts,
             layouts: self.session.as_ref().map(|s| s.layouts_saved()).unwrap_or_default(),
             opened_bays: self.session.as_ref().map(|s| s.opened.0).unwrap_or_default(),
@@ -778,6 +780,10 @@ impl App {
         } else {
             newgame::first_bot(&base, build, maker)
         };
+        let mut b = b;
+        if signature_seated {
+            makers_own::mark_one(&mut b, &mut Default::default(), maker);
+        }
         let m = &newgame::MAKERS[maker.min(newgame::MAKERS.len() - 1)];
         if self.args.screens.editor {
             let mut s = garage::Session::new(b);
@@ -810,7 +816,7 @@ impl App {
             save_paint(&self.paint);
         }
         if !signature_seated {
-            self.world.haul_mut().give(pixbots_sim::LootTile::new(m.tile, 3));
+            self.world.haul_mut().give(pixbots_sim::LootTile::new(m.tile, 3).makers(true));
         }
         // spare tiles to experiment with (the playtesters could not improve their build); auto-fill (J) lays them out
         for (name, rarity, count) in newgame::TINKER_KIT {

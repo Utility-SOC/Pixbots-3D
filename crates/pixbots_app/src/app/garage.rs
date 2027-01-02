@@ -756,7 +756,9 @@ impl App {
         v.fit(&mut self.world);
         if v.cloak.is_some() && !self.frank.cloak_tip_seen {
             self.frank.cloak_tip_seen = true;
-            self.hud.toasts.push(("CLOAK FITTED: B TO VANISH, B AGAIN TO SHOW. FIRING BREAKS IT; YOUR FIRST SHOTS OUT HIT 2.5X".to_string(), 3, 0.0));
+            let own = v.cloak.is_some_and(|c| c.firing.is_some());
+            let how = if own { "SHADOW'S OWN LETS YOU FIRE WHILE HIDDEN, AND DRAINS FASTER THEN" } else { "FIRING BREAKS IT; YOUR FIRST SHOTS OUT HIT 2.5X" };
+            self.hud.toasts.push((format!("CLOAK FITTED: B TO VANISH, B AGAIN TO SHOW. {how}"), 3, 0.0));
         }
         if let Some(s) = self.session.as_mut() {
             s.show_stats(&v);
@@ -1138,7 +1140,7 @@ impl App {
             let maker = pixbots_build::partgen::maker_of(&e.part);
             PartChoice {
                 label: super::parts_list::part_row(&e.part.name, maker, &e.part, &format!("FROM {}", e.from)),
-                part: e.part,
+                part: e.part.without_makers_own(),
                 found: None,
                 shop: None,
                 size: false,

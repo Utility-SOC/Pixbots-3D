@@ -221,6 +221,10 @@ impl World {
         if self.cloak.seconds.is_some() {
             h.f32(self.cloak.charge);
             h.u32(self.cloak.on as u32 + self.cloak.ambush * 2);
+            if let Some(drain) = self.cloak.firing {
+                h.f32(drain);
+                h.u32(self.cloak.fired as u32);
+            }
         }
         for (j, s) in self.statuses.of.iter().enumerate() {
             if s.any() {
