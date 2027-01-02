@@ -68,6 +68,7 @@ pub mod terrainfile;
 pub mod testbed;
 pub mod utility;
 pub mod vehicle_bay;
+pub mod vitals;
 
 pub use chassis::{Chassis, HeadKind, Look, Palette, SlotPlacement, Style};
 pub use convert::{armature_from_build, placements_from_build};

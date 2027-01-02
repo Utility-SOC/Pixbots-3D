@@ -6,6 +6,7 @@
 //! left click place, right click lift, R turn, T element, 1-6 face, wheel or [ ] choose from the haul, F energy view, Z undo, X redo, S save.
 
 use pixbots_build::flow::{BuildFlow, OutputKind, SYN_NAMES};
+use pixbots_build::vitals::{Stat, Vitals};
 use pixbots_build::{BodySlot, Build, Editor, HexCoord, RollMesh, Tile};
 use pixbots_sim::{Haul, LootTile};
 use winit::keyboard::KeyCode;
@@ -216,6 +217,8 @@ pub struct Session {
     /// The other built bots, and the one question before giving up what they use (`bots.rs`, `ask.rs`).
     pub bots: bots::Bots,
     pub ask: Option<ask::Ask>,
+    /// The stat column: what the bot can do before and after the last edit, and the build it is of.
+    stats: (Vec<Stat>, Vec<Stat>, Option<Build>),
     /// The bot's size (its displacement), worked out at each edit.
     pub size: u32,
     /// The bot on the bench is a loaned one (a tournament's spares): its parts are not remembered or raised.
@@ -330,10 +333,23 @@ impl Session {
             bots: Default::default(),
             ask: None,
             size,
+            stats: Default::default(),
             on_loan: false,
             raise_asked: None,
             moving: None,
         }
+    }
+
+    /// The bot as it was just fitted for the fight, for the stat column. What the last edit changed stays marked until the next one.
+    pub fn show_stats(&mut self, v: &Vitals) {
+        if self.stats.2.as_ref() == Some(&self.editor.build) {
+            return;
+        }
+        self.stats = (std::mem::take(&mut self.stats.1), v.stats(), Some(self.editor.build.clone()));
+    }
+
+    pub fn has_stats(&self) -> bool {
+        self.stats.2.is_some()
     }
 
     /// Return a held chassis link back to its original hex (when closing the garage or cancelling).
@@ -1218,6 +1234,11 @@ impl Session {
             let volley: f32 = previews.iter().map(|p| p.hits_for()).sum();
             summary.push(format!("FIREPOWER: {:.0} DPS   {:.0} VOLLEY ({} MOUNTS)", dps, volley, previews.len()));
         }
+        let stats = if self.in_drone() {
+            Vec::new()
+        } else {
+            pixbots_build::vitals::changes(&self.stats.0, &self.stats.1).into_iter().map(|(s, c)| (format!("{} {}", s.name, s.text()), c)).collect()
+        };
         let mut shots = Vec::new();
         if self.show_shots {
             for p in &previews {
@@ -1236,6 +1257,7 @@ impl Session {
         Panel {
             rows,
             summary,
+            stats,
             shots,
             hints: vec![
                 "CLICK PLACE  RIGHT-CLICK LIFT".into(),
@@ -1476,6 +1498,8 @@ pub struct Panel {
     /// (label, rarity, selected, the element the tile has when placed, if it has one)
     pub rows: Vec<(String, u8, bool, Option<u8>)>,
     pub summary: Vec<String>,
+    /// What the bot can do besides shooting: each stat's name and value, and where the last edit changed it, what it was and whether it got better.
+    pub stats: Vec<(String, Option<(String, bool)>)>,
     /// What each fed weapon mount fires (packet mode only).
     pub shots: Vec<String>,
     pub hints: Vec<String>,

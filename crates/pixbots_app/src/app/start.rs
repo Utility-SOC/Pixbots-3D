@@ -768,48 +768,16 @@ fn stock_carrier(w: &mut World) {
 /// The player's bot in the world: its speed, its guns, its body and everything its tiles give it.
 fn fit_player(w: &mut World, args: &Args, b: &pixbots_build::Build) {
     let chassis = pixbots_build::Chassis::shaped(&args.bot.shape, args.bot.look);
-    let mass = pixbots_build::bot_mass(b, &chassis) as f32;
-    let torso = b.part(pixbots_build::BodySlot::Torso);
-    let cap = pixbots3d_core::torso_capacity(torso.map(|t| t.hexes.len()).unwrap_or(1), torso.map(|t| t.rarity).unwrap_or(0));
-    let m = pixbots3d_core::mobility(mass, cap);
-    println!(
-        "[mobility] mass {mass} cubes, torso capacity {cap:.0}, load {:.2} -> speed x{:.2}, accel x{:.2}, turn x{:.2}",
-        mass / cap,
-        m.speed,
-        m.accel,
-        m.turn
-    );
-    w.set_mobility(0, pixbots_sim::Mobility { speed: m.speed, accel: m.accel, turn: m.turn });
+    let v = pixbots_build::vitals::Vitals::of(b, &pixbots_build::simulate_build(b), &chassis);
+    println!("[mobility] speed x{:.2}, accel x{:.2}, turn x{:.2}", v.mobility.speed, v.mobility.accel, v.mobility.turn);
     let mz = pixbots_build::muzzles(b, &chassis);
     println!("[weapons] {} muzzle(s) from the build's weapon mounts: {:?}", mz.len(), mz);
     if !mz.is_empty() {
         w.set_muzzles(0, mz);
     }
-    w.set_body(0, &pixbots_build::body_spec(b, &chassis));
-    w.set_resists(0, pixbots_build::guards::resists(b, &pixbots_build::simulate_build(b)));
-    {
-        let f = pixbots_build::simulate_build(b);
-        w.set_heal_beacon(pixbots_build::heal::beacon(b, &f).map(|p| (p.share, p.interval)));
-        w.set_shield(pixbots_build::shield::pool_share(b, &f));
-        w.set_magnet(pixbots_build::magnet::extra_reach(b, &f));
-        let ck = pixbots_build::cloak::cloak(b, &f);
-        w.set_smoke(pixbots_build::smoke::smoke(b, &f));
-        w.set_gadgets(pixbots_build::gadgets::gadgets(b, &f));
-        w.set_utility(
-            pixbots_build::utility::agility(b, &f),
-            pixbots_build::utility::anchor(b, &f),
-            pixbots_build::utility::reactive(b),
-            pixbots_build::utility::phase(b, &f),
-        );
-        w.set_cloak(ck.map(|c| c.seconds));
-        if let Some(c) = ck {
-            w.set_cloak_power(c.recharge, c.detect);
-        }
-        w.set_jumpjets(0, Some(pixbots_build::jumpjet::spec(b, &f)));
-        if let Some(k) = args.shots.fx_demo {
-            w.set_fx_demo(k);
-        }
-        w.set_jammer(pixbots_build::jammer::jammer(b, &f).map(|j| (j.radius, j.strength)));
+    v.fit(w);
+    if let Some(k) = args.shots.fx_demo {
+        w.set_fx_demo(k);
     }
     if args.rules.packets {
         let mounts = pixbots_build::shots::mount_specs(b, &chassis, &pixbots_build::simulate_build(b));

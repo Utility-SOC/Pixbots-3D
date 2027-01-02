@@ -659,6 +659,7 @@ mod tests {
                 let panel = |message: Option<String>| crate::garage::Panel {
                     rows: (0..rows).map(|i| (format!("WEAPON MOUNT x{i}"), 2, i == 0, None)).collect(),
                     summary: vec!["FIREPOWER: 1234 DPS   1234 VOLLEY (12 MOUNTS)".into(); 9],
+                    stats: (0..30).map(|i| ("CLOAK SEEN FROM 123.4 M".into(), (i % 3 == 0).then(|| ("234.5 M".into(), i % 2 == 0)))).collect(),
                     shots: vec!["L ARM 123 DMG 1.5 PER S LIGHTNING".into(); 12],
                     hints: vec!["Z UNDO   Y REDO".into(); 20],
                     message,

@@ -707,6 +707,11 @@ impl App {
                 self.hud.toasts.push(("STUCK? THE RED RING IS WHERE THE POWER STOPS. FIX ROUTING MENDS IT; THE FIELD MANUAL SHOWS WHY".to_string(), 3, 0.0));
             }
         }
+        if !s.has_stats() && !s.in_drone() && self.bay.editing_slot.is_none() {
+            // the first look: nothing has been edited yet
+            let chassis = pixbots_build::Chassis::shaped(&self.args.bot.shape, self.args.bot.look);
+            s.show_stats(&pixbots_build::vitals::Vitals::of(&s.editor.build, &s.flow, &chassis));
+        }
         let (changed, save) = (std::mem::take(&mut s.changed), std::mem::take(&mut s.save_requested));
         // every frame, so the first edit has a baseline to compare with (a count is cheap)
         let n = s.editor.build.tile_count();
@@ -742,50 +747,28 @@ impl App {
     pub(crate) fn refresh_player_build(&mut self) {
         let Some(b) = self.session.as_ref().map(|s| s.editor.build.clone()) else { return };
         let chassis = pixbots_build::Chassis::shaped(&self.args.bot.shape, self.args.bot.look);
-        let mass = pixbots_build::bot_mass(&b, &chassis) as f32;
-        let torso = b.part(pixbots_build::BodySlot::Torso);
-        let cap = pixbots3d_core::torso_capacity(torso.map(|t| t.hexes.len()).unwrap_or(1), torso.map(|t| t.rarity).unwrap_or(0));
-        let m = pixbots3d_core::mobility(mass, cap);
-        self.world.set_mobility(0, pixbots_sim::Mobility { speed: m.speed, accel: m.accel, turn: m.turn });
+        let f = pixbots_build::simulate_build(&b);
+        let v = pixbots_build::vitals::Vitals::of(&b, &f, &chassis);
         let mz = pixbots_build::muzzles(&b, &chassis);
         if !mz.is_empty() {
             self.world.set_muzzles(0, mz);
         }
-        self.world.set_body(0, &pixbots_build::body_spec(&b, &chassis));
-        self.world.set_resists(0, pixbots_build::guards::resists(&b, &pixbots_build::simulate_build(&b)));
-        self.world.set_heal_beacon(pixbots_build::heal::beacon(&b, &pixbots_build::simulate_build(&b)).map(|p| (p.share, p.interval)));
-        self.world.set_shield(pixbots_build::shield::pool_share(&b, &pixbots_build::simulate_build(&b)));
-        self.world.set_magnet(pixbots_build::magnet::extra_reach(&b, &pixbots_build::simulate_build(&b)));
-        {
-            let f = pixbots_build::simulate_build(&b);
-            let ck = pixbots_build::cloak::cloak(&b, &f);
-            self.world.set_smoke(pixbots_build::smoke::smoke(&b, &f));
-            self.world.set_gadgets(pixbots_build::gadgets::gadgets(&b, &f));
-            self.world.set_utility(
-                pixbots_build::utility::agility(&b, &f),
-                pixbots_build::utility::anchor(&b, &f),
-                pixbots_build::utility::reactive(&b),
-                pixbots_build::utility::phase(&b, &f),
-            );
-            self.world.set_cloak(ck.map(|c| c.seconds));
-            if let Some(c) = ck {
-                self.world.set_cloak_power(c.recharge, c.detect);
-                if !self.frank.cloak_tip_seen {
-                    self.frank.cloak_tip_seen = true;
-                    self.hud.toasts.push(("CLOAK FITTED: B TO VANISH, B AGAIN TO SHOW. FIRING BREAKS IT; YOUR FIRST SHOTS OUT HIT 2.5X".to_string(), 3, 0.0));
-                }
-            }
-            self.world.set_jumpjets(0, Some(pixbots_build::jumpjet::spec(&b, &f)));
+        v.fit(&mut self.world);
+        if v.cloak.is_some() && !self.frank.cloak_tip_seen {
+            self.frank.cloak_tip_seen = true;
+            self.hud.toasts.push(("CLOAK FITTED: B TO VANISH, B AGAIN TO SHOW. FIRING BREAKS IT; YOUR FIRST SHOTS OUT HIT 2.5X".to_string(), 3, 0.0));
+        }
+        if let Some(s) = self.session.as_mut() {
+            s.show_stats(&v);
         }
         if let Some(k) = self.args.shots.fx_demo {
             self.world.set_fx_demo(k);
         }
-        self.world.set_jammer(pixbots_build::jammer::jammer(&b, &pixbots_build::simulate_build(&b)).map(|j| (j.radius, j.strength)));
         if self.args.rules.packets {
-            self.world.set_mounts(0, pixbots_build::shots::mount_specs(&b, &chassis, &pixbots_build::simulate_build(&b)));
+            self.world.set_mounts(0, pixbots_build::shots::mount_specs(&b, &chassis, &f));
         }
         if self.args.bot.drones.is_none() {
-            self.world.set_drone_bays(&pixbots_build::bay::drone_specs(&b, &pixbots_build::simulate_build(&b)));
+            self.world.set_drone_bays(&v.drones);
         }
         self.build = Some(b);
         if let Some(v) = self.views.first_mut() {

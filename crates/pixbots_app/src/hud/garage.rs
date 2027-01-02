@@ -519,6 +519,8 @@ pub(super) fn flat(out: &mut Canvas, f: &HudFrame) {
 
 /// The letter height of the garage's messages.
 const NOTE: f32 = 12.0;
+/// The height of a line of the bot's stats.
+const STAT: f32 = 15.0;
 
 /// The garage editor's panel: the haul, the energy summary and the keys.
 pub(super) fn editor_panel(out: &mut Canvas, f: &HudFrame) {
@@ -545,8 +547,12 @@ pub(super) fn editor_panel(out: &mut Canvas, f: &HudFrame) {
     let summary: Vec<String> = p.summary.iter().flat_map(|l| wrap_line(l, 11.0, wrap_w)).collect();
     let shot_lines: Vec<String> = p.shots.iter().flat_map(|l| wrap_line(l, 11.0, wrap_w)).collect();
     let shots_h = if shot_lines.is_empty() { 0.0 } else { 8.0 + shot_lines.len() as f32 * 17.0 };
+    // a stat the last edit changed has a line to itself, with what it was; the others stand two by two
+    let (changed, same): (Vec<_>, Vec<_>) = p.stats.iter().partition(|s| s.1.is_some());
+    let stats_h = if p.stats.is_empty() { 0.0 } else { 8.0 + (changed.len() + same.len().div_ceil(2)) as f32 * STAT };
     let ph = (18.0
         + 22.0
+        + stats_h
         + rows.len().max(1) as f32 * 19.0
         + 12.0
         + summary.len() as f32 * 17.0
@@ -597,6 +603,32 @@ pub(super) fn editor_panel(out: &mut Canvas, f: &HudFrame) {
         b.text(px + 14.0, y, 11.0, line, 1.0);
         out.fill(b, if line.starts_with('!') { [1.0, 0.45, 0.4, 0.95] } else { [0.85, 0.92, 1.0, 0.92] });
         y += 17.0;
+    }
+    if !p.stats.is_empty() {
+        y += 8.0;
+        let half = wrap_w * 0.5;
+        let fit = |t: &str, size: f32, room: f32| size.min(size * room / Batch::text_width(t, size).max(1.0));
+        for (line, was) in changed.iter().filter_map(|s| s.1.as_ref().map(|w| (&s.0, w))) {
+            if y > bottom - STAT {
+                break;
+            }
+            let text = format!("{line}   WAS {}", was.0);
+            let mut b = out.batch();
+            b.text(px + 14.0, y, fit(&text, 11.0, wrap_w), &text, 1.0);
+            out.fill(b, if was.1 { [0.45, 1.0, 0.55, 0.98] } else { [1.0, 0.55, 0.45, 0.98] });
+            y += STAT;
+        }
+        for pair in same.chunks(2) {
+            if y > bottom - STAT {
+                break;
+            }
+            let mut b = out.batch();
+            for (k, s) in pair.iter().enumerate() {
+                b.text(px + 14.0 + k as f32 * half, y, fit(&s.0, 10.0, half - 8.0), &s.0, 1.0);
+            }
+            out.fill(b, [0.72, 0.86, 0.95, 0.92]);
+            y += STAT;
+        }
     }
     if !shot_lines.is_empty() {
         y += 8.0;
