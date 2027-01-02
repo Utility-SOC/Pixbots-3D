@@ -411,8 +411,7 @@ impl Session {
         if self.scrub.is_none() {
             let slot = slot.unwrap_or(BodySlot::Torso);
             let Some(part) = self.editor.build.part(slot) else { return self.say("no such part") };
-            let incoming = if slot == BodySlot::Torso { Vec::new() } else { pixbots_build::autofill::incoming_for(&self.flow, slot) };
-            let trace = pixbots_build::flow::trace_part(part, incoming);
+            let trace = pixbots_build::flow::trace_on_bot(part, &self.flow);
             if trace.is_empty() {
                 return self.say("nothing moves in that part");
             }
@@ -677,9 +676,8 @@ impl Session {
             }
         }
         // (a limb with a reactor of its own is fed by the torso all the same: until 2027-01-01 those arrows went out)
-        let incoming = if slot == BodySlot::Torso { Vec::new() } else { pixbots_build::autofill::incoming_for(&self.flow, slot) };
         let mut out: Vec<((i32, i32), u8)> = Vec::new();
-        for step in pixbots_build::flow::trace_part(part, incoming) {
+        for step in pixbots_build::flow::trace_on_bot(part, &self.flow) {
             for p in step {
                 if !out.contains(&(p.coord, p.dir)) {
                     out.push((p.coord, p.dir));
@@ -2630,6 +2628,36 @@ mod tests {
             tried += 1;
         }
         assert!(tried > 0);
+    }
+
+    #[test]
+    fn the_way_back_is_drawn_leaving_by_its_faces_when_the_head_or_pack_sends_energy_home() {
+        // the owner, 2027-01-02: "the accessory return isn't showing energy exiting even if energy is going into it in the backpack and head"
+        let b = pixbots_build::load_build(concat!(env!("CARGO_MANIFEST_DIR"), "/../../config/builds/starter.json")).unwrap();
+        let home = |s: &Session| s.flow.outputs.iter().any(|o| o.kind == OutputKind::Link(BodySlot::Torso) && o.magnitude > 0.0);
+        let ret = b.part(BodySlot::Torso).unwrap().tiles.iter().find(|t| t.tile_type == "Accessory Return").unwrap().clone();
+        let at = (ret.coord.q, ret.coord.r);
+        let faces = if ret.faces.is_empty() { vec![0] } else { ret.faces.clone() };
+        assert!(!home(&Session::new(b.clone())) && !Session::new(b.clone()).paths(BodySlot::Torso).iter().any(|p| p.0 == at), "nothing comes home yet");
+        // a reactor in the head, on the first hex and face that reach its way out
+        let hexes = b.part(BodySlot::Head).unwrap().hexes.clone();
+        let fed = hexes.iter().flat_map(|h| (0..6u8).map(move |d| (*h, d))).find_map(|(h, d)| {
+            let mut b = b.clone();
+            let head = b.parts.iter_mut().find(|p| p.slot == BodySlot::Head)?;
+            if head.tiles.iter().any(|t| t.coord == h && t.is_fixed) {
+                return None;
+            }
+            head.tiles.retain(|t| t.coord != h);
+            let mut core = Tile::fresh("Core Reactor", 0);
+            (core.coord, core.faces) = (h, vec![d]);
+            head.tiles.push(core);
+            Some(Session::new(b)).filter(|s| home(s))
+        });
+        let mut s = fed.expect("a head that sends energy home");
+        let drawn = s.paths(BodySlot::Torso);
+        assert!(faces.iter().all(|f| drawn.contains(&(at, *f))), "faces {faces:?}, drawn {drawn:?}");
+        s.apply(GarageAction::ScrubNext, None, &mut Haul::default());
+        assert!(s.scrub.as_ref().unwrap().trace.iter().flatten().any(|p| p.coord == at), "and in the step by step replay");
     }
 
     #[test]

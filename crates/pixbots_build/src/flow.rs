@@ -822,13 +822,54 @@ pub struct TracePoint {
     pub dominant: Option<u8>,
 }
 
+/// What the head and backpack send home, as it sets out again in the torso: the Accessory Return hands it out of its faces, shared between them;
+/// without one it enters at the origin.
+fn leave_return(torso: &Part, returned: Vec<Packet>) -> Vec<Packet> {
+    let ret = torso.tiles.iter().find(|t| t.tile_type == crate::returns::RETURN);
+    let mut start = Vec::new();
+    for mut p in returned {
+        p.active = true;
+        let Some(t) = ret else {
+            (p.q, p.r) = (0, 0);
+            start.push(p);
+            continue;
+        };
+        (p.q, p.r, p.steps) = (t.coord.q as i64, t.coord.r as i64, 0);
+        let faces: &[u8] = if t.faces.is_empty() { &[0] } else { &t.faces };
+        p.magnitude /= faces.len() as f64;
+        p.syn.iter_mut().for_each(|v| *v /= faces.len() as f64);
+        for f in faces {
+            start.push(Packet { dir: (f % 6) as i64, ..p.clone() });
+        }
+    }
+    start
+}
+
+/// `trace_part` for a part where it stands on the bot, `flow` being the bot's: a limb with what the torso hands it, and the torso with what comes home
+/// through its Accessory Return after its own energy has run (the owner, 2027-01-02: "the accessory return isn't showing energy exiting").
+pub fn trace_on_bot(part: &Part, flow: &BuildFlow) -> Vec<Vec<TracePoint>> {
+    let incoming = crate::autofill::incoming_for(flow, part.slot);
+    if part.slot != BodySlot::Torso {
+        return trace_part(part, incoming);
+    }
+    let mut steps = trace_part(part, Vec::new());
+    if !incoming.is_empty() {
+        steps.extend(trace_from(part, leave_return(part, incoming), 0.0));
+    }
+    steps
+}
+
 /// Run one part again and record where every live packet is at the start of each step. `incoming` is what the torso hands a peripheral part (empty for
 /// the torso and for a part with a reactor of its own). The recording never changes the run: it ends with exactly the flow `simulate_part` gives.
 pub fn trace_part(part: &Part, incoming: Vec<Packet>) -> Vec<Vec<TracePoint>> {
     let mut start: Vec<Packet> = incoming.into_iter().map(|p| enter_peripheral(part, p)).collect();
     start.extend(generated_packets(part));
+    trace_from(part, start, made_energy(part))
+}
+
+fn trace_from(part: &Part, start: Vec<Packet>, made: f64) -> Vec<Vec<TracePoint>> {
     let mut raw: Vec<Vec<hs::TracePacket>> = Vec::new();
-    let _ = run_part_traced(part, start, made_energy(part), Some(&mut raw));
+    let _ = run_part_traced(part, start, made, Some(&mut raw));
     raw.into_iter()
         .map(|step| {
             step.into_iter()
@@ -888,39 +929,8 @@ pub fn simulate_build(build: &Build) -> BuildFlow {
             }
         }
         if !returned.is_empty() {
-            // the Accessory Return tile hands the energy back out of its faces; without one it enters at the origin
-            let ret = torso.tiles.iter().find(|t| t.tile_type == "Accessory Return");
-            let mut start = Vec::new();
-            for p in returned {
-                match ret {
-                    Some(t) => {
-                        let faces: Vec<u8> = if t.faces.is_empty() { vec![0] } else { t.faces.clone() };
-                        let n = faces.len() as f64;
-                        for f in faces {
-                            let mut q = p.clone();
-                            q.magnitude /= n;
-                            for v in q.syn.iter_mut() {
-                                *v /= n;
-                            }
-                            q.dir = (f % 6) as i64;
-                            q.q = t.coord.q as i64;
-                            q.r = t.coord.r as i64;
-                            q.active = true;
-                            q.steps = 0;
-                            start.push(q);
-                        }
-                    }
-                    None => {
-                        let mut q = p;
-                        q.q = 0;
-                        q.r = 0;
-                        q.active = true;
-                        start.push(q);
-                    }
-                }
-            }
             // returned energy was already counted as generated where it was made
-            let run = run_part(torso, start, 0.0);
+            let run = run_part(torso, leave_return(torso, returned), 0.0);
             take_flow(&mut flows, run.flow);
             out.outputs.extend(run.outputs);
             push_transfers(&mut pending, run.transfers);
