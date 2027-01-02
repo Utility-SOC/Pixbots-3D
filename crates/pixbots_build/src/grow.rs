@@ -76,6 +76,25 @@ impl Part {
         }
     }
 
+    /// Every size this part has had, as it is now first: one for each step it was raised, and as it was made.
+    pub fn stages(&self) -> Vec<Part> {
+        let Some(g) = self.grown else { return vec![self.clone()] };
+        let mut out = vec![self.clone()];
+        for r in (g.rarity..self.rarity).rev() {
+            let n = (g.hexes + (g.rarity + 1..=r).map(|r| gives(r) as usize).sum::<usize>()).min(self.hexes.len());
+            let mut p = self.clone();
+            p.hexes.truncate(n);
+            if let Some(b) = p.blocks.as_mut() {
+                b.truncate(n);
+            }
+            (p.rarity, p.grown) = (r, (r > g.rarity).then_some(Grown { left: 0, ..g }));
+            p.tiles.retain(|t| t.cells().iter().all(|h| p.hexes.contains(h)));
+            p.tiles.iter_mut().filter(|t| t.tile_type == crate::returns::RETURN).for_each(|t| t.rarity = t.rarity.min(r));
+            out.push(p);
+        }
+        out
+    }
+
     /// Where the next hex may go: every empty neighbour of the part.
     pub fn edge(&self) -> Vec<HexCoord> {
         let have: std::collections::HashSet<HexCoord> = self.hexes.iter().copied().collect();

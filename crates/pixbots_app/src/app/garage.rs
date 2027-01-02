@@ -211,60 +211,8 @@ impl App {
                 self.flat.popup = None;
                 self.flat.element_pick = false;
             }
-            Some(flat::Hit::PartRow(i)) => self.part_row_click(i),
-            Some(flat::Hit::PartSell(i)) => {
-                let choice = match (self.flat.parts.as_ref(), self.session.as_ref()) {
-                    (Some(lib), Some(s)) => lib.iter().filter(|c| c.part.slot == s.tab).nth(i).cloned(),
-                    _ => None,
-                };
-                // a bought shop part: back to the shop for half its price (not while any of its parts is worn)
-                if let (Some(choice), Some(buy)) = (choice.as_ref(), choice.as_ref().and_then(|c| c.shop.clone())) {
-                    let worn_any =
-                        self.session.as_ref().is_some_and(|s| buy.parts.iter().any(|p| s.editor.build.part(p.slot).is_some_and(|w| same_part(w, p))));
-                    if !(buy.owned || self.market.owned_shop.contains(buy.id)) {
-                        self.part_row_click(i); // the price is a button too
-                    } else if worn_any {
-                        if let Some(s) = self.session.as_mut() {
-                            s.message = Some(("you are wearing that part: fit another one first, then sell it back".to_string(), 0.0));
-                        }
-                    } else {
-                        self.market.owned_shop.remove(buy.id);
-                        save_owned(&self.market.owned_shop);
-                        let price = buy.cost / 2;
-                        self.paint.money = self.paint.money.saturating_add(price);
-                        save_paint(&self.paint);
-                        if let Some(s) = self.session.as_mut() {
-                            s.message = Some((format!("sold {} back for {price} money ({} in the wallet)", choice.part.name, self.paint.money), 0.0));
-                        }
-                        self.flat.parts = Some(self.library());
-                        self.flat.layout = None;
-                    }
-                } else if let (Some(choice), Some(found)) = (choice.as_ref(), choice.as_ref().and_then(|c| c.found.clone())) {
-                    let worn = self.session.as_ref().and_then(|s| s.editor.build.part(choice.part.slot).cloned());
-                    if worn.as_ref().is_some_and(|w| same_part(w, &choice.part)) {
-                        if let Some(s) = self.session.as_mut() {
-                            s.message = Some(("you are wearing that part: fit another one first, then sell it".to_string(), 0.0));
-                        }
-                    } else {
-                        let h = self.world.haul_mut();
-                        if let Some(at) = h.parts.iter().position(|p| *p == found) {
-                            h.parts.remove(at);
-                            let price = found.sell_value();
-                            self.paint.money = self.paint.money.saturating_add(price);
-                            save_paint(&self.paint);
-                            // the sale is saved with the run at once, so quitting cannot undo it
-                            if self.saves_runs() && self.cup.run.is_none() {
-                                let _ = self.save_run(true, Some(runsave::AUTO));
-                            }
-                            if let Some(s) = self.session.as_mut() {
-                                s.message = Some((format!("sold {} for {price} money ({} in the wallet)", choice.part.name, self.paint.money), 0.0));
-                            }
-                            self.flat.parts = Some(self.library());
-                            self.flat.layout = None;
-                        }
-                    }
-                }
-            }
+            Some(flat::Hit::PartRow(i)) => self.part_row_click(self.parts_row(i)),
+            Some(flat::Hit::PartSell(i)) => self.sell_part(self.parts_row(i), false),
             Some(flat::Hit::GroupWeapon(i)) => self.flat.drag = Some(FlatDrag::Weapon(i)),
             Some(flat::Hit::GroupMember(g, i)) => {
                 // a click on a weapon listed under a group takes it out of that group (it keeps at least one)
@@ -521,7 +469,7 @@ impl App {
 
     /// Whether the bot cannot be changed now (a wave is on), telling the player so. Every way of changing the build asks this first: a rebuilt bot is a
     /// whole one, so a change mid-wave would be a free repair. (Between waves it is repaired anyway, and the countdown stands still under an open garage.)
-    fn rebuild_locked(&mut self) -> bool {
+    pub(crate) fn rebuild_locked(&mut self) -> bool {
         let locked = self.link.last_snap.as_ref().is_some_and(|s| s.game.phase == pixbots_sim::Phase::Fighting);
         if let (true, Some(s)) = (locked, self.session.as_mut()) {
             s.message = Some(("the bot cannot be rebuilt mid-wave".to_string(), 0.0));
@@ -559,8 +507,14 @@ impl App {
                 return;
             }
         }
+        if a == garage::GarageAction::Bots {
+            self.flat.bots = Some(Default::default());
+            self.flat.layout = None;
+            return;
+        }
         if a == garage::GarageAction::Parts {
             self.flat.buying = None;
+            self.flat.parts_first = 0;
             self.flat.parts = if self.flat.parts.is_some() { None } else { Some(self.library()) };
             self.flat.layout = None;
             return;
@@ -1170,7 +1124,7 @@ impl App {
                 let slot = pixbots_build::partgen::slot_of_drop(d.slot)?;
                 let part = pixbots_build::kitted::part_for(slot, d.rarity, d.maker(), d.seed, d.kit)?;
                 let label = super::parts_list::part_row(&part.name, Some(d.maker()), &part, &format!("FOUND ({})", d.prefix));
-                Some(PartChoice { part, label, found: Some(d.clone()), shop: None })
+                Some(PartChoice { part, label, found: Some(d.clone()), shop: None, size: false })
             })
             .collect();
         // the game shop's components: one row for each slot an item fits (an arm pack shows on both arms and fits both when bought)
@@ -1183,6 +1137,7 @@ impl App {
                     part: part.clone(),
                     label,
                     found: None,
+                    size: false,
                     shop: Some(ShopBuy { id: item.id, name: item.name, cost: item.cost(), parts: item.parts.clone(), owned: have }),
                 });
             }
@@ -1198,7 +1153,13 @@ impl App {
         dirs.extend(mod_dirs.iter().map(|d| d.as_path()));
         out.extend(pixbots_build::library::scan(&dirs).into_iter().map(|e| {
             let maker = pixbots_build::partgen::maker_of(&e.part);
-            PartChoice { label: super::parts_list::part_row(&e.part.name, maker, &e.part, &format!("FROM {}", e.from)), part: e.part, found: None, shop: None }
+            PartChoice {
+                label: super::parts_list::part_row(&e.part.name, maker, &e.part, &format!("FROM {}", e.from)),
+                part: e.part,
+                found: None,
+                shop: None,
+                size: false,
+            }
         }));
         out
     }

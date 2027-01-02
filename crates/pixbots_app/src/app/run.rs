@@ -49,7 +49,7 @@ impl App {
                 && self.story.cutscene.is_none()
             {
                 // building out the loaned spares: the tournament waits until the garage is closed (Start closes it)
-                if self.cup.spares_backup.is_some() && self.garage {
+                if self.cup.loan.is_some() && self.garage {
                     if !std::mem::take(&mut self.cup.start) {
                         return;
                     }
@@ -144,16 +144,7 @@ impl App {
                     self.hud.toasts.push((d.label(), d.rarity(), 0.0));
                     self.world.debug_grant(d);
                 }
-                // first place: the league's champion kit is yours to keep, and you are wearing it as you leave the podium
-                if let Some(k) = tournament::champion_kit(&award, &run.info) {
-                    add_champion_kit(&k);
-                    self.wear.kit_pick = k;
-                    save_kit(&self.wear.kit_pick);
-                    for v in self.views.iter_mut().filter(|v| v.kind == 0) {
-                        v.dirty = true;
-                    }
-                    self.hud.toasts.push(("WEARING IT NOW: CHANGE KITS IN THE GARAGE".to_string(), 4, 0.0));
-                }
+                let champion = tournament::champion_kit(&award, &run.info);
                 if let Some(t) = trophy {
                     self.hud.toasts.push((t.clone(), 4, 0.0));
                     if let Some(dir) = warroom::data_dir() {
@@ -174,6 +165,17 @@ impl App {
                 }
                 self.cup.run = None;
                 self.spares_back();
+                self.level_bot_back();
+                // first place: the league's champion kit is yours to keep, and you are wearing it as you leave the podium (on the bot you leave it with)
+                if let Some(k) = champion {
+                    add_champion_kit(&k);
+                    self.wear.kit_pick = k;
+                    save_kit(&self.wear.kit_pick);
+                    for v in self.views.iter_mut().filter(|v| v.kind == 0) {
+                        v.dirty = true;
+                    }
+                    self.hud.toasts.push(("WEARING IT NOW: CHANGE KITS IN THE GARAGE".to_string(), 4, 0.0));
+                }
                 self.world.set_table_override(None); // back to the run's own table
                 self.plan_armed = false;
                 self.world.set_wave_hold(false); // the breather runs and the next wave (the one after the 25th) follows
@@ -233,25 +235,10 @@ impl App {
 
     /// The loaned spares go back, if the player is on them, and their own bot is theirs again.
     pub(super) fn spares_back(&mut self) {
-        if let Some(own) = self.cup.spares_backup.take() {
-            if let Some(s) = self.session.as_mut() {
-                s.on_loan = false;
-            }
-            // the spares go back on the shelf: the tiles on them return to the haul, the copies made for them come back out (a copy
-            // sold meanwhile is paid back from the scrap), and the player's own bot is theirs again
-            let on_spares = self.tiles_on_bot();
-            for t in on_spares {
-                self.world.haul_mut().give(t);
-            }
-            for t in std::mem::take(&mut self.cup.spares_copies) {
-                let h = self.world.haul_mut();
-                if !h.take(&t) {
-                    h.scrap = h.scrap.saturating_sub(pixbots_sim::scrap_value(t.rarity));
-                }
-            }
-            if let Some(s) = self.session.as_mut() {
-                s.editor = pixbots_build::editor::Editor::new(own);
-            }
+        if let (Some(loan), Some(s)) = (self.cup.loan.take(), self.session.as_mut()) {
+            let worn = s.editor.build.clone();
+            let own = loan.end(&worn, self.world.haul_mut(), &mut s.opened);
+            s.bench(own, false);
             self.refresh_player_build();
             self.hud.toasts.push(("THE SPARES GO BACK ON THE SHELF: YOUR OWN BOT AGAIN".to_string(), 2, 0.0));
         }
@@ -406,7 +393,7 @@ impl App {
     /// maker and story. Returns that wave.
     pub(crate) fn save_run(&mut self, cleared: bool, slot: Option<&str>) -> Result<u32, String> {
         // the loaned spares are not your bot: saving them would replace it
-        if self.cup.spares_backup.is_some() {
+        if self.cup.loan.is_some() {
             return Err("on the loaned spares: save again after the tournament".to_string());
         }
         let dir = warroom::data_dir().ok_or("no data folder")?;
@@ -427,6 +414,7 @@ impl App {
             parts,
             layouts: self.session.as_ref().map(|s| s.layouts_saved()).unwrap_or_default(),
             opened_bays: self.session.as_ref().map(|s| s.opened.0).unwrap_or_default(),
+            bots: self.session.as_ref().map(|s| s.bots_saved()).unwrap_or_default(),
             scrap,
             story_wave: self.story.wave,
             story: self.story.book.as_ref().map(|(_, st)| st.clone()),
@@ -439,35 +427,19 @@ impl App {
         Ok(wave)
     }
 
-    /// Every tile on the bot that can be taken off it.
-    fn tiles_on_bot(&self) -> Vec<pixbots_sim::LootTile> {
-        let tiles = self.build.iter().flat_map(|b| b.parts.iter()).flat_map(|p| p.tiles.iter());
-        tiles
-            .filter(|t| !t.is_fixed && !pixbots_sim::loot::is_plumbing(&t.tile_type) && t.tile_type != "Core Reactor")
-            .map(|t| pixbots_sim::LootTile::leveled(&t.tile_type, t.rarity, t.level))
-            .collect()
-    }
-
     /// "Saddled with the spares" (the user, 2026-11-29): for this tournament the player's bot is a random set of components from different
     /// makers that fits the league; their own bot is kept aside and comes back when the tournament ends.
     pub(super) fn saddle_with_spares(&mut self, league_rarity: u8, wave: u32) {
         let spares = pixbots_build::displacement::spares(league_rarity, (self.run_seed as u32) ^ wave);
-        if self.cup.spares_backup.is_none() {
-            self.cup.spares_backup = self.build.clone();
-            // the player keeps their hexes: a copy of every movable tile on their bot goes into the haul to build the spares out with
-            self.cup.spares_copies = self.tiles_on_bot();
-            for t in self.cup.spares_copies.clone() {
-                self.world.haul_mut().give(t);
-            }
-        } else {
-            // a second loaned bot: what was fitted to the first goes back in the haul
-            for t in self.tiles_on_bot() {
-                self.world.haul_mut().give(t);
-            }
-        }
         if let Some(s) = self.session.as_mut() {
-            s.on_loan = true;
-            s.editor = pixbots_build::editor::Editor::new(spares);
+            let (haul, worn) = (self.world.haul_mut(), s.editor.build.clone());
+            // (a second loaned bot in place of the first: that one goes back)
+            let own = match self.cup.loan.take() {
+                Some(first) => first.end(&worn, haul, &mut s.opened),
+                None => worn,
+            };
+            self.cup.loan = Some(garage::loan::Loan::start(own, &spares, haul, &mut s.opened));
+            s.bench(spares, true);
         }
         self.refresh_player_build();
         // into the garage to build them out; the tournament starts when it is closed
@@ -618,13 +590,20 @@ impl App {
 
     /// Any cards at all: the draft's, the ante's or the weigh-in's.
     pub(crate) fn cards_open(&self) -> bool {
-        self.draft_open() || self.ante_open() || self.weigh_open()
+        !self.session.as_ref().is_some_and(|s| s.ask.is_some()) && (self.draft_open() || self.ante_open() || self.weigh_open())
     }
 
     /// The tiles the haul would put up for the tournament that is about to start.
     fn ante_tiles(&self) -> Option<Vec<pixbots_sim::LootTile>> {
         let league = self.cup.run.as_ref()?.info.rarity;
-        stakes::ante(self.world.haul(), league, load_pick().and_then(|p| newgame::MAKERS.get(p.0)).map(|m| m.tile))
+        let own = load_pick().and_then(|p| newgame::MAKERS.get(p.0)).map(|m| m.tile);
+        let haul = self.world.haul();
+        // first what no other bot would miss
+        let mut spare = pixbots_sim::Haul { tiles: haul.tiles.clone(), ..Default::default() };
+        for l in self.session.as_ref().map(|s| s.losses(&haul.tiles, haul)).unwrap_or_default() {
+            (0..l.n).for_each(|_| _ = spare.take(&l.tile));
+        }
+        stakes::ante(&spare, league, own).or_else(|| stakes::ante(haul, league, own))
     }
 
     /// What the cards ask, and the cards.
@@ -632,7 +611,7 @@ impl App {
         if self.weigh_open() {
             let wave = self.world.director().wave;
             let league = pixbots_tournament::tournament_after_wave(wave).map_or(String::new(), |i| pixbots_tournament::schedule::league_name(&i));
-            return weigh::cards(self.cup.weigh, self.cup.weight, wave, &league, self.draft_keys());
+            return weigh::cards(self.cup.weigh, self.cup.weight, wave, &league, self.other_bot().map(|b| b.1).as_deref(), self.draft_keys());
         }
         if self.ante_open() {
             let league = self.cup.run.as_ref().map_or(0, |r| r.info.rarity.min(4));
@@ -674,6 +653,21 @@ impl App {
             Some(1) => Vec::new(),
             _ => return,
         };
+        // tiles that other bots use: say so first
+        let give: Vec<(pixbots_sim::LootTile, u32)> = stake.iter().map(|t| (t.clone(), stake.iter().filter(|x| *x == t).count() as u32)).collect();
+        if let Some(s) = self.session.as_mut() {
+            let mut losses = s.losses(&give, self.world.haul());
+            losses.dedup();
+            if !losses.is_empty() {
+                s.ask = Some(garage::ask::Ask { what: garage::ask::What::Stake(stake), losses });
+                return;
+            }
+        }
+        self.put_up(stake);
+    }
+
+    /// The stake is agreed: it leaves the haul, and the tournament begins.
+    pub(crate) fn put_up(&mut self, stake: Vec<pixbots_sim::LootTile>) {
         self.draft.shown = 0.0;
         for t in &stake {
             self.world.haul_mut().take(t);
@@ -700,7 +694,7 @@ impl App {
     pub(crate) fn draft_frame(&mut self, dt: Duration) {
         self.draft.shown = if self.cards_open() { self.draft.shown + dt.as_secs_f32().min(0.1) } else { 0.0 };
         // (and while the bot is weighed in, or loaned parts are built out: Start goes on to the tournament there, not to the next wave)
-        let weighing = self.cup.weigh != WeighIn::No || (self.cup.spares_backup.is_some() && self.cup.run.is_none());
+        let weighing = self.cup.weigh != WeighIn::No || (self.cup.loan.is_some() && self.cup.run.is_none());
         if weighing && !matches!(self.cup.weigh, WeighIn::Ask | WeighIn::Offer) && self.take_confirm() {
             self.cup.start = true; // read before the sim runs: its ticks use the press up
         }

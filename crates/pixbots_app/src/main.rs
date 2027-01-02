@@ -405,6 +405,8 @@ struct PartChoice {
     found: Option<pixbots_sim::ComponentDrop>,
     /// A shop item: what it is, what it costs in prize money, every part it fits (an arm pack fits both arms), and whether it is already yours.
     shop: Option<ShopBuy>,
+    /// Exactly this size of a part that was raised.
+    size: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -1131,6 +1133,7 @@ fn main() {
         app.draft.offers = runsave::to_offers(&r);
         if let Some(s) = app.session.as_mut() {
             s.load_layouts(&r.layouts);
+            s.load_bots(&r.bots);
             s.opened = garage::Opened(r.opened_bays);
         }
         if let (Some((_, st)), Some(saved)) = (app.story.book.as_mut(), r.story) {

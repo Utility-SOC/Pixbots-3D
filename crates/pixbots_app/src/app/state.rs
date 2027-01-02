@@ -144,6 +144,10 @@ pub(crate) struct FlatGarage {
     pub(crate) parts: Option<Vec<PartChoice>>,
     /// The shop part that was clicked once and asks for a second click before it is paid for.
     pub(crate) buying: Option<String>,
+    /// The first row of the parts list shown.
+    pub(crate) parts_first: usize,
+    /// The BOTS sheet is open.
+    pub(crate) bots: Option<super::bots::BotsOpen>,
     /// The fire groups panel is open over the flat garage.
     pub(crate) groups: bool,
     /// The weapons screen is open over the flat garage, on this tab (0 all weapons, 1 to 6 a fire group).
@@ -234,10 +238,10 @@ pub(crate) struct CupState {
     pub(crate) weight: (u32, u32),
     /// Start was pressed in the garage, on the way to a tournament.
     pub(crate) start: bool,
-    /// The player's own bot while they play a tournament on the spares (given back when it ends), and the copies of its tiles put in
-    /// the haul for building the spares out (taken back out when it ends).
-    pub(crate) spares_backup: Option<pixbots_build::Build>,
-    pub(crate) spares_copies: Vec<pixbots_sim::LootTile>,
+    /// The bot that was on the bench before another was chosen for this tournament: it comes back after.
+    pub(crate) level_bot: Option<usize>,
+    /// While a tournament is played on the spares: the player's own bot, and what was lent with them.
+    pub(crate) loan: Option<crate::garage::loan::Loan>,
 }
 
 impl Default for CupState {
@@ -255,8 +259,8 @@ impl Default for CupState {
             weigh: WeighIn::No,
             weight: (0, 0),
             start: false,
-            spares_backup: None,
-            spares_copies: Vec::new(),
+            level_bot: None,
+            loan: None,
         }
     }
 }

@@ -233,6 +233,8 @@ pub struct Ui {
     pub weapons: Option<WeaponsUi>,
     /// Which of the action bar's drop-ups is open (`DRAWERS`).
     pub drawer: Option<u8>,
+    /// The button that opens the BOTS sheet: the bot's name and its size against the next tournament's limit. None: no such button.
+    pub bots: Option<String>,
     /// The wave reached, while buttons still unlock as they become useful; `None` shows every button.
     pub locked_below: Option<u32>,
 }
@@ -427,11 +429,12 @@ pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start
     // the grid of the selected part, scaled to fill the room between the tabs and the action bar
     let tab = s.editor.build.part(s.tab).or_else(|| s.editor.build.parts.first());
     let scrap = format!("SCRAP {}", haul.scrap);
+    let bots = ui.bots.as_deref().unwrap_or_default();
     // the bar: what every visit needs, in groups (build, see, fight, parts, help); the rest is one press away in a drop-up
     // while the run is young a button shows once there is a use for it (the user, 2026-12-13); Settings has a switch for all of them
     let from = |wave: u32| ui.locked_below.is_none_or(|w| w >= wave);
     // (label, what it does, lit, starts a group, shown)
-    let all: [(&str, Hit, bool, bool, bool); 15] = [
+    let all: [(&str, Hit, bool, bool, bool); 16] = [
         ("FIX ROUTING", Hit::Button(GarageAction::FixRouting), false, false, true),
         ("ENERGY FLOW", Hit::Button(GarageAction::Flow), s.show_flow, true, true),
         ("AUTO-FILL", Hit::Button(GarageAction::AutoFill), false, true, true),
@@ -444,6 +447,7 @@ pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start
         ("TEST RANGE", Hit::Button(GarageAction::TestRange), false, false, true),
         ("PARTS", Hit::Button(GarageAction::Parts), ui.parts.is_some(), true, from(5) || !haul.parts.is_empty()),
         (DRAWERS[2], Hit::Drawer(2), ui.drawer == Some(2), false, from(5)),
+        (bots, Hit::Button(GarageAction::Bots), false, false, ui.bots.is_some()),
         (&scrap, Hit::Button(GarageAction::ShowScrap), haul.scrap > 0, false, from(5) || haul.scrap > 0),
         (DRAWERS[1], Hit::Drawer(1), ui.drawer == Some(1), true, from(3)),
         ("MANUAL", Hit::Button(GarageAction::Codex), ui.codex, false, true),

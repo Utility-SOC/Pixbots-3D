@@ -50,6 +50,12 @@ impl App {
             }
             return true;
         }
+        if self.sheet_up() && self.menu.is_none() && !self.in_ui_menu() {
+            if event.state == ElementState::Pressed {
+                self.sheet_key(code, event.text.as_deref());
+            }
+            return true;
+        }
         if self.menu.is_some() {
             if event.state == ElementState::Pressed {
                 let outcome = self.menu.as_mut().map(|m| m.key(code, &mut self.input.bindings, &mut self.input.sens)).unwrap_or(menu::Outcome::Nothing);
@@ -680,6 +686,9 @@ impl App {
 
     /// The right button: an order, a tile taken off, or the zoom lens.
     pub(crate) fn right_button(&mut self, state: ElementState) {
+        if self.sheet_up() {
+            return;
+        }
         if let Some(v) = self.net.range.as_mut() {
             v.live.turning = state == ElementState::Pressed;
             return;
@@ -701,6 +710,12 @@ impl App {
 
     /// The left button: a pick, a drag, or the trigger.
     pub(crate) fn left_button(&mut self, state: ElementState) {
+        if self.sheet_up() {
+            if state == ElementState::Pressed {
+                self.sheet_click();
+            }
+            return;
+        }
         if self.net.range.is_some() {
             if state == ElementState::Pressed {
                 self.range_click();
@@ -766,6 +781,13 @@ impl App {
         }
         if let Some(p) = self.photo.as_mut() {
             p.wheel(lines);
+            return;
+        }
+        if self.sheet_up() {
+            return;
+        }
+        if self.editing() && self.flat.on && self.flat.parts.is_some() {
+            self.parts_wheel(lines);
             return;
         }
         if self.editing() {

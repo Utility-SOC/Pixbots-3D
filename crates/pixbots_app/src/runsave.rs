@@ -140,6 +140,8 @@ pub struct RunSave {
     pub layouts: Vec<(String, Vec<(i32, i32)>)>,
     /// Drone Bays of each rarity that have given up the mount they came with (`garage/bays.rs`).
     pub opened_bays: [u32; 5],
+    /// The other built bots (`garage/bots.rs`); none in a save from before there were any.
+    pub bots: crate::garage::bots::SavedBots,
     pub scrap: u32,
     pub story_wave: u32,
     pub story: Option<pixbots_build::story::StoryState>,

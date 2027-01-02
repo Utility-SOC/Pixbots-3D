@@ -1,6 +1,6 @@
 //! One frame of the game: input to commands, the sim's ticks, and everything that is drawn.
 
-mod garage_screens;
+pub(crate) mod garage_screens;
 mod hud_feed;
 mod present;
 mod step;
@@ -1089,6 +1089,7 @@ impl App {
         }
         self.inspect_garage(snap.as_ref(), dt);
         self.show_range();
+        self.show_sheet();
         let at = self.draw_scene(snap.as_ref());
         if self.take_shot(el) {
             return;

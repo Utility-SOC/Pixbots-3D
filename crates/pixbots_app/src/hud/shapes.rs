@@ -397,9 +397,11 @@ mod tests {
 
     #[test]
     fn the_words_on_the_cards_before_a_tournament_fit() {
-        for (now, n) in [(crate::WeighIn::Offer, 2), (crate::WeighIn::Ask, 3)] {
+        let name = "WWWWWWWWWWWWWWWW";
+        for (now, n, other) in [(crate::WeighIn::Offer, 2, None), (crate::WeighIn::Ask, 3, None), (crate::WeighIn::Ask, 4, Some(name))] {
             let keys = ["1", "2", "3", "4"].map(String::from);
-            let (head, cards) = crate::app::weigh::cards(now, (1234, 1000), 9975, "Mythic Grand Championship", keys);
+            let (head, cards) = crate::app::weigh::cards(now, (1234, 1000), 9975, "Mythic Grand Championship", other, keys);
+            assert_eq!(cards.len(), n);
             let [_, _, cw, ch] = crate::draft::card_rects(1280.0, 720.0, n)[0];
             for c in &cards {
                 let lines = wrap_line(&c.text, 10.5, cw - 28.0).len();

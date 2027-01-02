@@ -1,5 +1,6 @@
 //! The garage's parts list: what a row says, and what a click on it does (a shop part is bought with a second click, never by merely fitting it).
 
+use super::frame::garage_screens::PARTS_SHOWN;
 use crate::*;
 
 /// What a click on a shop part came to.
@@ -68,11 +69,38 @@ fn with_remembered(rows: &mut Vec<PartChoice>, s: &garage::Session) {
             }
         } else if !s.on_loan && !s.editor.build.parts.iter().any(|w| w.same_as(part)) {
             let label = part_row(&part.name, pixbots_build::partgen::maker_of(part), part, "YOURS, TAKEN OFF");
-            off.push(PartChoice { part: part.clone(), label, found: None, shop: None });
+            off.push(PartChoice { part: part.clone(), label, found: None, shop: None, size: false });
+        }
+    }
+    // a raised part may be worn at any size it has had, by any bot
+    for part in s.sizes() {
+        let same = |p: &pixbots_build::model::Part| p.same_as(&part) && (p.rarity, &p.hexes) == (part.rarity, &part.hexes);
+        if !s.on_loan && !s.editor.build.parts.iter().any(same) && !rows.iter().chain(&off).any(|c| same(&c.part)) {
+            let label = part_row(&part.name, pixbots_build::partgen::maker_of(&part), &part, "YOURS, AT ANOTHER SIZE");
+            off.push(PartChoice { part, label, found: None, shop: None, size: true });
         }
     }
     rows.splice(0..0, off);
 }
+
+/// The plain parts every run begins with are always there, and free: bare, so that they bring no tiles.
+fn plain_parts(rows: &mut Vec<PartChoice>, s: &garage::Session, plain: pixbots_build::Build) {
+    if s.on_loan {
+        return;
+    }
+    for mut part in plain.parts {
+        let same = |p: &pixbots_build::model::Part| p.same_as(&part);
+        if s.editor.build.parts.iter().any(same) || rows.iter().any(|c| same(&c.part) && (c.size || c.label.ends_with("TAKEN OFF"))) {
+            continue;
+        }
+        part.tiles.retain(|t| t.is_fixed || pixbots_build::flow::is_link(&t.tile_type));
+        let label = part_row(&part.name, pixbots_build::partgen::maker_of(&part), &part, PLAIN);
+        let at = rows.iter().position(|c| c.part.slot == part.slot && c.label.contains("   FROM ")).unwrap_or(rows.len());
+        rows.insert(at, PartChoice { part, label, found: None, shop: None, size: false });
+    }
+}
+
+const PLAIN: &str = "PLAIN, ALWAYS FREE";
 
 impl App {
     /// The parts list with this run's own work on it: raised parts as they are now, and first the parts taken off that no other row holds (the first bot's).
@@ -80,7 +108,26 @@ impl App {
         let mut rows = Self::read_library(self.world.haul(), &self.market.owned_shop);
         let Some(s) = self.session.as_ref() else { return rows };
         with_remembered(&mut rows, s);
+        if let Some(plain) = resolve_build(Some("starter")) {
+            plain_parts(&mut rows, s, plain);
+        }
         rows
+    }
+
+    /// Which part the `k`th row on the screen is.
+    pub(crate) fn parts_row(&self, k: usize) -> usize {
+        let fits = match (self.flat.parts.as_ref(), self.session.as_ref()) {
+            (Some(lib), Some(s)) => lib.iter().filter(|c| c.part.slot == s.tab).count(),
+            _ => 0,
+        };
+        k + self.flat.parts_first.min(fits.saturating_sub(PARTS_SHOWN))
+    }
+
+    /// The wheel over the parts list.
+    pub(crate) fn parts_wheel(&mut self, lines: f32) {
+        let first = self.parts_row(0);
+        self.flat.parts_first = if lines > 0.0 { first.saturating_sub(1) } else { first + 1 };
+        self.flat.layout = None;
     }
 
     /// A click on row `i` of the parts list (or on its price): fit the part, or buy it first.
@@ -96,7 +143,11 @@ impl App {
         };
         let mut bought = None;
         // (a part out of a saved build comes with that build's layout; your own parts with the one you gave them)
-        let yours = choice.found.is_some() || choice.shop.is_some() || choice.part.blocks.is_some() || choice.label.ends_with("YOURS, TAKEN OFF");
+        let yours = choice.found.is_some()
+            || choice.shop.is_some()
+            || choice.part.blocks.is_some()
+            || choice.label.ends_with("YOURS, TAKEN OFF")
+            || choice.label.ends_with(PLAIN);
         let parts = match choice.shop {
             None => vec![choice.part], // (a found component stays yours once fitted, like a bought one, 2026-11-27: it stays in the list)
             Some(buy) => {
@@ -124,7 +175,9 @@ impl App {
             }
         };
         for part in parts {
-            if yours {
+            if choice.size {
+                s.fit_size(part, self.world.haul_mut());
+            } else if yours {
                 s.refit_part(part, self.world.haul_mut());
             } else {
                 s.use_part(part, self.world.haul_mut());
@@ -213,7 +266,30 @@ mod tests {
         let rows = list(&haul, &s);
         let row = rows.iter().find(|c| c.found.is_some()).unwrap();
         assert!(row.part.rarity == 3 && row.label.contains("LEGENDARY") && row.label.contains("FOUND"), "{}", row.label);
-        assert_eq!(rows.iter().filter(|c| c.part.same_as(&found)).count(), 1);
+        let of_it: Vec<&PartChoice> = rows.iter().filter(|c| c.part.same_as(&found)).collect();
+        assert_eq!(of_it.iter().filter(|c| !c.size).count(), 1, "the part itself is one row");
+        assert!(of_it.iter().any(|c| c.size && c.part.rarity == 2 && c.label.ends_with("AT ANOTHER SIZE")), "and the size it had is offered too");
+    }
+
+    #[test]
+    fn the_plain_parts_are_always_offered_once_and_bring_no_tiles() {
+        let plain = pixbots_build::load_build(concat!(env!("CARGO_MANIFEST_DIR"), "/../../config/builds/starter.json")).unwrap();
+        let mut s = garage::Session::new(plain.clone());
+        let rows = |s: &garage::Session| {
+            let mut rows = Vec::new();
+            plain_parts(&mut rows, s, plain.clone());
+            rows
+        };
+        assert!(rows(&s).is_empty(), "what is worn is not offered again");
+        s.editor.build.parts.clear();
+        let all = rows(&s);
+        assert_eq!(all.len(), plain.parts.len());
+        for c in &all {
+            assert!(c.label.ends_with(PLAIN), "{}", c.label);
+            assert!(c.part.tiles.iter().all(|t| t.is_fixed || pixbots_build::flow::is_link(&t.tile_type)), "{}", c.label);
+        }
+        s.on_loan = true;
+        assert!(rows(&s).is_empty(), "not on a bot on loan");
     }
 
     #[test]

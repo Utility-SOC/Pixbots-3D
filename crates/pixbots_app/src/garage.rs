@@ -39,6 +39,8 @@ pub enum GarageAction {
     Charge,
     /// Open or close the parts browser (the app handles it).
     Parts,
+    /// Open the sheet of built bots (the app handles it).
+    Bots,
     /// Open or close the fire groups panel (the app handles it).
     Groups,
     /// Open or close the weapons screen: pattern, aim and fire groups per weapon or per group (the app handles it).
@@ -211,6 +213,11 @@ pub struct Session {
     layouts: Vec<layouts::Layout>,
     /// What the run's Drone Bays have given up of what they came with (`bays.rs`); saved with the run.
     pub opened: bays::Opened,
+    /// The other built bots, and the one question before giving up what they use (`bots.rs`, `ask.rs`).
+    pub bots: bots::Bots,
+    pub ask: Option<ask::Ask>,
+    /// The bot's size (its displacement), worked out at each edit.
+    pub size: u32,
     /// The bot on the bench is a loaned one (a tournament's spares): its parts are not remembered or raised.
     pub on_loan: bool,
     /// RAISE was pressed once, on this part at this rarity: the next press pays.
@@ -221,7 +228,11 @@ pub struct Session {
 
 mod bays;
 pub use bays::Opened;
+pub mod ask;
+pub mod bots;
 mod layouts;
+pub mod loan;
+pub mod sheet;
 
 /// How many lifted tiles the garage remembers.
 const LIFTED_KEPT: usize = 64;
@@ -289,6 +300,7 @@ impl Session {
     }
 
     pub fn new(build: Build) -> Self {
+        let size = pixbots_build::displacement::of(&build);
         let editor = Editor::new(build);
         let flow = editor.flow();
         Self {
@@ -315,6 +327,9 @@ impl Session {
             lifted: Vec::new(),
             layouts: Vec::new(),
             opened: Default::default(),
+            bots: Default::default(),
+            ask: None,
+            size,
             on_loan: false,
             raise_asked: None,
             moving: None,
@@ -595,6 +610,9 @@ impl Session {
     }
 
     fn edited(&mut self) {
+        if !self.in_drone() {
+            self.size = pixbots_build::displacement::of(&self.editor.build);
+        }
         self.scrub = None; // a replay of the old layout would lie
         *self.paths_cache.borrow_mut() = None;
         self.changed = true;
@@ -859,24 +877,19 @@ impl Session {
             GarageAction::FixRouting => self.fix_routing(haul),
             GarageAction::SellOne => {
                 let Some(t) = self.selected(haul) else { return self.say("pick a tile in the haul list to sell") };
-                match haul.sell_one(&t) {
-                    Some(v) => {
-                        self.inv_sel = self.inv_sel.min(self.view(haul).len().saturating_sub(1));
-                        self.say(format!("sold a {} {} for {v} scrap ({} in all)", pixbots_sim::loot::RARITY_NAMES[t.rarity.min(4) as usize].to_lowercase(), t.tile_type.to_lowercase(), haul.scrap));
-                    }
-                    None => self.say("none of that left to sell"),
+                if haul.count(&t) == 0 {
+                    return self.say("none of that left to sell");
                 }
+                self.give_up(vec![(t, 1)], haul);
             }
             GarageAction::SellUpTo(max) => {
-                let (n, gained) = haul.sell_up_to(max);
-                self.inv_sel = self.inv_sel.min(self.view(haul).len().saturating_sub(1));
-                if n == 0 {
-                    self.say("nothing of that rarity to sell");
-                } else {
-                    self.say(format!("sold {n} tile{} for {gained} scrap ({} in all)", if n == 1 { "" } else { "s" }, haul.scrap));
+                let give: Vec<(LootTile, u32)> = haul.tiles.iter().filter(|(t, _)| t.rarity <= max).cloned().collect();
+                if give.is_empty() {
+                    return self.say("nothing of that rarity to sell");
                 }
+                self.give_up(give, haul);
             }
-            GarageAction::TestRange | GarageAction::Codex | GarageAction::Parts | GarageAction::Groups | GarageAction::Weapons | GarageAction::Diy | GarageAction::Sculpt | GarageAction::PaintShop => {} // the app handles these
+            GarageAction::TestRange | GarageAction::Codex | GarageAction::Bots | GarageAction::Parts | GarageAction::Groups | GarageAction::Weapons | GarageAction::Diy | GarageAction::Sculpt | GarageAction::PaintShop => {} // the app handles these
             GarageAction::ClearGrid => {
                 let slot = target.map(|t| t.0).unwrap_or(self.tab);
                 let Some(part) = self.editor.build.part(slot) else { return self.say("no such part") };
@@ -919,8 +932,12 @@ impl Session {
                 if plan.is_empty() {
                     return self.say(if cands.is_empty() { "no tile on this part carries energy".to_string() } else { format!("not enough scrap ({} in the haul)", haul.scrap) });
                 }
+                let was: Vec<(HexCoord, LootTile)> = part.tiles.iter().map(|t| (t.coord, bays::as_loot(t))).collect();
                 match self.editor.upgrade_batch(slot, &plan, pixbots_sim::MAX_TILE_LEVEL) {
                     Ok(n) => {
+                        for (h, old) in was {
+                            self.follow_hex(slot, h, &old, haul);
+                        }
                         let spent = haul.scrap - left;
                         haul.scrap = left;
                         self.edited();
@@ -940,6 +957,7 @@ impl Session {
                 }
                 match self.editor.upgrade(slot, h, pixbots_sim::MAX_TILE_LEVEL) {
                     Ok(level) => {
+                        self.follow_hex(slot, h, &bays::as_loot(&tile), haul);
                         haul.scrap -= cost;
                         self.edited();
                         self.say(format!("{} is now level {level} (-{cost} scrap, {} left)", tile.tile_type.to_lowercase(), haul.scrap));
@@ -960,6 +978,7 @@ impl Session {
                 }
                 match self.editor.promote(slot, h) {
                     Ok(r) => {
+                        self.follow_hex(slot, h, &bays::as_loot(&tile), haul);
                         haul.scrap -= cost;
                         self.edited();
                         self.say(format!("{} is now {} (-{cost} scrap, {} left)", tile.tile_type.to_lowercase(), pixbots_sim::loot::RARITY_NAMES[r.min(4) as usize].to_lowercase(), haul.scrap));
@@ -1145,6 +1164,7 @@ impl Session {
     /// The right-hand panel: haul list, summary, hints.
     pub fn panel(&self, haul: &Haul) -> Panel {
         let inv = self.view(haul);
+        let elsewhere = self.in_other_bots();
         let rows = inv
             .iter()
             .enumerate()
@@ -1152,8 +1172,9 @@ impl Session {
                 // a tile's own element is the one it is placed with (the default for its type): shown so the stash can be read without placing anything
                 let syn = Tile::fresh(&t.tile_type, t.rarity).syn.filter(|_| t.tile_type != "Drone Bay");
                 let name = syn.map_or(String::new(), |s| format!("  {}", SYN_NAMES[s as usize % SYN_NAMES.len()].to_uppercase()));
+                let used = if elsewhere.contains(t) { "  IN USE" } else { "" }; // (by another bot)
                 (
-                    format!("{}{} x{}{}", t.tile_type.to_uppercase(), if t.level > 1 { format!(" L{}", t.level) } else { String::new() }, n, name),
+                    format!("{}{} x{}{}{used}", t.tile_type.to_uppercase(), if t.level > 1 { format!(" L{}", t.level) } else { String::new() }, n, name),
                     t.rarity,
                     i == self.inv_sel,
                     syn,

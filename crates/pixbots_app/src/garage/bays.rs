@@ -55,31 +55,37 @@ pub(super) fn take_like(haul: &mut Haul, t: &LootTile) -> Option<u8> {
     haul.take(&best).then_some(best.level)
 }
 
-/// Lay these tiles from `stock`, each at its own level where there is one, then at the best there is; those not there are taken out of `tiles` and
-/// returned. A bay's field is laid with it.
-pub(super) fn lay(tiles: &mut Vec<Tile>, stock: &mut Haul, opened: &mut Opened) -> Vec<Tile> {
-    let exact: Vec<bool> = tiles.iter().map(|t| is_loose(t) && stock.take(&as_loot(t))).collect();
+/// Lay these tiles from `stock`, each at its own level where there is one, then at the best there is: what was laid, and what is not there. (The number
+/// is the caller's: which part each belongs to.) A bay's field is laid with it.
+pub(super) fn lay_all(tiles: Vec<(usize, Tile)>, stock: &mut Haul, opened: &mut Opened) -> (Vec<(usize, Tile)>, Vec<(usize, Tile)>) {
+    let exact: Vec<bool> = tiles.iter().map(|(_, t)| is_loose(t) && stock.take(&as_loot(t))).collect();
     let (mut kept, mut short) = (Vec::new(), Vec::new());
-    for (mut t, exact) in std::mem::take(tiles).into_iter().zip(exact) {
+    for ((k, mut t), exact) in tiles.into_iter().zip(exact) {
         if is_loose(&t) && !exact {
             match take_like(stock, &as_loot(&t)) {
                 Some(level) => t.level = level,
                 None => {
-                    short.push(t);
+                    short.push((k, t));
                     continue;
                 }
             }
         }
-        kept.push(t);
+        kept.push((k, t));
     }
-    for t in kept.iter_mut().filter(|t| t.tile_type == BAY && !t.is_fixed) {
+    for (_, t) in kept.iter_mut().filter(|(_, t)| t.tile_type == BAY && !t.is_fixed) {
         opened.on(t.rarity, stock);
         if let Some(field) = t.loadout.as_mut() {
             lay(&mut field.tiles, stock, opened); // (what is missing of a field is an empty hex in it)
         }
     }
-    *tiles = kept;
-    short
+    (kept, short)
+}
+
+/// The same for one part's tiles; the missing ones are taken out of `tiles` and returned.
+pub(super) fn lay(tiles: &mut Vec<Tile>, stock: &mut Haul, opened: &mut Opened) -> Vec<Tile> {
+    let (kept, short) = lay_all(std::mem::take(tiles).into_iter().map(|t| (0, t)).collect(), stock, opened);
+    *tiles = kept.into_iter().map(|t| t.1).collect();
+    short.into_iter().map(|t| t.1).collect()
 }
 
 impl Session {

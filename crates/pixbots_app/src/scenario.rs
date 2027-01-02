@@ -11,6 +11,8 @@
 //! - `hold ACTION`, `release ACTION`: hold or let go of any action by its name (`forward`, `fire1`, `jumpjet`, `strafeleft` ...)
 //! - `garage`: open or close the garage; `view3d`: its 3D VIEW button; `range`: its TEST RANGE button, or back from
 //!   there; `solo N`: only weapon N on the range
+//! - `bots`: the garage's BOTS sheet; `bot use N`, `bot copy N`, `bot small N`, `bot empty N`: its buttons;
+//!   `answer all`, `answer rest`, `answer cancel`: the question before tiles in use are given up
 //! - `skip`: end the cutscene on screen
 //! - `shot LABEL`: a screenshot now
 //! - `burst N EVERY LABEL`: N screenshots EVERY game seconds apart
@@ -44,6 +46,12 @@ pub enum Step {
     View3d,
     /// The garage's TEST RANGE button, or back from the range.
     Range,
+    /// A button of the BOTS sheet or of a question: `bot use 2`, `bot copy 2`, `bot small 3`, `bot empty 2`, `answer all|rest|cancel`.
+    Sheet(crate::garage::sheet::Act),
+    /// The garage's BOTS button.
+    Bots,
+    /// Scrap the haul's tiles up to this rarity, as the button does.
+    Sell(u8),
     /// On the range: only weapon N (from 1), or all again.
     Solo(usize),
     Skip,
@@ -124,6 +132,24 @@ pub fn parse(text: &str) -> Result<Vec<Step>, String> {
             "garage" => Step::Garage,
             "view3d" => Step::View3d,
             "range" => Step::Range,
+            "bots" => Step::Bots,
+            "sell" => Step::Sell((num(1)? as u8).min(4)),
+            "bot" => {
+                use crate::garage::sheet::Act;
+                let i = (num(2)? as usize).clamp(1, crate::garage::bots::PLACES) - 1;
+                Step::Sheet(match w.get(1).copied().unwrap_or_default() {
+                    "use" => Act::Use(i),
+                    "copy" => Act::Copy(i),
+                    "small" => Act::Small(i),
+                    "empty" => Act::Empty(i),
+                    other => return Err(format!("bot {other}? (use, copy, small, empty)")),
+                })
+            }
+            "answer" => Step::Sheet(match w.get(1).copied() {
+                Some("all") => crate::garage::sheet::Act::All,
+                Some("rest") => crate::garage::sheet::Act::Rest,
+                _ => crate::garage::sheet::Act::Cancel,
+            }),
             "solo" => Step::Solo((num(1)? as usize).max(1)),
             "draft" => Step::Draft((num(1)? as u8).clamp(1, 4)),
             "solve" => Step::Solve,
@@ -298,6 +324,8 @@ impl crate::App {
                     // Enter on a new game's finished lesson belongs to the lesson, as it does for a player
                     if self.story.training && self.school.lesson.as_ref().is_some_and(|l| l.done) {
                         self.next_story_lesson();
+                    } else if self.cup.run.is_some() {
+                        self.tournament_confirm(); // Enter on the tournament's board
                     } else {
                         self.input.confirm_pulse.set(4);
                     }
@@ -364,6 +392,18 @@ impl crate::App {
                     } else {
                         self.garage_do(crate::garage::GarageAction::TestRange);
                     }
+                    true
+                }
+                Step::Bots => {
+                    self.garage_do(crate::garage::GarageAction::Bots);
+                    true
+                }
+                Step::Sell(up_to) => {
+                    self.garage_do(crate::garage::GarageAction::SellUpTo(*up_to));
+                    true
+                }
+                Step::Sheet(a) => {
+                    self.sheet_act(*a);
                     true
                 }
                 Step::Solo(n) => {

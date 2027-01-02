@@ -64,6 +64,7 @@ impl App {
             || (self.in_garage() && self.flat.on)
             || self.net.range.is_some()
             || self.cards_open()
+            || self.sheet_up()
             || self.story.cutscene.is_some()
             || self.studio.builder.is_some()
             || self.studio.sculptor.is_some()

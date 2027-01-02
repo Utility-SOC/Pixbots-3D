@@ -2,6 +2,9 @@
 
 use crate::*;
 
+/// How many rows of the parts list are on the screen at once.
+pub(crate) const PARTS_SHOWN: usize = 11;
+
 impl App {
     /// What the start button says.
     pub(super) fn start_label(&self, snap: Option<&pixbots_sim::Snapshot>) -> String {
@@ -10,7 +13,7 @@ impl App {
             if self.cup.weigh != WeighIn::No {
                 return if have > cap { format!("TOO BIG: {have} OF {cap}") } else { format!("START THE TOURNAMENT ({have} OF {cap})") };
             }
-            if self.cup.spares_backup.is_some() {
+            if self.cup.loan.is_some() {
                 return "START THE TOURNAMENT (LOANED BOT)".to_string();
             }
         }
@@ -44,12 +47,14 @@ impl App {
         let parts = self.flat.parts.as_ref().map(|lib| {
             let fits: Vec<&PartChoice> = lib.iter().filter(|c| c.part.slot == s.tab).collect();
             let title = format!("PARTS FOR {}   WALLET {} MONEY", flat::slot_label(s.tab), self.paint.money);
-            let rows: Vec<String> = fits.iter().take(11).map(|c| c.label.clone()).collect();
+            let first = self.flat.parts_first.min(fits.len().saturating_sub(PARTS_SHOWN));
+            let rows: Vec<String> = fits.iter().skip(first).take(PARTS_SHOWN).map(|c| c.label.clone()).collect();
             let worn = s.editor.build.part(s.tab).cloned();
             // found parts sell by rarity; a bought shop part sells back for half what it cost (2026-11-28); never the one worn
             parts_sell = fits
                 .iter()
-                .take(11)
+                .skip(first)
+                .take(PARTS_SHOWN)
                 .map(|c| {
                     let wearing = worn.as_ref().is_some_and(|w| same_part(w, &c.part));
                     match (&c.found, &c.shop) {
@@ -62,8 +67,8 @@ impl App {
                     }
                 })
                 .collect();
-            let note = if fits.len() > 11 {
-                format!("{} MORE NOT SHOWN", fits.len() - 11)
+            let note = if fits.len() > PARTS_SHOWN {
+                format!("{} TO {} OF {}: THE WHEEL SCROLLS", first + 1, first + PARTS_SHOWN, fits.len())
             } else if fits.is_empty() {
                 "NO SAVED OR STOCK PART FITS THIS SLOT YET: SAVE A BUILD (S) TO ADD ITS PARTS".to_string()
             } else {
@@ -115,6 +120,7 @@ impl App {
                 groups,
                 weapons,
                 drawer: self.flat.drawer,
+                bots: self.size_label(),
                 locked_below: (!self.feel[menu::ALL_BUTTONS] && self.school.lesson.is_none()).then(|| self.world.director().wave),
             };
             self.flat.layout = Some(flat::build(s, self.world.haul(), size, cursor, &start, &ui));

@@ -497,6 +497,7 @@ pub struct Renderer {
     /// Photo mode is on: nothing of the HUD is drawn.
     photo: Cell<bool>,
     range: RefCell<Option<crate::range::Panel>>,
+    sheet: RefCell<Option<crate::garage::sheet::Sheet>>,
     /// The client's feel (`feel.rs`): the camera shake, scorch marks, damage numbers and where the player was hurt, set each frame.
     feel: RefCell<FeelView>,
     /// The post-processing chain (post.rs), made on first use and remade when the window size changes; whether it is on, its strengths
@@ -656,6 +657,7 @@ impl Renderer {
             night: Cell::new([0.0; 4]),
             photo: Cell::new(false),
             range: RefCell::new(None),
+            sheet: RefCell::new(None),
             feel: RefCell::new(FeelView::default()),
             post: RefCell::new(None),
             post_on: Cell::new(true),
@@ -771,6 +773,10 @@ impl Renderer {
     /// The Test Range's panel: while it is up it is the whole HUD, with the damage numbers.
     pub fn set_range(&self, p: Option<crate::range::Panel>) {
         *self.range.borrow_mut() = p;
+    }
+
+    pub fn set_sheet(&self, s: Option<crate::garage::sheet::Sheet>) {
+        *self.sheet.borrow_mut() = s;
     }
 
     pub fn set_photo(&self, on: bool) {
@@ -1852,6 +1858,7 @@ impl Renderer {
         }
         let frame = HudFrame {
             range: None,
+            sheet: self.sheet.borrow().clone(),
             loot: {
                 // a clean picture: photo mode hides the haul counter too (it is drawn whatever the HUD switch says)
                 let mut l = self.loot_ui.borrow().clone();

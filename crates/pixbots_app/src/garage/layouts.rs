@@ -6,7 +6,7 @@ use pixbots_build::model::Part;
 use pixbots_sim::Haul;
 
 /// How many parts are remembered; the one untouched longest goes first.
-const KEPT: usize = 200;
+pub(super) const KEPT: usize = 200;
 
 /// A part as it was last built.
 #[derive(Clone, Debug, PartialEq)]
@@ -14,6 +14,17 @@ pub struct Layout {
     pub part: Part,
     /// Hexes whose tile was not in the haul at the last fitting: still remembered, as long as nothing else is put there.
     pub short: Vec<(i32, i32)>,
+}
+
+impl Layout {
+    /// As the run save holds it: a part code and the hexes that were short.
+    pub(super) fn saved(&self) -> (String, Vec<(i32, i32)>) {
+        (pixbots_build::share::encode_part(&self.part), self.short.clone())
+    }
+
+    pub(super) fn read((code, short): &(String, Vec<(i32, i32)>)) -> Option<Layout> {
+        Some(Layout { part: pixbots_build::share::decode_part(code).ok()?, short: short.clone() })
+    }
 }
 
 impl Session {
@@ -45,6 +56,10 @@ impl Session {
         if worn.same_as(&part) {
             return self.say(format!("{name} is already on the bot"));
         }
+        if !self.layouts.iter().any(|l| l.part.same_as(&part)) && self.has_been_worn(&part) {
+            self.layouts.push(Layout { part: part.clone(), short: Vec::new() });
+            // another bot had its tiles: they are laid from the haul
+        }
         let Some(i) = self.layouts.iter().position(|l| l.part.same_as(&part)) else {
             self.use_part(part.clone(), haul);
             if self.editor.build.part(slot) == Some(&part) {
@@ -52,6 +67,31 @@ impl Session {
             }
             return;
         };
+        self.lay_known(i, worn, haul);
+    }
+
+    /// Put on exactly this size of a part that was raised (`Session::sizes`), with as much of its layout as it has room for.
+    pub fn fit_size(&mut self, size: Part, haul: &mut Haul) {
+        let Some(worn) = self.editor.build.part(size.slot).cloned() else { return };
+        if worn.same_as(&size) && (worn.rarity, &worn.hexes) == (size.rarity, &size.hexes) {
+            return self.say(format!("{} is already on the bot", size.name));
+        }
+        if worn.same_as(&size) {
+            self.remember(worn.clone());
+        }
+        let known = self.layouts.iter().position(|l| l.part.same_as(&size)).map(|i| self.layouts.remove(i).part.tiles);
+        let mut part = size;
+        for t in known.unwrap_or_default().into_iter().filter(bays::is_loose) {
+            if t.cells().iter().all(|h| part.hexes.contains(h) && part.tiles.iter().all(|x| !x.cells().contains(h))) {
+                part.tiles.push(t);
+            }
+        }
+        self.layouts.push(Layout { part, short: Vec::new() });
+        self.lay_known(self.layouts.len() - 1, worn, haul);
+    }
+
+    /// Lay remembered part `i` from the haul in the place of `worn`.
+    fn lay_known(&mut self, i: usize, worn: Part, haul: &mut Haul) {
         // the worn part's tiles go in first: the two may share them
         let (mut stock, mut opened) = (haul.clone(), self.opened);
         for t in worn.tiles.iter().filter(|t| bays::is_loose(t)) {
@@ -66,7 +106,9 @@ impl Session {
         }
         (*haul, self.opened) = (stock, opened);
         self.layouts[i].short = short.iter().map(|t| (t.coord.q, t.coord.r)).collect();
-        self.remember(worn);
+        if !self.layouts[i].part.same_as(&worn) {
+            self.remember(worn);
+        }
         self.edited();
         let tiles = |n: usize| format!("{n} tile{}", if n == 1 { "" } else { "s" });
         self.say(match short.len() {
@@ -105,6 +147,9 @@ impl Session {
         match self.editor.raise_part(self.tab) {
             Ok(n) => {
                 haul.scrap -= cost;
+                if let Some(p) = self.editor.build.part(self.tab).cloned() {
+                    self.note_raised(&p);
+                }
                 self.edited();
                 let now = pixbots_sim::loot::RARITY_NAMES[(rarity + 1).min(4) as usize].to_lowercase();
                 self.say(format!("{now}! lay {n} hexes on the + cells"));
@@ -134,6 +179,9 @@ impl Session {
     pub fn lay_hex(&mut self, hex: (i32, i32)) {
         match self.editor.lay_hex(self.tab, HexCoord::new(hex.0, hex.1)) {
             Ok(()) => {
+                if let Some(p) = self.editor.build.part(self.tab).cloned() {
+                    self.note_raised(&p);
+                }
                 self.edited();
                 let left = self.editor.build.part(self.tab).map_or(0, |p| p.to_lay());
                 self.say(if left == 0 { "all laid, for good".to_string() } else { format!("{left} hexes left to lay") });
@@ -144,13 +192,12 @@ impl Session {
 
     /// The remembered layouts as the run save holds them: a part code and the hexes that were short.
     pub fn layouts_saved(&self) -> Vec<(String, Vec<(i32, i32)>)> {
-        self.layouts.iter().map(|l| (pixbots_build::share::encode_part(&l.part), l.short.clone())).collect()
+        self.layouts.iter().map(Layout::saved).collect()
     }
 
     /// Take them back from a save. One that does not read is left out.
     pub fn load_layouts(&mut self, saved: &[(String, Vec<(i32, i32)>)]) {
-        let read = |(code, short): &(String, Vec<(i32, i32)>)| Some(Layout { part: pixbots_build::share::decode_part(code).ok()?, short: short.clone() });
-        self.layouts = saved.iter().take(KEPT).filter_map(read).collect();
+        self.layouts = saved.iter().take(KEPT).filter_map(Layout::read).collect();
     }
 }
 

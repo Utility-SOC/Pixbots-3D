@@ -350,6 +350,8 @@ impl App {
                 manual_after_welcome: false,
                 buying: None,
                 parts: if args_parts { Some(Self::read_library(&pixbots_sim::Haul::default(), &Default::default())) } else { None },
+                parts_first: 0,
+                bots: None,
                 groups: args_groups,
                 weapons: args_weapons.then_some(0),
                 dial: args_dial.map(flat::DialTarget::Weapon),

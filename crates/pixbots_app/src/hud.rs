@@ -10,6 +10,7 @@ mod garage;
 mod messages;
 mod range;
 mod shapes;
+mod sheet;
 mod title;
 
 pub use shapes::*;
@@ -435,6 +436,8 @@ pub struct HudFrame {
     pub carrier_bar: Option<CarrierBarView>,
     /// The Test Range's panel, while the bot stands on it.
     pub range: Option<crate::range::Panel>,
+    /// The garage's sheet over everything: the bots, or a question.
+    pub sheet: Option<crate::garage::sheet::Sheet>,
 }
 
 impl Hud {
@@ -566,6 +569,7 @@ pub fn paint(w: f32, h: f32, f: &HudFrame) -> Canvas {
         fight::weapon_list,
         fight::reticle,
         range::test_range,
+        sheet::sheet,
         title::menu,
         carrier::carrier_bar,
         carrier::carrier_setup,
